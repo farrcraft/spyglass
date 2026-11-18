@@ -12,15 +12,24 @@ spyglass find --world "My World" --from player -q 'find biome minecraft:mushroom
 
 The first finds pillager outposts within 4,096 blocks that have flat ground around them. The second finds mushroom fields near your player, checking every 32 blocks.
 
+Features take `at y A to B` after the place, to find only those at those heights. With your view on a mushroom island, this finds dungeons near its surface, where hostile mobs don't spawn:
+
+```sh
+spyglass find --seed 1 --from -640,1824 -q 'find feature minecraft:monster_room within 511 at y 50 to 100
+require biome minecraft:mushroom_fields within 0 of here'
+```
+
+Each feature found is listed with its height (a dungeon's is its spawner's).
+
 ## What to find
 
-| After `find`             | Each place is                                       |
-| ------------------------ | --------------------------------------------------- |
-| a structure id or `#tag` | a structure                                         |
-| `feature F`              | a feature, such as a dungeon                        |
-| `loot I`                 | a container holding an item, or an item in a `#tag` |
-| `biome B`                | a spot in the biome, checked on a grid              |
-| `point`                  | every spot on a grid, judged by what's around it    |
+| After `find`             | Each place is                                        |
+| ------------------------ | ---------------------------------------------------- |
+| a structure id or `#tag` | a structure                                          |
+| `feature F`              | a feature, such as a dungeon, `at y A to B` if given |
+| `loot I`                 | a container holding an item, or an item in a `#tag`  |
+| `biome B`                | a spot in the biome, checked on a grid               |
+| `point`                  | every spot on a grid, judged by what's around it     |
 
 `within R` on the `find` line searches around `--from` (`0,0` by default), and `step` sets how far apart the grid's spots are.
 

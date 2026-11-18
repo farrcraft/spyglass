@@ -4,7 +4,9 @@
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
-use spyglass_search::{Anchor, Checked, Place, distance_sqr, map_prefix_throttled};
+use spyglass_search::{
+    Anchor, Checked, Place, Target as FindTarget, distance_sqr, map_prefix_throttled,
+};
 
 use super::evaluate::{Area, Here, Sessions, check_at, evaluate_at, lookup, sample, starts_in};
 use super::{Looked, SearchQuery, SearchThrottle, Stop, convert};
@@ -314,6 +316,10 @@ fn enumerate(
                 .collect()
         }
         Looked::Feature(feature) => {
+            let heights = match &find.target {
+                FindTarget::Feature { heights, .. } => *heights,
+                _ => unreachable!("a feature is looked for only on a feature find line"),
+            };
             let (min, max) = area.bounds();
             let mut found = Vec::new();
             session.each_feature(
@@ -326,7 +332,8 @@ fn enumerate(
                 Halt::NEVER,
                 |f| {
                     let position = [f.position[0], f.position[2]];
-                    if area.distance(position).is_some() {
+                    let at_height = heights.is_none_or(|h| h.contains(f.position[1]));
+                    if at_height && area.distance(position).is_some() {
                         found.push(Target {
                             position,
                             distance_sqr: distance_sqr(centre, position),

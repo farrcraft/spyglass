@@ -1,6 +1,7 @@
 //! Features in both searches (`docs/specs/search.md#features`) on the real bundle: a feature
 //! count's and a cluster's answers are `features_in`'s, the seed search's fast path reports what
-//! `evaluate` does, and a `find` query's feature targets are never counted around themselves.
+//! `evaluate` does, a `find` query's feature targets are never counted around themselves, and
+//! `at y` keeps only the features at those heights.
 //!
 //! Needs a bundle. Run with
 //! `cargo test --release -p spyglass --test feature_search -- --ignored --nocapture`.
@@ -137,6 +138,9 @@ fn the_fast_path_agrees_with_evaluate_for_features() {
         "require cluster 2 feature minecraft:monster_room within 20 of each other within 70 of 0,0",
         "require no feature minecraft:monster_room in -32,-32 to 31,31\nprefer slime within 64 of 0,0",
         "require feature minecraft:monster_room within 90 of spawn\nprefer 2 feature minecraft:monster_room within 40 of spawn",
+        "require feature minecraft:monster_room within 90 of 0,0 at y 0 to 40",
+        "require no feature minecraft:monster_room within 90 of 0,0 at y -64 to -20",
+        "require cluster 2 feature minecraft:monster_room within 30 of each other within 90 of 0,0 at y -64 to 20",
     ];
     for text in queries {
         let query = world.search_query(text).unwrap();
@@ -224,4 +228,75 @@ fn find_feature_targets_skip_themselves() {
         assert_eq!(found, expected, "seed {seed}");
         println!("seed {seed}: {} of {} dungeons", found.len(), all.len());
     }
+}
+
+#[test]
+#[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+fn feature_heights_keep_only_features_at_them() {
+    let world = World::open_with_packs(
+        spyglass_oracle::bundle_dir(),
+        spyglass::Dimension::Overworld,
+        &spyglass_oracle::packs(),
+    )
+    .unwrap();
+    let (low, high) = (-20, 40);
+    let at_height = |f: &FoundFeature| (low..=high).contains(&f.position[1]);
+    let query = world
+        .search_query(&format!(
+            "prefer 100 feature minecraft:monster_room within 60 of 8,8 at y {low} to {high}"
+        ))
+        .unwrap();
+    let find = world
+        .search_query(&format!(
+            "find feature minecraft:monster_room in -64,-64 to 63,63 at y {low} to {high}"
+        ))
+        .unwrap();
+    let mut kept = 0;
+    let mut left_out = 0;
+    for seed in SEEDS {
+        let session = world.session(seed).unwrap();
+        // A count's answers: the disc's features at those heights, nearest first.
+        let near = by_hand(&world, seed, [-52, -52], [68, 68], |f| {
+            d2([8, 8], f) <= 60 * 60
+        });
+        let mut expected: Vec<&FoundFeature> = near.iter().filter(|f| at_height(f)).collect();
+        expected.sort_by_key(|f| d2([8, 8], f));
+        let evaluation = session.evaluate(&query, false).unwrap();
+        assert_eq!(
+            placed(&evaluation.constraints[0].features),
+            expected,
+            "seed {seed}"
+        );
+        kept += expected.len();
+        left_out += near.len() - expected.len();
+        // A find line's targets: the box's features at those heights.
+        let all = by_hand(&world, seed, [-64, -64], [63, 63], |f| {
+            at_height(f)
+                && (-64..=63).contains(&f.position[0])
+                && (-64..=63).contains(&f.position[2])
+        });
+        let outcome = session
+            .find(&find, &FindOptions::default(), |_| {
+                std::ops::ControlFlow::Continue(())
+            })
+            .unwrap();
+        let targets: Vec<Feature> = outcome
+            .matches
+            .iter()
+            .map(|m| m.target.clone().unwrap())
+            .collect();
+        let mut found: Vec<[i32; 3]> = placed(&targets).iter().map(|f| f.position).collect();
+        let mut expected: Vec<[i32; 3]> = all.iter().map(|f| f.position).collect();
+        found.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(found, expected, "seed {seed}");
+    }
+    // The seeds have dungeons on both sides of the range, so the filter is tested.
+    assert!(kept > 0 && left_out > 0, "{kept} kept, {left_out} left out");
+    println!("{kept} dungeons kept, {left_out} left out");
+    // Heights outside the build height are errors.
+    let e = world
+        .search_query("require feature minecraft:monster_room within 9 of 0,0 at y -65 to 0")
+        .unwrap_err();
+    assert!(e.to_string().contains("build height"), "{e}");
 }

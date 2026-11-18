@@ -157,7 +157,8 @@ fn print_text(
     for (rank, found_match) in outcome.matches.iter().enumerate() {
         let what = match &found_match.target {
             Some(Feature::Structure(s)) => s.structures.join(" or "),
-            Some(Feature::Placed(f)) => f.feature.clone(),
+            // A feature's height, which the columns leave out, since `at y` can ask for it.
+            Some(Feature::Placed(f)) => format!("{} at y {}", f.feature, f.position[1]),
             Some(Feature::Container(c)) => format!("{}, {}", c.holder, c.table),
             Some(Feature::Biome { biome, .. }) => biome.biome.clone(),
             _ => "point".to_string(),

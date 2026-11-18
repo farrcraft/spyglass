@@ -24,7 +24,7 @@ UTF-8 text, one constraint per line, after an optional `find` line ([below](#sea
 
 ```text
 query       = [ find ] { statement }
-find        = "find" target [ find-place ] [ sampling ] [ "apart" INT ]
+find        = "find" target [ find-place ] [ sampling | heights ] [ "apart" INT ]
 target      = STRUCTURE | "biome" BIOME | "feature" FEATURE | "loot" item | "point"
 find-place  = "within" INT | place
 statement   = "require" [ dimension ] constraint
@@ -32,9 +32,9 @@ statement   = "require" [ dimension ] constraint
 dimension   = "overworld" | "nether" | "end"
 
 constraint  = [ count ] STRUCTURE region
-            | [ count ] "feature" FEATURE place
+            | [ count ] "feature" FEATURE place [ heights ]
             | "cluster" INT STRUCTURE "within" INT "of" "each" "other" place
-            | "cluster" INT "feature" FEATURE "within" INT "of" "each" "other" place
+            | "cluster" INT "feature" FEATURE "within" INT "of" "each" "other" place [ heights ]
             | [ count ] "loot" item place
             | [ count ] "slime" region
             | [ "no" ] "biome" BIOME place [ sampling ]
@@ -42,7 +42,7 @@ constraint  = [ count ] STRUCTURE region
             | "spawn" point-place
             | "height" INT "to" INT place [ "step" INT ]
             | "flat" INT place [ "step" INT ]
-            | "flower" BLOCK "field" INT [ "chance" PERCENT ] place [ "at" "y" INT [ "to" INT ] ] [ "step" INT ]
+            | "flower" BLOCK "field" INT [ "chance" PERCENT ] place [ heights ] [ "step" INT ]
 
 count       = INT | "no"
 item        = ITEM [ "with" ENCHANTMENT [ INT ] ]
@@ -50,16 +50,17 @@ region      = place | "within" INT "of" STRUCTURE place
 place       = "within" INT "of" ( "spawn" | POINT | "here" ) | "in" POINT "to" POINT
 point-place = "within" INT "of" ( POINT | "here" ) | "in" POINT "to" POINT
 sampling    = [ "at" "y" INT ] [ "step" INT ]
+heights     = "at" "y" INT [ "to" INT ]
 ```
 
-A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only.
+A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and heights for feature targets only.
 
 ### Limits
 
 - Coordinates and cluster distances: magnitude at most 30,000,000 (the world border).
 - Places: a box at most 65,536 blocks on a side, a radius at most 32,767 (so a disc's bounding box fits the same limit), including the radius around a structure anchor. Every count a query asks for is then over a bounded area.
 - Counts: 1 to 10,000. Cluster sizes: 2 to 64. Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
-- `y`: within the dimension's build height (−64 to 319 in the 26.3 Overworld).
+- `y`: within the dimension's build height (−64 to 319 in the 26.3 Overworld), at both ends of a feature's heights.
 - A biome constraint's grid, and a `find` line's biome or point grid, counted over its place's bounding box, has at most 1,048,576 points.
 - Flower fields: a size of 1 to 16,777,216 blocks, and at most 1,048,576 samples: the grid's points over its place's bounding box, times the heights it tries.
 - Terrain conditions: heights at most 4,096 in magnitude, `flat` 0 to 4,096, and a grid of at most 16,384 points (a column's height costs far more than its biome).
@@ -72,7 +73,7 @@ Anything else is an error naming the line and column.
 
 ### Canonical form
 
-Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
+Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
 
 ### Example
 
@@ -99,6 +100,16 @@ Features are counted as structures are ([below](#outcomes), [ADR 0057](../adr/00
 require cluster 2 feature minecraft:monster_room within 16 of each other within 96 of spawn
 prefer 3 feature minecraft:monster_room within 96 of spawn
 ```
+
+`at y A to B` counts only the features whose position's y is from A to B, both included, whichever way round they're written; `at y A` alone is A to A. A dungeon's y is its spawner's:
+
+```text
+# A dungeon near the surface of a mushroom island.
+find feature minecraft:monster_room within 511 at y 50 to 100
+require biome minecraft:mushroom_fields within 0 of here
+```
+
+Heights don't make placing cheaper: every chunk the place touches is still placed, and the features outside the heights are then left out.
 
 A flower field is a patch of blocks at one height where bone meal grows a chosen flower ([below](#flower-fields)):
 
@@ -159,7 +170,7 @@ Each feature is a point, in blocks, horizontal only:
 - A **slime chunk**: its centre, `(16x + 8, 16z + 8)`.
 - The **spawn**: the spawn origin's climate position, or the origin chunk's centre when the dimension has no spawn targets (`SpawnOrigin::map_block`). The game's final spawn block is somewhere in the 11 × 11 chunks around the origin chunk ([spawn.md](spawn.md)).
 
-**Distance** between points is `d = isqrt(dx² + dz²)`, the integer square root rounded down, with `dx` and `dz` computed in 64-bit integers. Features in a cluster are apart in three dimensions, `dx² + dy² + dz²`: two dungeons 10 blocks apart across but 70 down are no use to a farm. Everything else is horizontal, a feature in a place included: places have no height.
+**Distance** between points is `d = isqrt(dx² + dz²)`, the integer square root rounded down, with `dx` and `dz` computed in 64-bit integers. Features in a cluster are apart in three dimensions, `dx² + dy² + dz²`: two dungeons 10 blocks apart across but 70 down are no use to a farm. Everything else is horizontal, a feature in a place included: places have no height. A feature's heights, if written, are checked apart from its place.
 
 A **place** is a set of points:
 
@@ -297,7 +308,7 @@ require minecraft:swamp_hut within 200 of here
 
 - **A structure or tag**: each start of it in the place (its `/locate` position), confirmed with terrain if the search is. A candidate start is an uncertain target.
 - **`biome B`**: each point of the place's grid (`at y`, `step`, as [biome sampling](#biome-sampling)) whose sample possibly matches. One that only possibly matches is an uncertain target.
-- **`feature F`**: each feature of it in the place that is certain or likely, as [features are counted](#outcomes). A likely one is an uncertain target.
+- **`feature F`**: each feature of it in the place, and at its heights if they're written, that is certain or likely, as [features are counted](#outcomes). A likely one is an uncertain target.
 - **`loot I`**: each container in the place that may or certainly holds the item, as [loot is counted](#outcomes). One that only may hold it is an uncertain target.
 - **`point`**: each point of the place's grid. Every point is certain.
 

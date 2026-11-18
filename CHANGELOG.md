@@ -6,6 +6,15 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+### Added
+
+- **Features at some heights:** `at y A to B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features at those heights, such as `find feature minecraft:monster_room within 511 at y 50 to 100` for dungeons near the surface ([search.md](docs/specs/search.md#example)). In the API, `Heights`, on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, which is now a struct variant.
+- **A viewer preset** for a dungeon near the surface of a mushroom island.
+
+### Changed
+
+- `spyglass find` lists each feature found with its height.
+
 ## [0.5.1] - 2026-11-18
 
 ### Game versions

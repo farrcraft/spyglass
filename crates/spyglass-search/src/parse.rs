@@ -4,9 +4,9 @@ use spyglass_data::dimension::Dimension;
 
 use crate::query::{
     Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
-    Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_SIDE, MAX_FIELD,
-    MAX_FLOWER_SAMPLES, MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES,
-    Place, Region, Sampling, Target, keyword,
+    Heights, Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_SIDE,
+    MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE,
+    MAX_SAMPLES, Place, Region, Sampling, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -232,13 +232,17 @@ impl<'a> Parser<'_, 'a> {
         found
     }
 
-    /// `find TARGET [place] [sampling] [apart D]`.
+    /// `find TARGET [place] [sampling | heights] [apart D]`: sampling for a biome or point,
+    /// heights for a feature.
     fn find(&mut self) -> Parsed<Find> {
         self.keyword("find")?;
-        let target = if self.eat("biome") {
+        let mut target = if self.eat("biome") {
             Target::Biome(self.biome()?)
         } else if self.eat("feature") {
-            Target::Feature(self.id("a feature")?)
+            Target::Feature {
+                feature: self.id("a feature")?,
+                heights: None,
+            }
         } else if self.eat("loot") {
             Target::Loot(self.loot_item()?)
         } else if self.eat("point") {
@@ -266,14 +270,17 @@ impl<'a> Parser<'_, 'a> {
             self.here = here;
             place?
         };
-        if matches!(target, Target::Feature(_)) && !place.fits_features() {
-            return Err(self.too_wide(start, Limited::Features));
+        if let Target::Feature { heights, .. } = &mut target {
+            if !place.fits_features() {
+                return Err(self.too_wide(start, Limited::Features));
+            }
+            *heights = self.heights()?;
         }
         if matches!(target, Target::Loot(_)) && !place.fits_loot() {
             return Err(self.too_wide(start, Limited::Loot));
         }
         let sampling = match target {
-            Target::Structure(_) | Target::Feature(_) | Target::Loot(_) => Sampling::default(),
+            Target::Structure(_) | Target::Feature { .. } | Target::Loot(_) => Sampling::default(),
             Target::Biome(_) | Target::Point => self.sampling(&place)?,
         };
         let apart = if self.eat("apart") {
@@ -346,19 +353,17 @@ impl<'a> Parser<'_, 'a> {
                 for word in ["of", "each", "other"] {
                     self.keyword(word)?;
                 }
-                let place = if feature {
-                    self.limited_place(Limited::Features)?
-                } else {
-                    self.place(true)?
-                };
                 if feature {
+                    let place = self.limited_place(Limited::Features)?;
                     return Ok(Kind::FeatureCluster {
                         size,
                         feature: target,
                         apart,
                         place,
+                        heights: self.heights()?,
                     });
                 }
+                let place = self.place(true)?;
                 let structure = target;
                 Ok(Kind::Cluster {
                     size,
@@ -423,17 +428,7 @@ impl<'a> Parser<'_, 'a> {
                 };
                 let place = self.place(true)?;
                 let start = self.peek();
-                let mut heights = [DEFAULT_Y; 2];
-                if self.eat("at") {
-                    self.keyword("y")?;
-                    let low = self.signed("a height", MAX_COORDINATE)?;
-                    let high = if self.eat("to") {
-                        self.signed("a height", MAX_COORDINATE)?
-                    } else {
-                        low
-                    };
-                    heights = [low.min(high), low.max(high)];
-                }
+                let heights = self.heights()?.map_or([DEFAULT_Y; 2], |h| [h.min, h.max]);
                 let step = if self.eat("step") {
                     self.number("a step", 1, 4096)?
                 } else {
@@ -478,6 +473,7 @@ impl<'a> Parser<'_, 'a> {
                         count,
                         feature,
                         place,
+                        heights: self.heights()?,
                     });
                 }
                 if self.eat("loot") {
@@ -621,6 +617,25 @@ impl<'a> Parser<'_, 'a> {
             });
         }
         Ok(sampling)
+    }
+
+    /// An optional `at y A [to B]`, the lower first whichever is written first. Whether the
+    /// heights are within the build height depends on the dimension, so it's checked later.
+    fn heights(&mut self) -> Parsed<Option<Heights>> {
+        if !self.eat("at") {
+            return Ok(None);
+        }
+        self.keyword("y")?;
+        let low = self.signed("a height", MAX_COORDINATE)?;
+        let high = if self.eat("to") {
+            self.signed("a height", MAX_COORDINATE)?
+        } else {
+            low
+        };
+        Ok(Some(Heights {
+            min: low.min(high),
+            max: low.max(high),
+        }))
     }
 
     /// The place of a feature count or cluster, or of a loot count, which is at most
@@ -1112,7 +1127,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             q.find().unwrap().target,
-            Target::Feature("minecraft:monster_room".to_string())
+            Target::Feature {
+                feature: "minecraft:monster_room".to_string(),
+                heights: None,
+            }
         );
         assert_eq!(
             q.constraints()[0].kind,
@@ -1124,6 +1142,7 @@ mod tests {
                     radius: 100,
                     anchor: Anchor::Spawn
                 },
+                heights: None,
             }
         );
         assert_eq!(
@@ -1135,6 +1154,7 @@ mod tests {
                     min: [0, 0],
                     max: [1023, 1023]
                 },
+                heights: None,
             }
         );
         assert_eq!(
@@ -1164,6 +1184,64 @@ mod tests {
             42
         );
         assert_eq!(error("require feature within 9 of spawn").column, 17);
+    }
+
+    #[test]
+    fn feature_heights() {
+        let q = Query::parse(
+            "find feature monster_room within 511 at y 80 to 50 apart 32\n\
+             require cluster 2 feature monster_room within 16 of each other within 96 of spawn at y -20\n\
+             prefer no feature monster_room within 32 of here at y 0 to 0\n\
+             require biome mushroom_fields within 8 of here",
+        )
+        .unwrap();
+        let surface = Heights { min: 50, max: 80 };
+        assert_eq!(
+            q.find().unwrap().target,
+            Target::Feature {
+                feature: "minecraft:monster_room".to_string(),
+                heights: Some(surface),
+            }
+        );
+        assert_eq!(q.find().unwrap().apart, 32);
+        assert!(matches!(
+            q.constraints()[0].kind,
+            Kind::FeatureCluster {
+                heights: Some(Heights { min: -20, max: -20 }),
+                ..
+            }
+        ));
+        assert!(matches!(
+            q.constraints()[1].kind,
+            Kind::Features {
+                count: Count::No,
+                heights: Some(Heights { min: 0, max: 0 }),
+                ..
+            }
+        ));
+        assert!(surface.contains(50) && surface.contains(80));
+        assert!(!surface.contains(49) && !surface.contains(81));
+        // The lower height first, and ` to B` only when it differs.
+        assert_eq!(
+            q.to_string(),
+            "find feature minecraft:monster_room within 511 at y 50 to 80 apart 32\n\
+             require cluster 2 feature minecraft:monster_room within 16 of each other within 96 of spawn at y -20\n\
+             prefer no feature minecraft:monster_room within 32 of here at y 0\n\
+             require biome minecraft:mushroom_fields within 8 of here\n"
+        );
+        assert_eq!(
+            Query::parse(&q.to_string()).unwrap().to_string(),
+            q.to_string()
+        );
+        // `at` needs `y`, and the range ends the place; a step is for grids.
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn at 5").column,
+            51
+        );
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn at y 5 step 4").column,
+            55
+        );
     }
 
     #[test]

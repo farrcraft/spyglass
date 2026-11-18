@@ -5,7 +5,8 @@ use std::cell::{OnceCell, RefCell};
 use std::ops::ControlFlow;
 
 use spyglass_search::{
-    Anchor, Checked, Count, Importance, Kind, Place, Region, Sampling, distance_sqr, largest_group,
+    Anchor, Checked, Count, Heights, Importance, Kind, Place, Region, Sampling, distance_sqr,
+    largest_group,
 };
 
 use super::{Resolved, SearchQuery, Target, convert, spawn_anchored};
@@ -744,10 +745,18 @@ impl<'a, 'w> Judge<'a, 'w> {
                 }
                 Judged { features, ..judged }
             }
-            (Kind::Features { count, place, .. }, Some(Target::Feature(target))) => {
+            (
+                Kind::Features {
+                    count,
+                    place,
+                    heights,
+                    ..
+                },
+                Some(Target::Feature(target)),
+            ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, area, dimension, |f| {
+                self.features(session, target, place, *heights, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -792,13 +801,17 @@ impl<'a, 'w> Judge<'a, 'w> {
             }
             (
                 Kind::FeatureCluster {
-                    size, apart, place, ..
+                    size,
+                    apart,
+                    place,
+                    heights,
+                    ..
                 },
                 Some(Target::Feature(target)),
             ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, area, dimension, |f| {
+                self.features(session, target, place, *heights, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -996,12 +1009,12 @@ impl<'a, 'w> Judge<'a, 'w> {
         }
         let feature = match (kind, &resolved.target) {
             (
-                Kind::Features { place, .. } | Kind::FeatureCluster { place, .. },
+                Kind::Features { place, heights, .. } | Kind::FeatureCluster { place, heights, .. },
                 Some(Target::Feature(f)),
-            ) => Some((place, f)),
+            ) => Some((place, *heights, f)),
             _ => None,
         };
-        let Some((place, target)) = feature else {
+        let Some((place, heights, target)) = feature else {
             return Ok(match self.constraint(kind, resolved)?.outcome {
                 Outcome::Met => true,
                 Outcome::PossiblyMet => !certain,
@@ -1021,7 +1034,7 @@ impl<'a, 'w> Judge<'a, 'w> {
         // that breaks "no".
         let mut counted: Vec<[i32; 3]> = Vec::new();
         let mut decided = None;
-        self.features(session, target, place, area, dimension, |f| {
+        self.features(session, target, place, heights, area, dimension, |f| {
             let position = f.position;
             match kind {
                 Kind::Features {
@@ -1158,14 +1171,20 @@ impl<'a, 'w> Judge<'a, 'w> {
         )
     }
 
-    /// The features of `query` in `area` (`place` in `dimension`), chunk by chunk, each handed
-    /// to `visit` until it breaks. A `find` query's feature target isn't one of them when the
-    /// place is around it. Unlikely candidates are left out (`docs/specs/search.md#features`).
+    /// The features of `query` in `area` (`place` in `dimension`) and at `heights`, if given,
+    /// chunk by chunk, each handed to `visit` until it breaks. A `find` query's feature target
+    /// isn't one of them when the place is around it. Unlikely candidates are left out
+    /// (`docs/specs/search.md#features`).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a different part of the constraint or of where it's judged"
+    )]
     fn features(
         &self,
         session: &Session<'_>,
         query: &FeatureQuery,
         place: &Place,
+        heights: Option<Heights>,
         area: Area,
         dimension: Dimension,
         mut visit: impl FnMut(FoundFeature) -> ControlFlow<()>,
@@ -1185,6 +1204,7 @@ impl<'a, 'w> Judge<'a, 'w> {
             Halt::NEVER,
             |f| {
                 if area.distance([f.position[0], f.position[2]]).is_none()
+                    || heights.is_some_and(|h| !h.contains(f.position[1]))
                     || own.is_some_and(|(d, id, pos)| {
                         *d == dimension && *id == f.feature && *pos == f.position
                     })

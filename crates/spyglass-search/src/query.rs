@@ -132,9 +132,13 @@ pub enum Target {
     Structure(String),
     /// `biome B`: each grid sample whose biome matches. A full biome id, or `#` and a tag.
     Biome(String),
-    /// `feature F`: each feature placed, or likely placed. A full placed or configured feature
-    /// id.
-    Feature(String),
+    /// `feature F [at y A [to B]]`: each feature placed, or likely placed.
+    Feature {
+        /// A full placed or configured feature id.
+        feature: String,
+        /// The heights the feature may be at, if written.
+        heights: Option<Heights>,
+    },
     /// `loot I`: each container that holds the item, or might.
     Loot(LootItem),
     /// `point`: each grid point.
@@ -146,7 +150,7 @@ impl Target {
     /// grid targets, so one biome patch isn't a match per sample.
     pub fn default_apart(&self) -> u32 {
         match self {
-            Target::Structure(_) | Target::Feature(_) | Target::Loot(_) => 0,
+            Target::Structure(_) | Target::Feature { .. } | Target::Loot(_) => 0,
             Target::Biome(_) | Target::Point => DEFAULT_APART,
         }
     }
@@ -207,7 +211,7 @@ pub enum Kind {
         /// Where all of them are.
         place: Place,
     },
-    /// `[count] feature FEATURE place`: features placed, or likely placed.
+    /// `[count] feature FEATURE place [at y A [to B]]`: features placed, or likely placed.
     Features {
         /// How many.
         count: Count,
@@ -215,8 +219,10 @@ pub enum Kind {
         feature: String,
         /// Where.
         place: Place,
+        /// The heights they may be at, if written.
+        heights: Option<Heights>,
     },
-    /// `cluster N feature FEATURE within D of each other place`.
+    /// `cluster N feature FEATURE within D of each other place [at y A [to B]]`.
     FeatureCluster {
         /// N, 2 to 64.
         size: u32,
@@ -226,6 +232,8 @@ pub enum Kind {
         apart: u32,
         /// Where all of them are.
         place: Place,
+        /// The heights they may be at, if written.
+        heights: Option<Heights>,
     },
     /// `[count] loot ITEM place`: containers that hold the item, or might.
     Loot {
@@ -367,6 +375,46 @@ pub enum Anchor {
     Origin,
 }
 
+/// `at y A [to B]` on a feature count, cluster or target: the heights, both included, a
+/// feature's position may be at. Features elsewhere aren't counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Heights {
+    /// The lower of A and B.
+    pub min: i32,
+    /// The higher; `min` when only A is written.
+    pub max: i32,
+}
+
+impl Heights {
+    /// Whether a feature at height `y` is in the range.
+    pub fn contains(&self, y: i32) -> bool {
+        (self.min..=self.max).contains(&y)
+    }
+}
+
+/// ` at y A`, and ` to B` when B isn't A.
+impl fmt::Display for Heights {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, " at y {}", self.min)?;
+        if self.max != self.min {
+            write!(f, " to {}", self.max)?;
+        }
+        Ok(())
+    }
+}
+
+/// ` at y A [to B]` if written; nothing otherwise.
+struct MaybeHeights(Option<Heights>);
+
+impl fmt::Display for MaybeHeights {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(heights) => write!(f, "{heights}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// A biome grid's height and spacing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sampling {
@@ -460,15 +508,22 @@ impl fmt::Display for Kind {
                 count,
                 feature,
                 place,
-            } => write!(f, "{count}feature {feature} {place}"),
+                heights,
+            } => write!(
+                f,
+                "{count}feature {feature} {place}{}",
+                MaybeHeights(*heights)
+            ),
             Kind::FeatureCluster {
                 size,
                 feature,
                 apart,
                 place,
+                heights,
             } => write!(
                 f,
-                "cluster {size} feature {feature} within {apart} of each other {place}"
+                "cluster {size} feature {feature} within {apart} of each other {place}{}",
+                MaybeHeights(*heights)
             ),
             Kind::Loot { count, item, place } => write!(f, "{count}loot {item} {place}"),
             Kind::Slime { count, region } => write!(f, "{count}slime {region}"),
@@ -530,7 +585,12 @@ impl fmt::Display for Find {
         match &self.target {
             Target::Structure(s) => write!(f, "find {s} {}", self.place)?,
             Target::Biome(b) => write!(f, "find biome {b} {}{}", self.place, self.sampling)?,
-            Target::Feature(t) => write!(f, "find feature {t} {}", self.place)?,
+            Target::Feature { feature, heights } => write!(
+                f,
+                "find feature {feature} {}{}",
+                self.place,
+                MaybeHeights(*heights)
+            )?,
             Target::Loot(item) => write!(f, "find loot {item} {}", self.place)?,
             Target::Point => write!(f, "find point {}{}", self.place, self.sampling)?,
         }

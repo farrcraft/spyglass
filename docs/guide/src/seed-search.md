@@ -21,7 +21,7 @@ Each constraint says **what** you want and **where**.
 What you can ask for:
 
 - a number of structures: `2 minecraft:swamp_hut`, or a group with a tag, `#minecraft:village`;
-- features, such as `feature minecraft:monster_room` (a dungeon);
+- features, such as `feature minecraft:monster_room` (a dungeon), and only those at some heights with `at y 50 to 100` after the place (a dungeon's height is its spawner's);
 - a container holding an item: `loot minecraft:diamond`;
 - slime chunks: `slime`;
 - a biome: `biome minecraft:cherry_grove`, or a share of the place, `biome minecraft:cherry_grove covers 30%`;
@@ -70,6 +70,12 @@ A field of 300 blocks where bone meal always grows cornflowers, near the spawn, 
 
 ```text
 require flower minecraft:cornflower field 300 within 1000 of spawn at y 64 to 96 step 8
+```
+
+A dungeon near the spawn whose spawner is close to the surface:
+
+```text
+require feature minecraft:monster_room within 200 of spawn at y 50 to 100
 ```
 
 An enchanted golden apple in a chest near the spawn:

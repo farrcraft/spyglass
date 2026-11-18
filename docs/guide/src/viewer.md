@@ -154,7 +154,7 @@ Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200
 
 ### This seed
 
-**This seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, ice spikes, a pale garden, and a cherry grove by the sea.
+**This seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, and a cherry grove by the sea.
 
 The nearest match opens on the map. **Previous** and **Next**, or P and N on the map, step through the rest.
 

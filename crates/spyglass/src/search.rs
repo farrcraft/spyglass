@@ -8,8 +8,8 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use spyglass_search::{
-    Anchor, Kind, LootItem, Named, Place, Prefilter, Query, Region, RunOptions, SPAWN_REACH,
-    Target as FindTarget,
+    Anchor, Heights, Kind, LootItem, Named, Place, Prefilter, Query, Region, RunOptions,
+    SPAWN_REACH, Target as FindTarget,
 };
 use spyglass_structure::PlacementKind;
 
@@ -280,7 +280,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             let subject = match &find.target {
                 FindTarget::Structure(s) => Subject::Structure(s),
                 FindTarget::Biome(b) => Subject::Biome(b),
-                FindTarget::Feature(f) => Subject::Feature(f),
+                FindTarget::Feature { feature, .. } => Subject::Feature(feature),
                 FindTarget::Loot(_) => Subject::Loot,
                 FindTarget::Point => Subject::Terrain,
             };
@@ -320,7 +320,16 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                     })?;
                     Looked::Biome(world.biome_query(b).map_err(at_line)?)
                 }
-                FindTarget::Feature(f) => Looked::Feature(world.feature_query(f).map_err(at_line)?),
+                FindTarget::Feature { feature, heights } => {
+                    check_heights(world, dimension, *heights).map_err(|message| {
+                        Error::InvalidQuery {
+                            line,
+                            column: None,
+                            message,
+                        }
+                    })?;
+                    Looked::Feature(world.feature_query(feature).map_err(at_line)?)
+                }
                 FindTarget::Loot(item) => Looked::Loot(item_query(world, item).map_err(at_line)?),
                 FindTarget::Point => Looked::Point,
             };
@@ -480,9 +489,17 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 check_y(here, dimension, sampling.y).map_err(message)?;
                 Some(Target::Biome(here.biome_query(biome).map_err(at_line)?))
             }
-            Kind::Features { feature, .. } | Kind::FeatureCluster { feature, .. } => Some(
-                Target::Feature(here.feature_query(feature).map_err(at_line)?),
-            ),
+            Kind::Features {
+                feature, heights, ..
+            }
+            | Kind::FeatureCluster {
+                feature, heights, ..
+            } => {
+                check_heights(here, dimension, *heights).map_err(message)?;
+                Some(Target::Feature(
+                    here.feature_query(feature).map_err(at_line)?,
+                ))
+            }
             Kind::Loot { item, .. } => Some(Target::Loot(item_query(here, item).map_err(at_line)?)),
             Kind::Slime { .. } | Kind::Spawn { .. } | Kind::Height { .. } | Kind::Flat { .. } => {
                 None
@@ -602,6 +619,21 @@ fn check_y(world: &World, dimension: Dimension, y: i32) -> std::result::Result<(
             "y {y} is outside the build height of {}, {min_y} to {max_y}",
             dimension.name()
         ))
+    }
+}
+
+/// [`check_y`] for both ends of a feature's `at y` range, if one is written.
+fn check_heights(
+    world: &World,
+    dimension: Dimension,
+    heights: Option<Heights>,
+) -> std::result::Result<(), String> {
+    match heights {
+        Some(Heights { min, max }) => {
+            check_y(world, dimension, min)?;
+            check_y(world, dimension, max)
+        }
+        None => Ok(()),
     }
 }
 

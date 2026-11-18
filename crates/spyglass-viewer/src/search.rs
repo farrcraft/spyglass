@@ -55,6 +55,13 @@ pub const PRESETS: &[(&str, &str)] = &[
         "find biome minecraft:mushroom_fields within 4096 step 32",
     ),
     (
+        "Shallow dungeon on a mushroom island",
+        "# A dungeon near the surface, where hostile mobs don't spawn. Center the view on an\n\
+         # island first: features are placed at most 511 blocks out.\n\
+         find feature minecraft:monster_room within 511 at y 50 to 100\n\
+         require biome minecraft:mushroom_fields within 0 of here",
+    ),
+    (
         "Ice spikes",
         "find biome minecraft:ice_spikes within 4096 step 32",
     ),

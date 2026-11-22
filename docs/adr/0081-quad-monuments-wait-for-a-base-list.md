@@ -1,6 +1,6 @@
 # 0081. Quad monuments wait for a base list
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-21
 - See also: [0080](0080-structures-in-range-of-one-spot.md), which left this decision open
 

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
+- See also: [0079](0079-features-in-biomes.md), features in a biome, with a larger place.
 
 ## Context
 

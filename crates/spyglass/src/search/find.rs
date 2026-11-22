@@ -8,7 +8,10 @@ use spyglass_search::{
     Anchor, Checked, Place, Target as FindTarget, distance_sqr, map_prefix_throttled,
 };
 
-use super::evaluate::{Area, Here, Sessions, check_at, evaluate_at, lookup, sample, starts_in};
+use super::evaluate::{
+    Area, Here, Sessions, block_sample, check_at, evaluate_at, lookup, sample, starts_in,
+};
+use super::in_biome::BiomeChunks;
 use super::{Looked, SearchQuery, SearchThrottle, Stop, convert};
 use crate::Halt;
 use crate::features::Placings;
@@ -315,32 +318,47 @@ fn enumerate(
                 })
                 .collect()
         }
-        Looked::Feature(feature) => {
+        Looked::Feature { feature, biome } => {
             let heights = match &find.target {
                 FindTarget::Feature { heights, .. } => *heights,
                 _ => unreachable!("a feature is looked for only on a feature find line"),
             };
             let (min, max) = area.bounds();
+            let (min, max) = (min.map(|v| v >> 4), max.map(|v| v >> 4));
+            let in_biome = biome
+                .as_ref()
+                .map(|b| BiomeChunks::new(session, b, min, max, heights));
             let mut found = Vec::new();
             session.each_feature(
                 feature,
-                min.map(|v| v >> 4),
-                max.map(|v| v >> 4),
-                |chunk| area.touches_chunk(chunk),
+                min,
+                max,
+                |chunk| {
+                    area.touches_chunk(chunk) && in_biome.as_ref().is_none_or(|b| b.may_hold(chunk))
+                },
                 FeatureOptions::default(),
                 &mut Placings::default(),
                 Halt::NEVER,
-                |f| {
+                |mut f| {
                     let position = [f.position[0], f.position[2]];
                     let at_height = heights.is_none_or(|h| h.contains(f.position[1]));
-                    if at_height && area.distance(position).is_some() {
-                        found.push(Target {
-                            position,
-                            distance_sqr: distance_sqr(centre, position),
-                            certain: f.certain,
-                            feature: Some(Feature::Placed(f)),
-                        });
+                    if !at_height || area.distance(position).is_none() {
+                        return ControlFlow::Continue(());
                     }
+                    // In the biome only in the best case: an uncertain target.
+                    if let Some(biome) = biome {
+                        let (possible, certain) = block_sample(session, f.position, biome);
+                        if !possible {
+                            return ControlFlow::Continue(());
+                        }
+                        f.certain &= certain;
+                    }
+                    found.push(Target {
+                        position,
+                        distance_sqr: distance_sqr(centre, position),
+                        certain: f.certain,
+                        feature: Some(Feature::Placed(f)),
+                    });
                     ControlFlow::Continue(())
                 },
             )?;

@@ -392,6 +392,24 @@ fn main() -> spyglass::Result<()> {
         None,
         false,
     );
+    // A shallow dungeon on a mushroom island (ADR 0079): biome presence rules out most seeds,
+    // then only the chunks where the biome is are placed.
+    let island = world.search_query(
+        "require biome minecraft:mushroom_fields within 2000 of spawn\n\
+         require feature minecraft:monster_room within 2000 of spawn in biome minecraft:mushroom_fields at y 50 to 100",
+    )?;
+    rate_world(
+        &world,
+        "search, dungeon on a mushroom island, all threads",
+        &island,
+        spyglass::SeedSource::Range {
+            first: 0,
+            last: i64::MAX,
+        },
+        64,
+        None,
+        false,
+    );
     // A cornflower farm near the spawn (`docs/specs/search.md#flower-fields`): the biomes at
     // every sample of nine heights, and the providers only where a biome can grow it.
     let cornflowers = world.search_query(

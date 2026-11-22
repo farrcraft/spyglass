@@ -9,7 +9,8 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 ### Added
 
 - **Features at some heights:** `at y A to B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features at those heights, such as `find feature minecraft:monster_room within 511 at y 50 to 100` for dungeons near the surface ([search.md](docs/specs/search.md#example)). In the API, `Heights`, on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, which is now a struct variant.
-- **A viewer preset** for a dungeon near the surface of a mushroom island.
+- **Features in a biome:** `in biome B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features whose block is in the biome, such as `require feature minecraft:monster_room within 2000 of spawn in biome minecraft:mushroom_fields at y 50 to 100` for a dungeon near the surface of a mushroom island in any seed ([search.md](docs/specs/search.md#example)). Only the chunks where the biome is are generated, so the place may be 4,096 blocks across instead of 1,024. In the API, a `biome` field on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, and `spyglass_biome::ColumnScan`.
+- **A viewer preset** for a dungeon near the surface of a mushroom island, within 2,047 blocks of the view's center.
 
 ### Changed
 

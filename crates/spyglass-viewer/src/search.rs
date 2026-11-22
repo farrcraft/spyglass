@@ -56,10 +56,9 @@ pub const PRESETS: &[(&str, &str)] = &[
     ),
     (
         "Shallow dungeon on a mushroom island",
-        "# A dungeon near the surface, where hostile mobs don't spawn. Center the view on an\n\
-         # island first: features are placed at most 511 blocks out.\n\
-         find feature minecraft:monster_room within 511 at y 50 to 100\n\
-         require biome minecraft:mushroom_fields within 0 of here",
+        "# A dungeon near the surface of a mushroom island, where hostile mobs don't spawn.\n\
+         find feature minecraft:monster_room within 2047 in biome minecraft:mushroom_fields \
+         at y 50 to 100",
     ),
     (
         "Ice spikes",

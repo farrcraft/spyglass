@@ -11,6 +11,7 @@
 
 mod locate;
 mod parameters;
+mod scan;
 mod search;
 mod source;
 mod spawn;
@@ -21,6 +22,7 @@ pub use locate::{
 pub use parameters::{
     BiomeId, BiomeNames, Parameter, ParameterList, ParameterPoint, TargetPoint, quantize,
 };
+pub use scan::ColumnScan;
 pub use search::{Lookup, SearchTree};
 pub use source::{
     BiomeRegion, BiomeSource, Biomes, HorizontalArea, HorizontalMatch, HorizontalSearch,

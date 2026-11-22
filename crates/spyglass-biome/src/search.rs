@@ -54,7 +54,7 @@ const DIMENSIONS: usize = 7;
 const LEAF_SIZE: usize = 8;
 /// Above this, a squared distance could overflow an `i64` sum, which the tree's pruning can't
 /// allow for, so the search falls back to brute force. Climate values never come near it.
-const TREE_LIMIT: i64 = 1 << 30;
+pub(crate) const TREE_LIMIT: i64 = 1 << 30;
 
 /// A box: the lowest and highest value in each dimension.
 type Bounds = ([i64; DIMENSIONS], [i64; DIMENSIONS]);
@@ -169,6 +169,11 @@ impl SearchTree {
             self.visit(0, &target_with_offset, &mut best, hits);
         }
         self.resolve(hits)
+    }
+
+    /// List point `index`, as [`lookup_with`](Self::lookup_with)'s `hits` name them.
+    pub(crate) fn point(&self, index: u32) -> &ParameterPoint {
+        &self.list[index as usize]
     }
 
     /// The same answer as [`lookup`](Self::lookup), from `ParameterPoint::fitness` on every point:

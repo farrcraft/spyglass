@@ -12,14 +12,13 @@ spyglass find --world "My World" --from player -q 'find biome minecraft:mushroom
 
 The first finds pillager outposts within 4,096 blocks that have flat ground around them. The second finds mushroom fields near your player, checking every 32 blocks.
 
-Features take `at y A to B` after the place, to find only those at those heights. With your view on a mushroom island, this finds dungeons near its surface, where hostile mobs don't spawn:
+Features take `in biome B` after the place, to find only those in a biome, and `at y A to B` to find only those at those heights. This finds dungeons near the surface of mushroom islands, where hostile mobs don't spawn, within 2,047 blocks of a spot on seed 1:
 
 ```sh
-spyglass find --seed 1 --from -640,1824 -q 'find feature minecraft:monster_room within 511 at y 50 to 100
-require biome minecraft:mushroom_fields within 0 of here'
+spyglass find --seed 1 --from -640,1824 -q 'find feature minecraft:monster_room within 2047 in biome minecraft:mushroom_fields at y 50 to 100'
 ```
 
-Each feature found is listed with its height (a dungeon's is its spawner's).
+Each feature found is listed with its height (a dungeon's is its spawner's). A feature is in a biome when its own block is, so a deep dungeon under an island can be in a cave biome instead. Without `in biome`, a feature search reaches at most 511 blocks, since every chunk in it is generated. With it, only the chunks where the biome is are generated, so it can reach 2,047.
 
 ## What to find
 

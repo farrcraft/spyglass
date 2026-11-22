@@ -4,11 +4,14 @@
 use std::cell::{OnceCell, RefCell};
 use std::ops::ControlFlow;
 
+use spyglass_blocks::zoom::BiomeZoom;
+
 use spyglass_search::{
     Anchor, Checked, Count, Heights, Importance, Kind, Place, Region, Sampling, distance_sqr,
     largest_group,
 };
 
+use super::in_biome::BiomeChunks;
 use super::{Resolved, SearchQuery, Target, convert, spawn_anchored};
 use crate::Halt;
 use crate::features::Placings;
@@ -752,11 +755,12 @@ impl<'a, 'w> Judge<'a, 'w> {
                     heights,
                     ..
                 },
-                Some(Target::Feature(target)),
+                Some(Target::Feature { feature, biome }),
             ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, *heights, area, dimension, |f| {
+                let filters = (*heights, biome.as_ref());
+                self.features(session, feature, place, filters, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -807,11 +811,12 @@ impl<'a, 'w> Judge<'a, 'w> {
                     heights,
                     ..
                 },
-                Some(Target::Feature(target)),
+                Some(Target::Feature { feature, biome }),
             ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, *heights, area, dimension, |f| {
+                let filters = (*heights, biome.as_ref());
+                self.features(session, feature, place, filters, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -1010,11 +1015,11 @@ impl<'a, 'w> Judge<'a, 'w> {
         let feature = match (kind, &resolved.target) {
             (
                 Kind::Features { place, heights, .. } | Kind::FeatureCluster { place, heights, .. },
-                Some(Target::Feature(f)),
-            ) => Some((place, *heights, f)),
+                Some(Target::Feature { feature, biome }),
+            ) => Some((place, (*heights, biome.as_ref()), feature)),
             _ => None,
         };
-        let Some((place, heights, target)) = feature else {
+        let Some((place, filters, target)) = feature else {
             return Ok(match self.constraint(kind, resolved)?.outcome {
                 Outcome::Met => true,
                 Outcome::PossiblyMet => !certain,
@@ -1034,7 +1039,7 @@ impl<'a, 'w> Judge<'a, 'w> {
         // that breaks "no".
         let mut counted: Vec<[i32; 3]> = Vec::new();
         let mut decided = None;
-        self.features(session, target, place, heights, area, dimension, |f| {
+        self.features(session, target, place, filters, area, dimension, |f| {
             let position = f.position;
             match kind {
                 Kind::Features {
@@ -1174,7 +1179,8 @@ impl<'a, 'w> Judge<'a, 'w> {
     /// The features of `query` in `area` (`place` in `dimension`) and at `heights`, if given,
     /// chunk by chunk, each handed to `visit` until it breaks. A `find` query's feature target
     /// isn't one of them when the place is around it. Unlikely candidates are left out
-    /// (`docs/specs/search.md#features`).
+    /// (`docs/specs/search.md#features`). `filters` are the heights and biome written, if
+    /// any: a feature whose block is in the biome only in the best case is uncertain.
     #[expect(
         clippy::too_many_arguments,
         reason = "each is a different part of the constraint or of where it's judged"
@@ -1184,25 +1190,30 @@ impl<'a, 'w> Judge<'a, 'w> {
         session: &Session<'_>,
         query: &FeatureQuery,
         place: &Place,
-        heights: Option<Heights>,
+        (heights, biome): (Option<Heights>, Option<&BiomeQuery>),
         area: Area,
         dimension: Dimension,
         mut visit: impl FnMut(FoundFeature) -> ControlFlow<()>,
     ) -> Result<()> {
         let (min, max) = area.bounds();
+        let (min, max) = (min.map(|v| v >> 4), max.map(|v| v >> 4));
         let own = self
             .here
             .and_then(|h| h.feature.as_ref())
             .filter(|_| around_here(place));
+        // In a biome, only the chunks that may hold a feature in it are placed.
+        let in_biome = biome.map(|b| BiomeChunks::new(session, b, min, max, heights));
         session.each_feature(
             query,
-            min.map(|v| v >> 4),
-            max.map(|v| v >> 4),
-            |chunk| area.touches_chunk(chunk),
+            min,
+            max,
+            |chunk| {
+                area.touches_chunk(chunk) && in_biome.as_ref().is_none_or(|b| b.may_hold(chunk))
+            },
             FeatureOptions::default(),
             &mut self.placings.borrow_mut(),
             Halt::NEVER,
-            |f| {
+            |mut f| {
                 if area.distance([f.position[0], f.position[2]]).is_none()
                     || heights.is_some_and(|h| !h.contains(f.position[1]))
                     || own.is_some_and(|(d, id, pos)| {
@@ -1210,6 +1221,13 @@ impl<'a, 'w> Judge<'a, 'w> {
                     })
                 {
                     return ControlFlow::Continue(());
+                }
+                if let Some(biome) = biome {
+                    let (possible, certain) = block_sample(session, f.position, biome);
+                    if !possible {
+                        return ControlFlow::Continue(());
+                    }
+                    f.certain &= certain;
                 }
                 visit(f)
             },
@@ -1443,7 +1461,7 @@ fn flower_field(
             });
         Ok(total.numerator * 100 >= u128::from(chance) * total.denominator)
     };
-    let zoom = spyglass_blocks::zoom::BiomeZoom::new(session.seed);
+    let zoom = BiomeZoom::new(session.seed);
     let grid: Vec<[i32; 2]> = area.grid(step).into_iter().map(|(p, _)| p).collect();
     let cell = u64::from(step) * u64::from(step);
     let mut heights: Vec<i32> = (0..)
@@ -1552,6 +1570,25 @@ pub(super) fn sample(
         return (false, false);
     }
     let lookup = lookup(session, position);
+    let candidates = lookup.candidates();
+    (
+        candidates.iter().any(|&b| target.matches(b)),
+        candidates.iter().all(|&b| target.matches(b)),
+    )
+}
+
+/// Whether block `position` possibly, and certainly, is in one of `target`'s biomes: the
+/// biome the game's level gives the block, through the seed's zoom (`Session::biome_at_block`),
+/// as [`sample`] judges a quart's.
+pub(super) fn block_sample(
+    session: &Session<'_>,
+    position: [i32; 3],
+    target: &BiomeQuery,
+) -> (bool, bool) {
+    if !target.possible() {
+        return (false, false);
+    }
+    let lookup = session.block_lookup(&BiomeZoom::new(session.seed), position);
     let candidates = lookup.candidates();
     (
         candidates.iter().any(|&b| target.matches(b)),

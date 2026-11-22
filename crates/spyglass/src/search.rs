@@ -3,6 +3,7 @@
 
 mod evaluate;
 mod find;
+mod in_biome;
 
 use std::ops::ControlFlow;
 use std::time::Duration;
@@ -58,8 +59,13 @@ pub(crate) enum Looked {
     Structure(StructureQuery),
     /// The biome grid's points in a biome.
     Biome(BiomeQuery),
-    /// A feature's tries that placed, or might have.
-    Feature(FeatureQuery),
+    /// A feature's tries that placed, or might have, in a biome if one is written.
+    Feature {
+        /// The feature.
+        feature: FeatureQuery,
+        /// The biome its blocks must be in.
+        biome: Option<BiomeQuery>,
+    },
     /// The containers that hold an item, or might.
     Loot(ItemQuery),
     /// Every point of the grid.
@@ -83,7 +89,11 @@ struct Resolved {
 enum Target {
     Structure(StructureQuery),
     Biome(BiomeQuery),
-    Feature(FeatureQuery),
+    /// A feature, and the biome its blocks must be in if one is written.
+    Feature {
+        feature: FeatureQuery,
+        biome: Option<BiomeQuery>,
+    },
     Loot(ItemQuery),
 }
 
@@ -320,15 +330,22 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                     })?;
                     Looked::Biome(world.biome_query(b).map_err(at_line)?)
                 }
-                FindTarget::Feature { feature, heights } => {
-                    check_heights(world, dimension, *heights).map_err(|message| {
-                        Error::InvalidQuery {
-                            line,
-                            column: None,
-                            message,
-                        }
-                    })?;
-                    Looked::Feature(world.feature_query(feature).map_err(at_line)?)
+                FindTarget::Feature {
+                    feature,
+                    biome,
+                    heights,
+                } => {
+                    let invalid = |message| Error::InvalidQuery {
+                        line,
+                        column: None,
+                        message,
+                    };
+                    check_heights(world, dimension, *heights).map_err(invalid)?;
+                    Looked::Feature {
+                        feature: world.feature_query(feature).map_err(at_line)?,
+                        biome: feature_biome(world, dimension, biome.as_deref())
+                            .map_err(invalid)?,
+                    }
                 }
                 FindTarget::Loot(item) => Looked::Loot(item_query(world, item).map_err(at_line)?),
                 FindTarget::Point => Looked::Point,
@@ -490,15 +507,22 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 Some(Target::Biome(here.biome_query(biome).map_err(at_line)?))
             }
             Kind::Features {
-                feature, heights, ..
+                feature,
+                biome,
+                heights,
+                ..
             }
             | Kind::FeatureCluster {
-                feature, heights, ..
+                feature,
+                biome,
+                heights,
+                ..
             } => {
                 check_heights(here, dimension, *heights).map_err(message)?;
-                Some(Target::Feature(
-                    here.feature_query(feature).map_err(at_line)?,
-                ))
+                Some(Target::Feature {
+                    feature: here.feature_query(feature).map_err(at_line)?,
+                    biome: feature_biome(here, dimension, biome.as_deref()).map_err(message)?,
+                })
             }
             Kind::Loot { item, .. } => Some(Target::Loot(item_query(here, item).map_err(at_line)?)),
             Kind::Slime { .. } | Kind::Spawn { .. } | Kind::Height { .. } | Kind::Flat { .. } => {
@@ -635,6 +659,23 @@ fn check_heights(
         }
         None => Ok(()),
     }
+}
+
+/// A feature's `in biome B`, resolved in its dimension: an error message if the dimension has
+/// none of the biomes B names, since no feature could be counted (ADR 0079).
+fn feature_biome(
+    world: &World,
+    dimension: Dimension,
+    biome: Option<&str>,
+) -> std::result::Result<Option<BiomeQuery>, String> {
+    let Some(biome) = biome else {
+        return Ok(None);
+    };
+    let query = world.biome_query(biome).map_err(|e| e.to_string())?;
+    if !query.possible() {
+        return Err(format!("{} has no {biome}", dimension.name()));
+    }
+    Ok(Some(query))
 }
 
 /// A rough rank of how long a constraint takes to check, for ordering checks cheapest first:

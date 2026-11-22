@@ -24,7 +24,7 @@ UTF-8 text, one constraint per line, after an optional `find` line ([below](#sea
 
 ```text
 query       = [ find ] { statement }
-find        = "find" target [ find-place ] [ sampling | heights ] [ "apart" INT ]
+find        = "find" target [ find-place ] [ sampling | [ in-biome ] [ heights ] ] [ "apart" INT ]
 target      = STRUCTURE | "biome" BIOME | "feature" FEATURE | "loot" item | "point"
 find-place  = "within" INT | place
 statement   = "require" [ dimension ] constraint
@@ -32,9 +32,9 @@ statement   = "require" [ dimension ] constraint
 dimension   = "overworld" | "nether" | "end"
 
 constraint  = [ count ] STRUCTURE region
-            | [ count ] "feature" FEATURE place [ heights ]
+            | [ count ] "feature" FEATURE place [ in-biome ] [ heights ]
             | "cluster" INT STRUCTURE "within" INT "of" "each" "other" place
-            | "cluster" INT "feature" FEATURE "within" INT "of" "each" "other" place [ heights ]
+            | "cluster" INT "feature" FEATURE "within" INT "of" "each" "other" place [ in-biome ] [ heights ]
             | [ count ] "loot" item place
             | [ count ] "slime" region
             | [ "no" ] "biome" BIOME place [ sampling ]
@@ -51,9 +51,10 @@ place       = "within" INT "of" ( "spawn" | POINT | "here" ) | "in" POINT "to" P
 point-place = "within" INT "of" ( POINT | "here" ) | "in" POINT "to" POINT
 sampling    = [ "at" "y" INT ] [ "step" INT ]
 heights     = "at" "y" INT [ "to" INT ]
+in-biome    = "in" "biome" BIOME
 ```
 
-A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and heights for feature targets only.
+A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
 
 ### Limits
 
@@ -64,7 +65,7 @@ A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are a
 - A biome constraint's grid, and a `find` line's biome or point grid, counted over its place's bounding box, has at most 1,048,576 points.
 - Flower fields: a size of 1 to 16,777,216 blocks, and at most 1,048,576 samples: the grid's points over its place's bounding box, times the heights it tries.
 - Terrain conditions: heights at most 4,096 in magnitude, `flat` 0 to 4,096, and a grid of at most 16,384 points (a column's height costs far more than its biome).
-- Features: a feature count's, a feature cluster's and a `find` line's feature place is at most 1,024 blocks on a side (a radius at most 511). Placing features takes tens of milliseconds a chunk ([features.md](features.md#ruling-out)), so 4,096 chunks already take minutes.
+- Features: a feature count's, a feature cluster's and a `find` line's feature place is at most 1,024 blocks on a side (a radius at most 511), or 4,096 (a radius at most 2,047) with `in biome`. Placing features takes tens of milliseconds a chunk ([features.md](features.md#ruling-out)), so 4,096 chunks already take minutes. In a biome only the chunks that may hold a feature in it are placed ([below](#feature-cost)). A biome the feature's dimension can't have (none of the biomes it names) is an error.
 - Loot: a loot count's and a `find` line's loot place is at most 2,048 blocks on a side (a radius at most 1,023). An item a dungeon can hold places every chunk, at about 15 ms a chunk on 16 threads, so a disc of radius 1,000 (about 12,300 chunks) takes minutes ([ADR 0065](../adr/0065-loot-in-the-search-language.md)). Enchantment levels: 1 to 255.
 - `apart`: as a distance, at most 30,000,000.
 - A query has at least one constraint, or a `find` line.
@@ -73,7 +74,7 @@ Anything else is an error naming the line and column.
 
 ### Canonical form
 
-Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
+Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
 
 ### Example
 
@@ -110,6 +111,16 @@ require biome minecraft:mushroom_fields within 0 of here
 ```
 
 Heights don't make placing cheaper: every chunk the place touches is still placed, and the features outside the heights are then left out.
+
+`in biome B` counts only the features whose block is in biome B, or in tag B: the biome the game's level gives the block (`Session::biome_at_block`, through the seed's zoom), which is the one mob spawning reads ([ADR 0079](../adr/0079-features-in-biomes.md)). Under an island a deep dungeon can be in a cave biome. A biome makes the place's limit larger, since chunks where no block can be in B aren't placed:
+
+```text
+# A dungeon near the surface of a mushroom island, in any seed.
+require biome minecraft:mushroom_fields within 2000 of spawn
+require feature minecraft:monster_room within 2000 of spawn in biome minecraft:mushroom_fields at y 50 to 100
+```
+
+The first line is cheap and rules out most seeds before the second places anything.
 
 A flower field is a patch of blocks at one height where bone meal grows a chosen flower ([below](#flower-fields)):
 
@@ -170,7 +181,7 @@ Each feature is a point, in blocks, horizontal only:
 - A **slime chunk**: its centre, `(16x + 8, 16z + 8)`.
 - The **spawn**: the spawn origin's climate position, or the origin chunk's centre when the dimension has no spawn targets (`SpawnOrigin::map_block`). The game's final spawn block is somewhere in the 11 × 11 chunks around the origin chunk ([spawn.md](spawn.md)).
 
-**Distance** between points is `d = isqrt(dx² + dz²)`, the integer square root rounded down, with `dx` and `dz` computed in 64-bit integers. Features in a cluster are apart in three dimensions, `dx² + dy² + dz²`: two dungeons 10 blocks apart across but 70 down are no use to a farm. Everything else is horizontal, a feature in a place included: places have no height. A feature's heights, if written, are checked apart from its place.
+**Distance** between points is `d = isqrt(dx² + dz²)`, the integer square root rounded down, with `dx` and `dz` computed in 64-bit integers. Features in a cluster are apart in three dimensions, `dx² + dy² + dz²`: two dungeons 10 blocks apart across but 70 down are no use to a farm. Everything else is horizontal, a feature in a place included: places have no height. A feature's heights and biome, if written, are checked apart from its place.
 
 A **place** is a set of points:
 
@@ -192,6 +203,7 @@ What's certain:
 
 - A structure start is certain when `StructureStart::certain` is true; otherwise it's a candidate. A pair of a start and a structure anchor is certain when both are.
 - A feature is certain when `FoundFeature::certain` is: it placed on spyglass's blocks, and nothing in its chunk spyglass can't know could change that, for the chunk decorated before its neighbours ([ADR 0056](../adr/0056-two-certainties-on-its-own-and-whatever-the-neighbours.md)). A likely candidate (one that placed on spyglass's blocks, but something could change it) is uncertain. An unlikely one (one that declined on spyglass's blocks) isn't counted in either case: nearly every try is one (1,531 of 1,541 dungeon answers in two of 26.3's golden squares), so counting them would make nearly every count possibly met, and every chunk would have to be placed ([features.md](features.md#ruling-out)). Confirming doesn't change features: they're always decided with the blocks.
+- A feature **in a biome** is in it for certain when every candidate of its block's lookup is B or in tag B, and only possibly when some is. One only possibly in B is uncertain, as a likely candidate is, and one in neither case isn't counted.
 - A loot container **certainly holds** an item when it and its contents are certain (`FoundContainer::contents_certain`: the container is certain, its seed is known and nothing could change its fill) and its contents hold the item. It **may hold** it when it isn't certain or its contents aren't, and its contents hold the item, or it has none (its seed isn't known) but a table that could hold it (`Session::containers_holding`). Containers of unlikely dungeons aren't counted, as unlikely features aren't.
 - A biome sample **certainly matches** when every candidate of its cell (its biome, or all its tied biomes) is the target, or in the target tag, and **possibly matches** when any is. For a single biome, only an untied cell can certainly match.
 - Terrain heights are certain.
@@ -284,6 +296,8 @@ Terrain only removes candidates or makes them certain, so it only narrows each c
 
 Features are the costliest constraints, so they're checked last, after terrain, smallest place first. A feature count or cluster places every chunk of its place that its features' tries reach and the terrain doesn't rule out (`Session::features_in`, [features.md](features.md#ruling-out)); one evaluation places each chunk once, however many constraints ask for it. The fast path places a required one's chunks only until it's decided in the case the search keeps (z, then x): at least N found, a group of N, or a feature that breaks `no`. A spawn that may differ by platform decides it without placing.
 
+**In a biome**, a chunk is placed only if it may hold a feature in B: some quart the zoom could pick for one of its blocks has B among its lookup's candidates. The zoom picks, on each axis, one of the two quarts around the block's coordinate less 2, so chunk `c` reaches quarts `4c − 1` to `4c + 4` across, and heights A to B reach quart heights `(A − 2) >> 2` to `((B − 2) >> 2) + 1`, clamped to the level, or the whole level without `at y`. Each quart column is scanned once per constraint evaluation, bottom to top, when the first chunk that reaches it is asked about, so the fast path scans only around what it places. The scan (`ColumnScan`, [ADR 0079](../adr/0079-features-in-biomes.md)) answers exactly what looking up every quart would. It keeps a **hint**, a parameter point at the minimum of its last lookup: a quart whose nearest point of B is strictly farther than the hint can't have B among its candidates, so it isn't looked up. On 26.3, around the spawn at a radius of 2,000, that's about 2 thousand lookups in place of 11 million, and the scan takes about 3 s a seed at y 50 to 100 and 12 to 16 s at any height, nearly all of it climate sampling. Placing the chunks kept then takes 40 to 50 ms each on one thread, and how many there are depends on how much of the place is B, which no limit bounds: a common biome in a large place is slow. A feature constraint in a biome is ordered by its place's size, as any other.
+
 Loot counts are checked after features, smallest place first, and decided the same way: every chunk of the place, or beside it, that a container structure's pieces or a container feature's tries reach is placed (`Session::containers_holding`; a dungeon only when its table could hold the item), once per evaluation for each item, and the fast path stops once at least N are found or one breaks `no`.
 
 Pairs of tries aren't filtered before placing. After a dungeon's first try that the terrain doesn't rule out, the next tries' positions depend on what it drew, so a chunk that's kept could hold a pair anywhere in it: tries rule out only what ruling out chunks already does.
@@ -357,6 +371,6 @@ Nothing in the semantics depends on floating point: positions, distances and sco
 - **The fast path**: for every seed in test ranges, the placement prefilter never rejects a seed the plain evaluation reports, and the fast check's verdict and score equal the plain evaluation's, confirmed or not. Confirming must narrow every result, as above.
 - **Dimensions**: on a fixture bundle with an Overworld and a Nether, inference, written dimensions and canonical text, every error above, a world's queries against a game's, and a `spawn` anchor in the Nether counting exactly the starts around the Overworld spawn divided by 8. The fast path and prefilter checks above run over queries that span both dimensions, with anchors converted both ways; an ignored test repeats them on the real 26.3 game, Nether and End queries included, confirmed or not.
 - **Determinism**: equal results for 1, 2 and 8 threads, and for a range run whole or in two parts.
-- **Features** (ignored, on the real bundle): `crates/spyglass/tests/feature_search.rs` checks a feature count's and a cluster's answers against `features_in`, the fast path against `evaluate` in both modes, and a `find` query's feature targets against a plain loop that never counts a target around itself. `crates/spyglass/tests/features.rs` runs the seed search for two dungeons near the spawn, in certain mode, and checks each pair against the game's decoration in the feature golden files ([oracle.md](oracle.md#feature-golden-files)).
+- **Features** (ignored, on the real bundle): `crates/spyglass/tests/feature_search.rs` checks a feature count's and a cluster's answers against `features_in`, the fast path against `evaluate` in both modes, a `find` query's feature targets against a plain loop that never counts a target around itself, and counts and targets in a biome against every chunk of the place placed and filtered by `Session::biome_at_block`, around seed 1's mushroom island. `crates/spyglass-biome/tests/search.rs` checks `ColumnScan` against every quart's lookup, on the fixture (ties included) and, ignored, on the real bundle. `crates/spyglass/tests/features.rs` runs the seed search for two dungeons near the spawn, in certain mode, and checks each pair against the game's decoration in the feature golden files ([oracle.md](oracle.md#feature-golden-files)).
 - **Loot** (ignored, on the real bundle): `crates/spyglass/tests/loot_search.rs` centres each seed's queries on a filled container near the origin, with an item it holds, and checks a loot count's answers against `containers_holding`, the fast path against `evaluate` in both modes (counts, `no`, tags, enchantments and the spawn), and a `find` query's loot targets against a plain loop that never counts a target around itself. Its last test searches golden seeds for an item one of the game's containers holds, around it, and checks every container counted as certainly holding the item against the container golden files ([oracle.md](oracle.md#container-golden-files)).
 - **Within a seed** (`crates/spyglass/tests/find.rs`): on fixture bundles, matches equal a plain loop over the targets worked out by hand (a structure never counted around itself), the same at 1 and 8 threads, a stopped search's matches are a prefix, `apart`, terrain conditions against `Session::height_at`, biome tags (nested, optional, missing and cyclic) in `/locate biome` and the seed search, and every misuse an error. An ignored test runs the viewer's presets on the real bundles, confirmed, and checks each first match against the same constraints anchored at its block, and by hand against `structures_in`, `biome_at` and `height_at`.

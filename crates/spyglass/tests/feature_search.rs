@@ -1,7 +1,8 @@
 //! Features in both searches (`docs/specs/search.md#features`) on the real bundle: a feature
 //! count's and a cluster's answers are `features_in`'s, the seed search's fast path reports what
 //! `evaluate` does, a `find` query's feature targets are never counted around themselves, and
-//! `at y` keeps only the features at those heights.
+//! `at y` keeps only the features at those heights, and `in biome` only those whose block is in
+//! the biome.
 //!
 //! Needs a bundle. Run with
 //! `cargo test --release -p spyglass --test feature_search -- --ignored --nocapture`.
@@ -141,6 +142,10 @@ fn the_fast_path_agrees_with_evaluate_for_features() {
         "require feature minecraft:monster_room within 90 of 0,0 at y 0 to 40",
         "require no feature minecraft:monster_room within 90 of 0,0 at y -64 to -20",
         "require cluster 2 feature minecraft:monster_room within 30 of each other within 90 of 0,0 at y -64 to 20",
+        "require feature minecraft:monster_room within 90 of 0,0 in biome #minecraft:is_overworld",
+        "require no feature minecraft:monster_room within 90 of 0,0 in biome #minecraft:is_overworld at y -64 to 20",
+        "require feature minecraft:monster_room within 90 of 0,0 in biome minecraft:mushroom_fields
+prefer slime within 64 of 0,0",
     ];
     for text in queries {
         let query = world.search_query(text).unwrap();
@@ -299,4 +304,119 @@ fn feature_heights_keep_only_features_at_them() {
         .search_query("require feature minecraft:monster_room within 9 of 0,0 at y -65 to 0")
         .unwrap_err();
     assert!(e.to_string().contains("build height"), "{e}");
+}
+
+/// Whether `f`'s block possibly, and certainly, is in `biome` (ADR 0079): some or all of the
+/// candidates `biome_at_block` gives there.
+fn in_biome(world: &World, seed: i64, f: &FoundFeature, biome: &str) -> (bool, bool) {
+    let at = world.session(seed).unwrap().biome_at_block(f.position);
+    let candidates = if at.tied.is_empty() {
+        vec![at.biome]
+    } else {
+        at.tied
+    };
+    (
+        candidates.iter().any(|b| b == biome),
+        candidates.iter().all(|b| b == biome),
+    )
+}
+
+#[test]
+#[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+fn features_in_a_biome_are_those_whose_block_is() {
+    let world = World::open_with_packs(
+        spyglass_oracle::bundle_dir(),
+        spyglass::Dimension::Overworld,
+        &spyglass_oracle::packs(),
+    )
+    .unwrap();
+    // Seed 1's mushroom island, with dungeons on it and around it, near the surface and deep.
+    let (seed, centre, radius) = (1, [-680, 1960], 250);
+    let mushroom = "minecraft:mushroom_fields";
+    let session = world.session(seed).unwrap();
+    // Every chunk of the disc placed, then kept by the block's biome: what the pre-scan must
+    // never cut short.
+    let near = by_hand(
+        &world,
+        seed,
+        centre.map(|c| c - radius),
+        centre.map(|c| c + radius),
+        |f| d2(centre, f) <= i64::from(radius).pow(2),
+    );
+    let mut left_out_anywhere = 0;
+    for heights in [None, Some((50, 100))] {
+        let at = heights.map_or(String::new(), |(a, b)| format!(" at y {a} to {b}"));
+        let at_height =
+            |f: &FoundFeature| heights.is_none_or(|(a, b)| (a..=b).contains(&f.position[1]));
+        let mut expected: Vec<FoundFeature> = near
+            .iter()
+            .filter(|f| at_height(f))
+            .filter_map(|f| {
+                let (possible, certain) = in_biome(&world, seed, f, mushroom);
+                possible.then(|| {
+                    let mut f = f.clone();
+                    f.certain &= certain;
+                    f
+                })
+            })
+            .collect();
+        expected.sort_by_key(|f| d2(centre, f));
+        let left_out = near.iter().filter(|f| at_height(f)).count() - expected.len();
+        assert!(!expected.is_empty(), "{at}: some are in the biome");
+        left_out_anywhere += left_out;
+        // A count's answers, nearest first.
+        let count = world
+            .search_query(&format!(
+                "prefer 100 feature minecraft:monster_room within {radius} of {},{} in biome {mushroom}{at}",
+                centre[0], centre[1]
+            ))
+            .unwrap();
+        let evaluation = session.evaluate(&count, false).unwrap();
+        let counted: Vec<FoundFeature> = placed(&evaluation.constraints[0].features)
+            .into_iter()
+            .cloned()
+            .collect();
+        assert_eq!(counted, expected, "{at}");
+        // A find line's targets.
+        let find = world
+            .search_query(&format!(
+                "find feature minecraft:monster_room within {radius} in biome {mushroom}{at}"
+            ))
+            .unwrap();
+        let options = FindOptions {
+            origin: centre,
+            ..FindOptions::default()
+        };
+        let outcome = session
+            .find(&find, &options, |_| std::ops::ControlFlow::Continue(()))
+            .unwrap();
+        let targets: Vec<Feature> = outcome
+            .matches
+            .iter()
+            .map(|m| m.target.clone().unwrap())
+            .collect();
+        let mut found: Vec<([i32; 3], bool)> = placed(&targets)
+            .iter()
+            .map(|f| (f.position, f.certain))
+            .collect();
+        let mut wanted: Vec<([i32; 3], bool)> =
+            expected.iter().map(|f| (f.position, f.certain)).collect();
+        found.sort_unstable();
+        wanted.sort_unstable();
+        assert_eq!(found, wanted, "{at}");
+        println!(
+            "{at}: {} of {} dungeons in the disc are in {mushroom}",
+            expected.len(),
+            expected.len() + left_out
+        );
+    }
+    // Some dungeons in the disc aren't in the biome, so the filter is tested.
+    assert!(left_out_anywhere > 0);
+    // A biome the dimension can't have is an error.
+    let e = world
+        .search_query(
+            "require feature minecraft:monster_room within 9 of 0,0 in biome minecraft:crimson_forest",
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("has no"), "{e}");
 }

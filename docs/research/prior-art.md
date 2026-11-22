@@ -2,10 +2,33 @@
 
 ## Seed-map tools
 
-- [cubiomes](https://github.com/cubitect/cubiomes) / [Cubiomes Viewer](https://github.com/cubitect/cubiomes-viewer): the standard open-source reference implementation for algorithms and features. Per-version tables are hand-ported, so support for new releases lags. That gap is spyglass's main reason to exist.
+- [cubiomes](https://github.com/cubitect/cubiomes) / [Cubiomes Viewer](https://github.com/cubitect/cubiomes-viewer): the standard open-source reference implementation for algorithms and features. Per-version tables are hand-ported, so support for new releases lags. That gap is spyglass's main reason to exist. Compared feature by feature [below](#cubiomes-compared).
 - **Chunkbase:** the most widely used web tool, closed-source. Useful as a feature checklist only.
 - [slime_seed_finder](https://github.com/Badel2/slime_seed_finder): Rust seed finder with a WebAssembly biome viewer. Reference for search architecture and the 48→64-bit seed-extension trick.
 - **Amidst:** older Java map viewer that ran against the user's own jar. Precedent for spyglass's local-extraction licensing approach.
+
+## cubiomes compared
+
+Read 2026-11-21: the cubiomes README, `finders.h`, `quadbase.h` and `biomes.h`; the Viewer's README, releases and its `search.h`, `search.cpp`, `scripts.cpp`, `tabbiomes.cpp` and `tabstructures.cpp`. cubiomes is a C library (MIT); the Viewer is Qt and C++ (GPL-3.0), so nothing of the Viewer's is copied into spyglass.
+
+**Versions don't overlap.** cubiomes has layered generators up to 1.17 and noise generators from 1.18; its newest enum is `MC_1_21_WD`, the 2024 Winter Drop. The newest commits on its master, and the Viewer's latest release (4.1.2, "up to 1.21"), are from November 2024, as far as the pages show. spyglass supports 26.2 onward. 26.2 still evaluates density the 1.21 way, and 26.3 rewrote it ([ADR 0026](../adr/0026-how-game-versions-coexist.md)), so cubiomes' 1.21 code doesn't carry over to 26.3.
+
+**Exactness.** cubiomes says it "mimics" the game. It generates no blocks, so in 1.18 and later desert pyramids, jungle temples and mansions that terrain would rule out are false positives, and the Viewer estimates heights from biomes and climate. Spawn before 1.18 is a biome-based estimate. spyglass checks against the game, terrain and jigsaw bounds included.
+
+**What spyglass has that cubiomes doesn't:** a chunk's blocks (surface rules, ore veins, carvers), features as the game decorates, loot, world saves (settings, data packs, generated chunks, stored structures, opened chests, portal links), flower fields, portal linking, markers and saved seeds, `--json` from the same library as the viewer, and ranked search with preferred constraints. The Viewer's conditions only pass or fail.
+
+**What cubiomes has that spyglass doesn't:**
+
+- **Versions** from Beta to 1.21.
+- **Quad-structure search.** Random-spread positions are Java LCG draws from `seed + regX·341873128712 + regZ·132897987541 + salt`, so they depend on the lower 48 bits, and the four regions around a corner are related linearly (`moveStructure`). For swamp huts (spacing 32, separation 8, salt 14357620, the same in 26.x's bundles), a close quad constrains the lower 20 bits too: `quadbase.h` lists the 20-bit values that allow one, salt subtracted: 3 "ideal", 4 "classic", 10 "normal" (in range of one AFK spot with a fall chute) and 28 "barely" (bounding boxes within 128 of one spot). That leaves about 2²⁸ 48-bit bases to try for each, against 2⁴⁸. `isQuadBaseFeature24` rejects most of them with four `nextInt(24)` comparisons, about 1 in 100 million reaching the sphere test, and `getOptimalAfk` finds the AFK spot from the huts' sizes (7, 7, 9). Monuments (spacing 32, separation 5, triangular) get no 20-bit shortcut; the Viewer ships precomputed lists of 90% and 95% quad-monument bases instead. `searchAll48` runs any 48-bit check over the space, or a subset of its lower bits, on threads, and saves its hits.
+- **A condition tree.** Each condition is tested relative to its parent's position, and conditions at one position must all hold. Helpers add OR (`F_LOGIC_OR`), NOT (`F_LOGIC_NOT`), ×8 and ÷8 for the Nether, and a spiral that steps a test position across an area. Every condition has a fast 48-bit pass, then the full one.
+- **Lua conditions.** A script defines `check(seed, at, nodes)`, optionally `check48` for the fast pass, with `getBiomeAt` and `getStructures(type, x0, z0, x1, z1)` to call, and returns the position it triggered at.
+- **Climate filters:** limits on the climate noises at a point, the share of noise samples in a range, and the location of a climate extreme or a biome's center.
+- **Analysis tabs**, per seed for the current seed or the matching list: biome cell counts over an area at a scale (sampled at random when the area is large), biome centers with their sizes, structure counts and positions by type, and quad huts and monuments with their AFK spot and radius. Each exports to CSV.
+- **Speed where estimates are enough:** a fast `estimateSpawn`, the first stronghold to ±112 blocks from the 48-bit seed alone, and biomes at 1:256.
+- **Reach:** about 1,700 stars, Flathub and AUR packages, and translations.
+
+The four gaps worth closing are milestones on the [roadmap](../roadmap/README.md): quad structures, logic in queries, area statistics, and 1.21 versions.
 
 ## Rust Minecraft projects
 

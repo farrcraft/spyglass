@@ -35,6 +35,9 @@ pub const DEFAULT_APART: u32 = 256;
 /// The most blocks a feature count's place, or a `find` line's feature place, may span on each
 /// side: placing features takes tens of milliseconds a chunk.
 pub const MAX_FEATURE_SIDE: u32 = 1024;
+/// The most blocks a feature place with `in biome` may span on each side: only the chunks
+/// where the biome can be are placed, after a scan of the place's biomes (ADR 0079).
+pub const MAX_FEATURE_BIOME_SIDE: u32 = 4096;
 /// The most blocks a loot count's place, or a `find` line's loot place, may span on each side:
 /// an item a dungeon can hold places every chunk (ADR 0065).
 pub const MAX_LOOT_SIDE: u32 = 2048;
@@ -132,10 +135,13 @@ pub enum Target {
     Structure(String),
     /// `biome B`: each grid sample whose biome matches. A full biome id, or `#` and a tag.
     Biome(String),
-    /// `feature F [at y A [to B]]`: each feature placed, or likely placed.
+    /// `feature F [in biome B] [at y A [to B]]`: each feature placed, or likely placed.
     Feature {
         /// A full placed or configured feature id.
         feature: String,
+        /// The biome the feature's block must be in, if written: a full biome id, or `#` and
+        /// a tag.
+        biome: Option<String>,
         /// The heights the feature may be at, if written.
         heights: Option<Heights>,
     },
@@ -211,7 +217,8 @@ pub enum Kind {
         /// Where all of them are.
         place: Place,
     },
-    /// `[count] feature FEATURE place [at y A [to B]]`: features placed, or likely placed.
+    /// `[count] feature FEATURE place [in biome B] [at y A [to B]]`: features placed, or
+    /// likely placed.
     Features {
         /// How many.
         count: Count,
@@ -219,10 +226,12 @@ pub enum Kind {
         feature: String,
         /// Where.
         place: Place,
+        /// The biome their blocks must be in, if written: a full biome id, or `#` and a tag.
+        biome: Option<String>,
         /// The heights they may be at, if written.
         heights: Option<Heights>,
     },
-    /// `cluster N feature FEATURE within D of each other place [at y A [to B]]`.
+    /// `cluster N feature FEATURE within D of each other place [in biome B] [at y A [to B]]`.
     FeatureCluster {
         /// N, 2 to 64.
         size: u32,
@@ -232,6 +241,8 @@ pub enum Kind {
         apart: u32,
         /// Where all of them are.
         place: Place,
+        /// The biome their blocks must be in, if written: a full biome id, or `#` and a tag.
+        biome: Option<String>,
         /// The heights they may be at, if written.
         heights: Option<Heights>,
     },
@@ -415,6 +426,18 @@ impl fmt::Display for MaybeHeights {
     }
 }
 
+/// ` in biome B` if written; nothing otherwise.
+struct MaybeBiome<'a>(Option<&'a str>);
+
+impl fmt::Display for MaybeBiome<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(biome) => write!(f, " in biome {biome}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// A biome grid's height and spacing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sampling {
@@ -434,9 +457,14 @@ impl Default for Sampling {
 }
 
 impl Place {
-    /// Whether the place's bounding box is at most [`MAX_FEATURE_SIDE`] blocks on each side.
-    pub fn fits_features(&self) -> bool {
-        self.fits(MAX_FEATURE_SIDE)
+    /// Whether the place's bounding box is at most [`MAX_FEATURE_SIDE`] blocks on each side, or
+    /// [`MAX_FEATURE_BIOME_SIDE`] for features in a biome.
+    pub fn fits_features(&self, in_biome: bool) -> bool {
+        self.fits(if in_biome {
+            MAX_FEATURE_BIOME_SIDE
+        } else {
+            MAX_FEATURE_SIDE
+        })
     }
 
     /// Whether the place's bounding box is at most [`MAX_LOOT_SIDE`] blocks on each side.
@@ -508,10 +536,12 @@ impl fmt::Display for Kind {
                 count,
                 feature,
                 place,
+                biome,
                 heights,
             } => write!(
                 f,
-                "{count}feature {feature} {place}{}",
+                "{count}feature {feature} {place}{}{}",
+                MaybeBiome(biome.as_deref()),
                 MaybeHeights(*heights)
             ),
             Kind::FeatureCluster {
@@ -519,10 +549,12 @@ impl fmt::Display for Kind {
                 feature,
                 apart,
                 place,
+                biome,
                 heights,
             } => write!(
                 f,
-                "cluster {size} feature {feature} within {apart} of each other {place}{}",
+                "cluster {size} feature {feature} within {apart} of each other {place}{}{}",
+                MaybeBiome(biome.as_deref()),
                 MaybeHeights(*heights)
             ),
             Kind::Loot { count, item, place } => write!(f, "{count}loot {item} {place}"),
@@ -585,10 +617,15 @@ impl fmt::Display for Find {
         match &self.target {
             Target::Structure(s) => write!(f, "find {s} {}", self.place)?,
             Target::Biome(b) => write!(f, "find biome {b} {}{}", self.place, self.sampling)?,
-            Target::Feature { feature, heights } => write!(
+            Target::Feature {
+                feature,
+                biome,
+                heights,
+            } => write!(
                 f,
-                "find feature {feature} {}{}",
+                "find feature {feature} {}{}{}",
                 self.place,
+                MaybeBiome(biome.as_deref()),
                 MaybeHeights(*heights)
             )?,
             Target::Loot(item) => write!(f, "find loot {item} {}", self.place)?,

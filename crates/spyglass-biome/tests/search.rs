@@ -2,7 +2,9 @@
 //! west of x = 0, desert east of it, and with `tie`, forest tied with plains everywhere plains
 //! is. No game data (ADR 0008).
 
-use spyglass_biome::{BiomeId, BiomeSource, HorizontalArea, MAX_REPLAYED_TIES, SearchVolume};
+use spyglass_biome::{
+    BiomeId, BiomeSource, ColumnScan, HorizontalArea, MAX_REPLAYED_TIES, SearchVolume,
+};
 use spyglass_oracle::fixtures;
 use spyglass_rng::LegacyRandomSource;
 
@@ -146,5 +148,83 @@ fn grids_agree_with_point_lookups() {
             let qz = origin[1].wrapping_add(step.wrapping_mul(z));
             assert_eq!(*cell, biomes.biome_at(qx, 16, qz), "({qx}, {qz})");
         }
+    }
+}
+
+/// `ColumnScan::may_have` against every quart's lookup, over columns from `qx` -120 to 120 and
+/// three rows around quart `origin` and several height ranges, for `wanted`. Returns how many
+/// columns have one.
+fn scan_matches_lookups(
+    source: &BiomeSource,
+    seed: i64,
+    origin: [i32; 2],
+    wanted: &[BiomeId],
+) -> usize {
+    let biomes = source.with_seed(seed).unwrap();
+    let mut scan = ColumnScan::new(&biomes, |b| wanted.contains(&b));
+    let mut found = 0;
+    for qz in [-40, 0, 7].map(|dz| origin[1] + dz) {
+        for qx in (-120..=120).map(|dx| origin[0] + dx) {
+            for heights in [-16..=79, 12..=25, 16..=16] {
+                let plain = heights.clone().any(|qy| {
+                    biomes
+                        .biome_at(qx, qy, qz)
+                        .candidates()
+                        .iter()
+                        .any(|b| wanted.contains(b))
+                });
+                assert_eq!(
+                    scan.may_have(qx, qz, heights.clone()),
+                    plain,
+                    "{wanted:?} at {qx}, {qz}, {heights:?}"
+                );
+                found += usize::from(plain);
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn column_scans_answer_as_every_lookup_would() {
+    for tie in [false, true] {
+        let source = source(tie);
+        let mut sets = vec![
+            vec![id(&source, "minecraft:plains")],
+            vec![id(&source, "minecraft:desert")],
+            vec![],
+        ];
+        if tie {
+            // Tied with plains everywhere plains is: a candidate, never the only one.
+            sets.push(vec![id(&source, "minecraft:forest")]);
+        }
+        for wanted in &sets {
+            for seed in [0, 1] {
+                let found = scan_matches_lookups(&source, seed, [0, 0], wanted);
+                assert_eq!(found > 0, !wanted.is_empty(), "{wanted:?}");
+            }
+        }
+    }
+}
+
+/// The same on the real game: across seed 1's mushroom island near block -640,1824, and near
+/// the origin for a common biome and a cave biome. Needs a bundle; run with
+/// `cargo test --release -p spyglass-biome --test search -- --ignored`.
+#[test]
+#[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+fn column_scans_answer_as_every_lookup_would_in_the_game() {
+    let bundle = spyglass_oracle::open_bundle().unwrap();
+    let source = BiomeSource::overworld(&bundle).unwrap();
+    let island = [-160, 456];
+    let mushroom = id(&source, "minecraft:mushroom_fields");
+    assert!(scan_matches_lookups(&source, 1, island, &[mushroom]) > 0);
+    // The biomes at the origin's surface and deep below it, which the scan must find.
+    let biomes = source.with_seed(1).unwrap();
+    for qy in [16, -12] {
+        let here = biomes.biome_at(0, qy, 0).biome();
+        assert!(
+            scan_matches_lookups(&source, 1, [0, 0], &[here]) > 0,
+            "{here:?}"
+        );
     }
 }

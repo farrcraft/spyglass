@@ -39,7 +39,7 @@ The milestones build toward the goals in the [README](../../README.md#goals): co
 | 31  | [What spyglass read from a save](completed/31-save-inspector.md)                      | A save's settings, packs and holdings, and how answers used them.          | Completed   |
 | 32  | [Viewer polish](completed/32-viewer-polish.md)                                        | Clear zoom limits, stopped and reused work on zoom, a foldable panel.      | Completed   |
 | 33  | [Feature heights](completed/33-feature-heights.md)                                    | Searches for features at some heights, such as a dungeon near the surface. | Completed   |
-| 34  | [Quad structures](34-quad-structures.md)                                              | Quad-hut and quad-monument searches over all seeds, in under an hour.      | In progress |
+| 34  | [Quad structures](completed/34-quad-structures.md)                                    | Quad-hut searches over all seeds, in under an hour; monuments deferred.    | Completed   |
 | 35  | [Logic in queries](35-logic-in-queries.md)                                            | Any-of groups, lists of targets and nested anchors in search queries.      | Planned     |
 | 36  | [Area statistics](36-area-statistics.md)                                              | Biome shares, patches and structure counts over an area, for many seeds.   | Planned     |
 | 37  | [1.21 versions](37-1-21-versions.md)                                                  | 1.21.1 and the last 1.21 release, from obfuscated jars.                    | Planned     |
@@ -59,7 +59,7 @@ Open items from completed milestones, too small for a plan:
 Work that completed milestones deferred, waiting for a milestone of its own:
 
 - **The final spawn block:** needs generated blocks (the surface and features), not only the generator's heights ([spawn.md](../specs/spawn.md)). Surface rules are now [18](completed/18-surface-veins-and-carvers.md)'s and features [19](completed/19-features.md)'s; what's left is for after them.
-- **Quad monuments:** a once-only scan of all 2⁴⁸ lower-48 values for monument quad bases (about a day on 16 threads), cached next to the bundles, and the 90% and 95% spawning shares ([ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md)). Milestone [34](34-quad-structures.md) left them out.
+- **Quad monuments:** a once-only scan of all 2⁴⁸ lower-48 values for monument quad bases (about a day on 16 threads), cached next to the bundles, and the 90% and 95% spawning shares ([ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md)). Milestone [34](completed/34-quad-structures.md) left them out.
 - **More game versions:** Chunkbase covers Java back to 1.7 and Bedrock. Older 1.18+ versions are a matter of [the guide](../adding-a-version.md) and version switches, once [37](37-1-21-versions.md) handles obfuscated jars; pre-1.18 and Bedrock stay out of scope (below).
 
 ## Stretch

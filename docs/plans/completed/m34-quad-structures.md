@@ -1,7 +1,7 @@
 # m34. Quad structures
 
-- Status: In progress
-- Milestone: [34. Quad structures](../roadmap/34-quad-structures.md)
+- Status: Completed
+- Milestone: [34. Quad structures](../../roadmap/completed/34-quad-structures.md)
 - Started: 2026-11-21
 - Completed: YYYY-MM-DD
 
@@ -23,7 +23,7 @@ A box is in range when its farthest block is: every block center of every box is
 
 Two facts keep this cheap and exact:
 
-- **Horizontal first.** The 3D distance is at least the horizontal one, so "every box corner within R of some spot, in x and z" is a necessary condition, and the lower 48 bits decide it: a hut's chunk and its turn both come from them ([structure-placement.md](../specs/structure-placement.md#the-lower-48-bits)). The prefilter and the seed walk use only this.
+- **Horizontal first.** The 3D distance is at least the horizontal one, so "every box corner within R of some spot, in x and z" is a necessary condition, and the lower 48 bits decide it: a hut's chunk and its turn both come from them ([structure-placement.md](../../specs/structure-placement.md#the-lower-48-bits)). The prefilter and the seed walk use only this.
 - **Heights with terrain.** A hut's y is `updateAverageGroundHeight` over its box (`MOTION_BLOCKING_NO_LEAVES`), as the jungle temple's already is in `spyglass-feature/src/scattered.rs`. Without terrain the heights are unknown, so a group in range horizontally is **possibly** met. In confirmed mode the heights are computed and the 3D test is exact.
 
 ### Query form
@@ -72,7 +72,7 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
 
 ## Tasks
 
-- [x] ADR: the spot form and its meaning (boxes from `spawn_overrides`, every block center within R, a block-position spot, possibly met without terrain), the skip in `All` instead of a new source, and monuments' cache or deferral. Amends [ADR 0020](../adr/0020-search-query-language.md) and [ADR 0021](../adr/0021-search-engine.md).
+- [x] ADR: the spot form and its meaning (boxes from `spawn_overrides`, every block center within R, a block-position spot, possibly met without terrain), the skip in `All` instead of a new source, and monuments' cache or deferral. Amends [ADR 0020](../../adr/0020-search-query-language.md) and [ADR 0021](../../adr/0021-search-engine.md).
 - [x] Prototype: the pattern enumeration for huts at R 128. Compare the count with cubiomes' 28, measure the fast test's rate on one thread, and from that the hour estimate. Record it in the notes before building the walk.
 - [x] The smallest spot for N boxes: integer, exact, ties broken by y, then z, then x. Horizontal and 3D versions. Unit tests against brute force over small boxes.
 - [x] Grammar: `cluster N S within R of one spot PLACE`, its limits, canonical form and errors. Parser tests.
@@ -97,8 +97,8 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
   - [x] Fixture: a fixture world with huts at the game's spacing, 20,000 groups, the same counts, `next` and top list with and without walking.
   - [x] 26.3 (ignored, needs the bundle): quad huts within 2,000 of 0,0 over 100,000 groups around seed 51791395715069745's lower 48 bits, the same with and without walking. The real-world fast-path check also runs over two spot queries.
 - [x] Monuments: measure. Then either the base search and its cache file, or a follow-up milestone and an ADR note.
-  - Measured with a prototype: bound 27, triangular, no low bits; per-offset bounds for whole boxes (at least 20, at most 6) leave 281 million values a second on one thread, so one window over 2⁴⁸ is about 31 hours (58 at R 160). Deferred: [ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md), and the roadmap's not-yet-planned list.
-- [ ] Viewer preset; spec (grammar, limits, outcomes, seed sources' skip); guide (seed search page, with the farm example); changelog.
+  - Measured with a prototype: bound 27, triangular, no low bits; per-offset bounds for whole boxes (at least 20, at most 6) leave 281 million values a second on one thread, so one window over 2⁴⁸ is about 31 hours (58 at R 160). Deferred: [ADR 0081](../../adr/0081-quad-monuments-wait-for-a-base-list.md), and the roadmap's not-yet-planned list.
+- [x] Viewer preset; spec (grammar, limits, outcomes, seed sources' skip); guide (seed search page, with the farm example); changelog.
 - [x] Bench line "search, quad witch huts within 2000 of 0,0, all threads", and exit criterion 3's full run, timed.
   - Bench line: 2.04 × 10¹⁰ seeds a second over the first 2³⁸ of All (131,072 seeds checked, 231 reported), the 1.8 s of listing redrawn seeds included.
   - Exit criterion 3 (ignored `time_the_quad_hut_walk` with `SPYGLASS_WALK_BITS=48`, release, 16 threads, 2026-11-21): **all 2⁴⁸ lower-48 values in 36.2 minutes** (2,173 s): 75,059,823 candidates from the walk, 45,778,208 passed by the prefilter. That's the placement stage; checking those values' swamps is per seed, 65,536 each.
@@ -113,9 +113,9 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
 
 ## Durable outputs
 
-- [x] A new ADR (form, meaning, skip, monuments): [0080](../adr/0080-structures-in-range-of-one-spot.md). Monuments get their own once measured.
-- [ ] [search.md](../specs/search.md): grammar, limits, outcomes, the skip under seed sources, cost.
-- [ ] [structure-placement.md](../specs/structure-placement.md#the-lower-48-bits): the low-bit argument for `nextInt` with an even bound, and the rejected draws.
+- [x] A new ADR (form, meaning, skip, monuments): [0080](../../adr/0080-structures-in-range-of-one-spot.md). Monuments get their own once measured.
+- [ ] [search.md](../../specs/search.md): grammar, limits, outcomes, the skip under seed sources, cost.
+- [ ] [structure-placement.md](../../specs/structure-placement.md#the-lower-48-bits): the low-bit argument for `nextInt` with an even bound, and the rejected draws.
 - [ ] The user guide's seed search page.
 
 ## Notes

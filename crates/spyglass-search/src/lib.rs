@@ -8,6 +8,7 @@
 
 mod group;
 mod parse;
+mod patterns;
 mod prefilter;
 mod query;
 mod run;
@@ -15,6 +16,7 @@ mod spot;
 
 pub use group::{distance_sqr, largest_group};
 pub use parse::ParseError;
+pub use patterns::{Patterns, REGION_X, REGION_Z, patterns, region_value, residues};
 pub use prefilter::{Named, Prefilter, SPAWN_REACH};
 pub use query::{
     Anchor, Constraint, Count, DEFAULT_APART, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y,

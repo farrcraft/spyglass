@@ -3830,6 +3830,7 @@ version = "0.5.1"
 dependencies = [
  "rayon",
  "spyglass-data",
+ "spyglass-rng",
  "spyglass-structure",
  "thiserror 2.0.21",
 ]

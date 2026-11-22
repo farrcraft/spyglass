@@ -504,6 +504,14 @@ These don't, and need the whole seed: concentric rings (their positions move tow
 
 The biome check only ever removes starts, so a count of placement chunks is an upper bound on the count of starts for every seed with the same lower 48 bits. Likewise a group of placement chunks whose spawning spaces one spot reaches across ([search.md](search.md#spots)) is needed for any such group of starts.
 
+### The lower 20 bits
+
+Some bits below the 48 decide a random-spread offset's low bits ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). A linear offset is `nextInt(n)`, `n = spacing − separation`, from a legacy random seeded with `seed + salt + regionX · 341873128712 + regionZ · 132897987541`. When `n` isn't a power of two, `nextInt(n)` is `u % n` for `u = state >> 17`, the state's top 31 bits (a power of two takes `u`'s top bits instead). If `2^j` divides `n`, the offset mod `2^j` is `u mod 2^j`, bits 17 to 16 + j of the state. Multiplying and adding never carries downward, so those bits depend only on the region seed's low 17 + j bits, and the seeds of nearby regions differ from it by constants. So the low 17 + j bits of `seed + salt` at one region fix the residue of every offset in the regions around it. For swamp huts, `n = 24 = 2³ · 3`: the low 20 bits fix each offset mod 8, leaving three values for each.
+
+That holds unless a draw is redrawn: `nextInt` draws again when `u` is in its top `2³¹ mod n` values (8 for 24), and the redraw's residue comes from other bits. A triangular spread averages two draws, and an odd `n` (27 for monuments) has no power of two to use, so neither gets the argument.
+
+spyglass uses at most 3 residue bits, so at most the low 20, and it uses them only for a spot's patterns ([search.md](search.md#spots)): the values for which some offsets with those residues, in either turn, put the group in range of one spot. Patterns apply to a window of two by two regions, so only when starts two regions apart along an axis can't both be in range: `(2 · spacing − n + 1) · 16 + w − 1 > 2R`, for a box's narrow side `w`.
+
 ## Testing
 
 - **Unit tests** cover codec defaults, ranges and errors on hand-written bundles; placement and the frequency reducers on hand-computed draws; `Math.round` and the trig flag; rotation, template boxes, the shuffle and height providers; ruined portals' transform, setup pick and air pocket draws.

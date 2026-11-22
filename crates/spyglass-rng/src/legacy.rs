@@ -6,9 +6,9 @@ use crate::gaussian::Gaussian;
 use crate::source::{PositionalRandomFactory, RandomSource};
 
 /// The LCG's multiplier, `java.util.Random`'s. Setting a seed also XORs it in.
-const MULTIPLIER: i64 = 0x5_DEEC_E66D;
+pub const MULTIPLIER: i64 = 0x5_DEEC_E66D;
 /// The LCG's increment.
-const INCREMENT: i64 = 11;
+pub const INCREMENT: i64 = 11;
 /// The state is 48 bits, and every step keeps only these.
 const MODULUS_MASK: i64 = (1 << 48) - 1;
 

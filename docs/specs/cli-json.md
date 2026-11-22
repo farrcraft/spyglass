@@ -277,6 +277,7 @@ Feature kinds; more may be added within format 1:
 - `biome`: `position` (`x`, `y`, `z`), `biome`, `tied` (as `locate biome`) and `certain`.
 - `spawn`: `locate spawn`'s fields.
 - `flower_field`: `position` (`x`, `y`, `z`: the field's first block, at its height), `flower`, `blocks` (its size) and `certain` (whether it holds in the worst case).
+- `spot`: `position` (`x`, `z`), `y` (null when the spaces' heights aren't known, so the spot is horizontal) and `farthest` (the farthest spawning block's distance from it, a float). It comes first, before the group's `structure`s ([search.md](search.md#outcomes)).
 - `other`: a kind the library added that this build of the command can't describe yet. No other fields.
 
 ## `find`

@@ -8,8 +8,9 @@ use spyglass_blocks::zoom::BiomeZoom;
 
 use spyglass_search::{
     Anchor, Checked, Count, Heights, Importance, Kind, Place, Region, Sampling, distance_sqr,
-    largest_group,
+    largest_group, largest_spot_group, smallest_spot, smallest_spot_horizontal,
 };
+use spyglass_structure::{BoundingBox, SPAWNING_REACH, SpawningSpace};
 
 use super::in_biome::BiomeChunks;
 use super::{Resolved, SearchQuery, Target, convert, spawn_anchored};
@@ -87,6 +88,18 @@ pub struct ConstraintResult {
     pub features: Vec<Feature>,
 }
 
+/// A spot in range of a group of spawning spaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FoundSpot {
+    /// Its block x and z.
+    pub position: [i32; 2],
+    /// Its y, when every space's height is known; otherwise the spot is horizontal.
+    pub y: Option<i32>,
+    /// The farthest block center's distance² from it, horizontal when there's no y.
+    pub farthest_sqr: u64,
+}
+
 /// Something a constraint matched. More kinds may be added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -111,6 +124,8 @@ pub enum Feature {
     },
     /// The spawn.
     Spawn(SpawnOrigin),
+    /// The spot a group of structures' spawning spaces are in range of (ADR 0080).
+    Spot(FoundSpot),
     /// A flower field: its largest field's first block, and how big it is.
     FlowerField {
         /// A block of the field, the flower's: one above the grass, at the field's height.
@@ -138,6 +153,7 @@ impl Feature {
             Feature::Biome { position, .. } => [position[0], position[2]],
             Feature::Spawn(spawn) => spawn.map_block(),
             Feature::FlowerField { position, .. } => [position[0], position[2]],
+            Feature::Spot(spot) => spot.position,
         }
     }
 }
@@ -506,6 +522,20 @@ impl Area {
             Area::Box { min, max } => {
                 (min[0] <= p[0] && p[0] <= max[0] && min[1] <= p[1] && p[1] <= max[1]).then_some(0)
             }
+        }
+    }
+
+    /// The z range, inclusive, of the place's blocks at `x`, or `None` if it has none there.
+    pub(super) fn column(self, x: i32) -> Option<[i32; 2]> {
+        match self {
+            Area::Disc { centre, radius } => {
+                let across = i64::from(x) - i64::from(centre[0]);
+                let left = i64::from(radius).pow(2) - across * across;
+                // At most a radius, 32,767.
+                let half = u64::try_from(left).ok()?.isqrt() as i32;
+                Some([centre[1] - half, centre[1] + half])
+            }
+            Area::Box { min, max } => (min[0] <= x && x <= max[0]).then_some([min[1], max[1]]),
         }
     }
 
@@ -892,6 +922,45 @@ impl<'a, 'w> Judge<'a, 'w> {
                         .map(|&i| Feature::Structure(starts[i].clone()))
                         .collect(),
                 }
+            }
+            (
+                Kind::Spot {
+                    size,
+                    radius,
+                    place,
+                    ..
+                },
+                Some(Target::Structure(target)),
+            ) => {
+                let area = self.area(place, dimension)?;
+                let (min, max) = area.bounds();
+                // A start's spawning space is within SPAWNING_REACH of its chunk's corner, and
+                // its position within 16 of that, so every start a spot in the place can reach
+                // has its position in the place's bounds widened by this much.
+                let widen = *radius as i32 + SPAWNING_REACH + 16;
+                let starts = self.starts(
+                    session,
+                    target,
+                    min.map(|c| c - widen),
+                    max.map(|c| c + widen),
+                );
+                let structures = session.world().sets.structures();
+                // Resolution checked that every target has a box.
+                let spaces: Vec<SpawningSpace> = starts
+                    .iter()
+                    .map(|start| {
+                        let structure = target
+                            .targets
+                            .iter()
+                            .map(|&i| &structures[i])
+                            .find(|s| start.structures.contains(&s.id))
+                            .expect("a start of the query's structures");
+                        structure
+                            .spawning_space(session.seed(), start.chunk)
+                            .expect("resolution checked the box")
+                    })
+                    .collect();
+                spot_group(&starts, &spaces, *size as usize, *radius, area)
             }
             (
                 Kind::Biome {
@@ -1597,6 +1666,63 @@ pub(super) fn block_sample(
 }
 
 /// A start's map block, `[x, z]`.
+/// A spot constraint's judgement: the largest group of `starts`, whose spawning spaces are
+/// `spaces`, with a spot in `area` within `radius` of every block of each (ADR 0080). The best
+/// case groups every start horizontally, since unknown heights can't be ruled out. The worst
+/// case groups the certain starts whose heights are known, in three dimensions.
+fn spot_group(
+    starts: &[StructureStart],
+    spaces: &[SpawningSpace],
+    cap: usize,
+    radius: u32,
+    area: Area,
+) -> Judged {
+    let column = |x: i32| area.column(x);
+    let all: Vec<BoundingBox> = spaces.iter().map(|s| s.bounds).collect();
+    let (group, spot) = largest_spot_group(&all, radius, cap, |boxes| {
+        smallest_spot_horizontal(boxes, radius, column)
+    });
+    let known: Vec<usize> = (0..starts.len())
+        .filter(|&i| starts[i].certain && spaces[i].height_known)
+        .collect();
+    let known_boxes: Vec<BoundingBox> = known.iter().map(|&i| all[i]).collect();
+    let (worst_group, worst_spot) = largest_spot_group(&known_boxes, radius, cap, |boxes| {
+        smallest_spot(boxes, radius, column)
+    });
+    let share = |grouped: usize| (1000 * grouped / cap) as u32; // at most cap
+    // The worst case's group, with its height, when it's whole; otherwise the best case's.
+    let (shown, spot) = match worst_spot {
+        Some(spot) if worst_group.len() >= cap => (
+            worst_group.iter().map(|&k| known[k]).collect::<Vec<_>>(),
+            Some(FoundSpot {
+                position: [spot.position[0], spot.position[2]],
+                y: Some(spot.position[1]),
+                farthest_sqr: spot.farthest_sqr,
+            }),
+        ),
+        _ => (
+            group.clone(),
+            spot.map(|spot| FoundSpot {
+                position: spot.position,
+                y: None,
+                farthest_sqr: spot.farthest_sqr,
+            }),
+        ),
+    };
+    let features = spot
+        .map(Feature::Spot)
+        .into_iter()
+        .chain(shown.iter().map(|&i| Feature::Structure(starts[i].clone())))
+        .collect();
+    Judged {
+        best: group.len() >= cap,
+        worst: worst_group.len() >= cap,
+        best_sat: share(group.len()),
+        worst_sat: share(worst_group.len()),
+        features,
+    }
+}
+
 fn xz(s: &StructureStart) -> [i32; 2] {
     [s.position[0], s.position[2]]
 }
@@ -1672,6 +1798,7 @@ pub(super) fn uses_spawn(kind: &Kind) -> bool {
     match kind {
         Kind::Structures { region: r, .. } | Kind::Slime { region: r, .. } => region(r),
         Kind::Cluster { place: p, .. }
+        | Kind::Spot { place: p, .. }
         | Kind::Features { place: p, .. }
         | Kind::FeatureCluster { place: p, .. }
         | Kind::Loot { place: p, .. }

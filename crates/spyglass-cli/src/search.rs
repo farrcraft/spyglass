@@ -163,6 +163,18 @@ fn print_text(game: &Game, query: &SearchQuery, options: &SearchOptions, outcome
         for (line, result) in lines.iter().zip(&hit.evaluation.constraints) {
             let found = match result.features.first() {
                 None => String::new(),
+                Some(Feature::Spot(spot)) => {
+                    let [x, z] = spot.position;
+                    let at = match spot.y {
+                        Some(y) => format!("{x} {y} {z}"),
+                        None => format!("{x} {z}"),
+                    };
+                    format!(
+                        " ({} in range of {at}, farthest {:.1} away)",
+                        result.features.len() - 1,
+                        (spot.farthest_sqr as f64).sqrt()
+                    )
+                }
                 Some(f) => {
                     let [x, z] = f.map_block();
                     format!(" ({} found, first at {x} {z})", result.features.len())
@@ -286,6 +298,15 @@ pub(crate) fn feature_json(f: &Feature) -> json::FeatureAnswer<'_> {
             flower,
             blocks: *blocks,
             certain: *certain,
+        },
+        Feature::Spot(spot) => json::FeatureAnswer::Spot {
+            position: Xz {
+                x: spot.position[0],
+                z: spot.position[1],
+            },
+            y: spot.y,
+            // Exact for any distance² a spot can have, at most 3 · 256².
+            farthest: (spot.farthest_sqr as f64).sqrt(),
         },
         _ => json::FeatureAnswer::Other,
     }

@@ -6,8 +6,8 @@ use crate::query::{
     Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
     Heights, Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL,
     MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
-    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, Place, Region, Sampling,
-    Target, keyword,
+    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Place, Region,
+    Sampling, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -23,7 +23,7 @@ pub struct ParseError {
 }
 
 /// The query language's words, which a bare id can't be (`minecraft:end` can).
-const KEYWORDS: [&str; 33] = [
+const KEYWORDS: [&str; 35] = [
     "find",
     "flower",
     "field",
@@ -45,6 +45,8 @@ const KEYWORDS: [&str; 33] = [
     "of",
     "each",
     "other",
+    "one",
+    "spot",
     "in",
     "to",
     "spawn",
@@ -349,8 +351,26 @@ impl<'a> Parser<'_, 'a> {
                     self.structure()?
                 };
                 self.keyword("within")?;
+                let distance_token = self.peek();
                 let apart = self.distance()?;
-                for word in ["of", "each", "other"] {
+                self.keyword("of")?;
+                if !feature && self.eat("one") {
+                    self.keyword("spot")?;
+                    if !(1..=MAX_SPOT_RADIUS).contains(&apart) {
+                        let token = distance_token.expect("a distance was read");
+                        return Err(self.error_at(
+                            token,
+                            format!("a spot's radius must be 1 to {MAX_SPOT_RADIUS}"),
+                        ));
+                    }
+                    return Ok(Kind::Spot {
+                        size,
+                        structure: target,
+                        radius: apart,
+                        place: self.place(true)?,
+                    });
+                }
+                for word in ["each", "other"] {
                     self.keyword(word)?;
                 }
                 if feature {
@@ -1154,6 +1174,77 @@ mod tests {
     }
 
     #[test]
+    fn spots() {
+        let q = Query::parse(
+            "require cluster 4 swamp_hut within 128 of one spot within 2000 of 0,0\n\
+             prefer cluster 2 #minecraft:village within 1 of one spot in 0,0 to 9,9",
+        )
+        .unwrap();
+        assert_eq!(
+            q.constraints()[0].kind,
+            Kind::Spot {
+                size: 4,
+                structure: "minecraft:swamp_hut".to_string(),
+                radius: 128,
+                place: Place::Within {
+                    radius: 2000,
+                    anchor: Anchor::Point([0, 0]),
+                },
+            }
+        );
+        assert_eq!(
+            q.to_string(),
+            "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0\n\
+             prefer cluster 2 #minecraft:village within 1 of one spot in 0,0 to 9,9\n"
+        );
+        let cases = [
+            // The radius is 1 to 256.
+            (
+                "require cluster 4 swamp_hut within 0 of one spot within 9 of spawn",
+                (1, 36),
+                "a spot's radius must be 1 to 256",
+            ),
+            (
+                "require cluster 4 swamp_hut within 257 of one spot within 9 of spawn",
+                (1, 36),
+                "a spot's radius must be 1 to 256",
+            ),
+            (
+                "require cluster 1 swamp_hut within 9 of one spot within 9 of spawn",
+                (1, 17),
+                "a cluster size must be 2 to 64",
+            ),
+            (
+                "require cluster 4 swamp_hut within 9 of one within 9 of spawn",
+                (1, 45),
+                "expected `spot`, found `within`",
+            ),
+            // Features have no spot form.
+            (
+                "require cluster 2 feature monster_room within 9 of one spot within 9 of spawn",
+                (1, 52),
+                "expected `each`, found `one`",
+            ),
+            (
+                "require cluster 4 swamp_hut within 9 of one spot",
+                (1, 49),
+                "expected `within` or `in` at the end of the line",
+            ),
+        ];
+        for (text, at, message) in cases {
+            let e = error(text);
+            assert_eq!(
+                ((e.line, e.column), e.message.as_str()),
+                (at, message),
+                "{text:?}"
+            );
+        }
+        // `one` and `spot` are keywords.
+        assert_eq!(error("require spot within 9 of spawn").column, 9);
+        assert!(Query::parse("require minecraft:spot within 9 of spawn").is_ok());
+    }
+
+    #[test]
     fn features() {
         let q = Query::parse(
             "find feature monster_room within 256\n\
@@ -1656,6 +1747,8 @@ mod tests {
             "of",
             "each",
             "other",
+            "one",
+            "spot",
             "in",
             "to",
             "spawn",

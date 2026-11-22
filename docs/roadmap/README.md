@@ -39,7 +39,7 @@ The milestones build toward the goals in the [README](../../README.md#goals): co
 | 31  | [What spyglass read from a save](completed/31-save-inspector.md)                      | A save's settings, packs and holdings, and how answers used them.          | Completed   |
 | 32  | [Viewer polish](completed/32-viewer-polish.md)                                        | Clear zoom limits, stopped and reused work on zoom, a foldable panel.      | Completed   |
 | 33  | [Feature heights](completed/33-feature-heights.md)                                    | Searches for features at some heights, such as a dungeon near the surface. | Completed   |
-| 34  | [Quad structures](34-quad-structures.md)                                              | Quad-hut and quad-monument searches over all seeds, in under an hour.      | Planned     |
+| 34  | [Quad structures](34-quad-structures.md)                                              | Quad-hut and quad-monument searches over all seeds, in under an hour.      | In progress |
 | 35  | [Logic in queries](35-logic-in-queries.md)                                            | Any-of groups, lists of targets and nested anchors in search queries.      | Planned     |
 | 36  | [Area statistics](36-area-statistics.md)                                              | Biome shares, patches and structure counts over an area, for many seeds.   | Planned     |
 | 37  | [1.21 versions](37-1-21-versions.md)                                                  | 1.21.1 and the last 1.21 release, from obfuscated jars.                    | Planned     |

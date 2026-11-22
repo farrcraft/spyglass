@@ -39,6 +39,13 @@ pub const PRESETS: &[(&str, &str)] = &[
          require minecraft:swamp_hut within 200 of here",
     ),
     (
+        "Quad witch huts",
+        "# Four witch huts that one AFK spot is in range of, for a quad witch farm. Rare: most\n\
+         # seeds have none.\n\
+         find minecraft:swamp_hut within 4096\n\
+         require cluster 4 minecraft:swamp_hut within 128 of one spot within 256 of here",
+    ),
+    (
         "Monument in deep ocean",
         "# An ocean monument with only deep ocean around it, for a guardian farm.\n\
          find minecraft:monument within 4096\n\
@@ -417,6 +424,19 @@ pub fn matches(query: &SearchQuery, evaluation: &Evaluation) -> Vec<Match> {
                     format!("{blocks}-block field of {flower} at y {}", position[1]),
                     *certain,
                 ),
+                Feature::Spot(spot) => (
+                    match spot.y {
+                        Some(y) => format!(
+                            "AFK spot at y {y}, farthest {:.1} away",
+                            (spot.farthest_sqr as f64).sqrt()
+                        ),
+                        None => format!(
+                            "AFK spot, farthest {:.1} away across",
+                            (spot.farthest_sqr as f64).sqrt()
+                        ),
+                    },
+                    spot.y.is_some(),
+                ),
                 _ => continue,
             };
             let at = feature.map_block();
@@ -489,6 +509,7 @@ fn place(kind: &ConstraintKind) -> Place {
             }
         }
         ConstraintKind::Cluster { place, .. }
+        | ConstraintKind::Spot { place, .. }
         | ConstraintKind::Features { place, .. }
         | ConstraintKind::FeatureCluster { place, .. }
         | ConstraintKind::Loot { place, .. }

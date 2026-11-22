@@ -15,7 +15,7 @@ use spyglass_search::{
 use spyglass_structure::PlacementKind;
 
 use evaluate::Sessions;
-pub use evaluate::{ConstraintResult, Evaluation, Feature, Outcome};
+pub use evaluate::{ConstraintResult, Evaluation, Feature, FoundSpot, Outcome};
 pub use find::{FindMatch, FindOptions, FindOutcome, FindProgress, MAX_FIND_TARGETS};
 pub use spyglass_search::{
     Hit as RankedSeed, Progress as SearchProgress, SeedSource, Stop, Throttle as SearchThrottle,
@@ -376,9 +376,9 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         };
         let kind = &constraint.kind;
         let subject = match kind {
-            Kind::Structures { structure, .. } | Kind::Cluster { structure, .. } => {
-                Subject::Structure(structure)
-            }
+            Kind::Structures { structure, .. }
+            | Kind::Cluster { structure, .. }
+            | Kind::Spot { structure, .. } => Subject::Structure(structure),
             Kind::Biome { biome, .. } | Kind::Coverage { biome, .. } => Subject::Biome(biome),
             Kind::Features { feature, .. } | Kind::FeatureCluster { feature, .. } => {
                 Subject::Feature(feature)
@@ -479,6 +479,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 }
             },
             Kind::Cluster { place, .. }
+            | Kind::Spot { place, .. }
             | Kind::Features { place, .. }
             | Kind::FeatureCluster { place, .. }
             | Kind::Loot { place, .. }
@@ -497,6 +498,11 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             Kind::Structures { structure, .. } | Kind::Cluster { structure, .. } => Some(
                 Target::Structure(here.structure_query(structure).map_err(at_line)?),
             ),
+            Kind::Spot { structure, .. } => {
+                let query = here.structure_query(structure).map_err(at_line)?;
+                check_spawning_spaces(here, &query).map_err(message)?;
+                Some(Target::Structure(query))
+            }
             Kind::Biome {
                 biome, sampling, ..
             }
@@ -606,6 +612,27 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         order,
         find,
     })
+}
+
+/// Fails, saying why, unless every structure `query` names has a spawning space spyglass knows,
+/// and all are of one type, so that each start has one box (ADR 0080).
+fn check_spawning_spaces(world: &World, query: &StructureQuery) -> std::result::Result<(), String> {
+    let all = world.sets.structures();
+    let named: Vec<&spyglass_structure::Structure> =
+        query.targets.iter().map(|&i| &all[i]).collect();
+    if let Some(unknown) = named.iter().find(|s| !s.has_spawning_space()) {
+        return Err(format!(
+            "{} has no spawning space spyglass knows: spots are for swamp huts and ocean monuments",
+            unknown.id
+        ));
+    }
+    if named.windows(2).any(|w| w[0].kind != w[1].kind) {
+        return Err(format!(
+            "{}'s structures are of more than one type: a spot needs one",
+            query.argument()
+        ));
+    }
+    Ok(())
 }
 
 /// Fails for a `find` query, which searches within one seed, not across seeds.

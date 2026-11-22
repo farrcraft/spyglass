@@ -329,19 +329,13 @@ impl Starts<'_> {
             },
             StructureType::DesertPyramid => piece([21, 15, 21]),
             StructureType::JungleTemple => piece([12, 10, 15]),
-            StructureType::SwampHut => piece([7, 7, 9]),
+            StructureType::SwampHut => piece(crate::spawning::SWAMP_HUT_SIZE),
             // One block, at the chunk's (9, 90, 9).
             StructureType::BuriedTreasure => {
                 let at = [x + 9, 90, z + 9];
                 (BoundingBox { min: at, max: at }, true)
             }
-            StructureType::OceanMonument => (
-                BoundingBox {
-                    min: [x - 29, 39, z - 29],
-                    max: [x - 29 + 57, 39 + 22, z - 29 + 57],
-                },
-                true,
-            ),
+            StructureType::OceanMonument => (crate::spawning::monument_bounds(chunk), true),
             StructureType::Shipwreck | StructureType::Igloo => {
                 let pieces = crate::template_pieces(config, seed, chunk);
                 let boxes = pieces.iter().map(|p| {

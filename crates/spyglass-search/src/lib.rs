@@ -11,6 +11,7 @@ mod parse;
 mod prefilter;
 mod query;
 mod run;
+mod spot;
 
 pub use group::{distance_sqr, largest_group};
 pub use parse::ParseError;
@@ -19,10 +20,11 @@ pub use query::{
     Anchor, Constraint, Count, DEFAULT_APART, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y,
     FLOWER_Y_STEP, Find, Heights, Importance, Kind, LootItem, MAX_COORDINATE,
     MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
-    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, Place, Query, Region, Sampling,
-    Target,
+    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Place, Query,
+    Region, Sampling, Target,
 };
 pub use run::{
     Checked, Hit, Progress, RunOptions, SeedSource, Stop, Throttle, map_prefix,
     map_prefix_throttled, pool, run,
 };
+pub use spot::{Spot, largest_spot_group, smallest_spot, smallest_spot_horizontal};

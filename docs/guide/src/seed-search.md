@@ -28,7 +28,8 @@ What you can ask for:
 - terrain: `height 60 to 90` for ground at those heights, or `flat 4` for ground that varies by no more than 4 blocks;
 - a field of a flower: `flower minecraft:cornflower field 300` (see [Flower farms](flower-farms.md#finding-a-seed));
 - none of something: `no minecraft:pillager_outpost`;
-- several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`.
+- several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`;
+- several witch huts or ocean monuments that one spot is in range of, for a farm: `cluster 4 minecraft:swamp_hut within 128 of one spot`. Every block of each hut must be within 128 of the spot. The spot is in the place, and the answer gives it.
 
 Where:
 
@@ -45,6 +46,14 @@ Two witch huts close together near the spawn, for a farm:
 ```text
 require cluster 2 minecraft:swamp_hut within 200 of each other within 600 of spawn
 ```
+
+Four witch huts that one AFK spot reaches, for a quad witch farm, with the spot within 2,000 blocks of 0,0:
+
+```text
+require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0
+```
+
+A hut's height depends on the ground under it, which a plain search doesn't work out, so huts are judged across only and a match is "possibly met". Four such huts are rare, so this search runs for a long time.
 
 A village and a cherry grove, both near the spawn:
 

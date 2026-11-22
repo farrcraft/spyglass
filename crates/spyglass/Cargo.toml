@@ -37,4 +37,6 @@ thiserror.workspace = true
 [dev-dependencies]
 mimalloc.workspace = true
 spyglass-oracle.workspace = true
+spyglass-search.workspace = true
+spyglass-structure.workspace = true
 tempfile.workspace = true

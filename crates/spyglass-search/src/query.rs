@@ -30,6 +30,9 @@ pub const MAX_FLOWER_SAMPLES: u64 = 1 << 20;
 pub const MAX_FIELD: u32 = 1 << 24;
 /// The most blocks `flat` may allow heights to differ by, and the largest height magnitude.
 pub const MAX_HEIGHT: i32 = 4096;
+/// The largest radius of a spot (ADR 0080): a farm's spawning spaces are within 128 blocks of
+/// the player, and 256 keeps the groups within four placement regions.
+pub const MAX_SPOT_RADIUS: u32 = 256;
 /// How far apart a `find` query's biome and point matches are unless it says `apart`.
 pub const DEFAULT_APART: u32 = 256;
 /// The most blocks a feature count's place, or a `find` line's feature place, may span on each
@@ -215,6 +218,19 @@ pub enum Kind {
         /// D: the most any two may be apart.
         apart: u32,
         /// Where all of them are.
+        place: Place,
+    },
+    /// `cluster N STRUCTURE within R of one spot place`: N starts whose spawning spaces are
+    /// all in range of one block in the place (ADR 0080).
+    Spot {
+        /// N, 2 to 64.
+        size: u32,
+        /// A full structure id, or `#` and a full tag id.
+        structure: String,
+        /// R, 1 to [`MAX_SPOT_RADIUS`]: the most any block of a start's spawning space may be
+        /// from the spot.
+        radius: u32,
+        /// Where the spot is.
         place: Place,
     },
     /// `[count] feature FEATURE place [in biome B] [at y A [to B]]`: features placed, or
@@ -531,6 +547,15 @@ impl fmt::Display for Kind {
             } => write!(
                 f,
                 "cluster {size} {structure} within {apart} of each other {place}"
+            ),
+            Kind::Spot {
+                size,
+                structure,
+                radius,
+                place,
+            } => write!(
+                f,
+                "cluster {size} {structure} within {radius} of one spot {place}"
             ),
             Kind::Features {
                 count,

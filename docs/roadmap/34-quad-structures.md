@@ -1,8 +1,8 @@
 # 34. Quad structures
 
-- Status: Planned
+- Status: In progress
 - Depends on: [06](completed/06-seed-search.md), [21](completed/21-faster-queries.md)
-- Plans: none yet
+- Plans: [m34-quad-structures](../plans/m34-quad-structures.md)
 
 ## Goal
 

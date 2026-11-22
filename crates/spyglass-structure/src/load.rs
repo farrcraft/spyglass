@@ -122,6 +122,9 @@ pub struct Structure {
     /// For [`StructureType::Mineshaft`], `#mineshaft_blocking`: biomes where its pieces aren't
     /// placed (`isInInvalidLocation`). Empty for other types.
     pub mineshaft_blocking: BiomeSet,
+    /// `spawn_overrides`' `monster` entry's `bounding_box`, if it has one: where the
+    /// structure's own monsters spawn, such as a swamp hut's witches.
+    pub monster_spawns: Option<SpawnArea>,
     /// `step`: the decoration step it places its pieces in, before that step's features, as
     /// an index into [`STEPS`].
     pub step: usize,
@@ -129,6 +132,15 @@ pub struct Structure {
     /// by id (path, then namespace): the index its random is seeded with when decorating
     /// (`setFeatureSeed`).
     pub step_index: usize,
+}
+
+/// `StructureSpawnOverride.BoundingBoxType`: where a structure's spawn override applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpawnArea {
+    /// `piece`: inside one of its pieces' boxes.
+    Piece,
+    /// `full`: inside the whole start's box.
+    Full,
 }
 
 /// `GenerationStep.Decoration`, in order.
@@ -603,6 +615,7 @@ impl SetLoader<'_> {
             )?,
             _ => BiomeSet::default(),
         };
+        let monster_spawns = Self::monster_spawns(obj, &root)?;
         let step_name = field(obj, "step", &root)?.as_str().unwrap_or_default();
         let step = STEPS.iter().position(|s| *s == step_name).ok_or_else(|| {
             root.child("step").error(LoadErrorKind::Unsupported {
@@ -626,6 +639,7 @@ impl SetLoader<'_> {
             mineshaft,
             ocean_ruin,
             mineshaft_blocking,
+            monster_spawns,
             step,
             // Set once every structure is loaded.
             step_index: 0,
@@ -633,6 +647,28 @@ impl SetLoader<'_> {
         let index = self.structures.len() - 1;
         self.structure_index.insert(id, index);
         Ok(index)
+    }
+
+    /// `spawn_overrides.monster.bounding_box`, `piece` or `full`, if the structure overrides
+    /// monster spawns.
+    fn monster_spawns(obj: &Map<String, Value>, root: &At<'_>) -> LoadResult<Option<SpawnArea>> {
+        let Some(overrides) = obj.get("spawn_overrides") else {
+            return Ok(None);
+        };
+        let at = root.child("spawn_overrides");
+        let Some(monster) = object(overrides, &at)?.get("monster") else {
+            return Ok(None);
+        };
+        let at = at.child("monster");
+        let at_box = at.child("bounding_box");
+        match field(object(monster, &at)?, "bounding_box", &at)?.as_str() {
+            Some("piece") => Ok(Some(SpawnArea::Piece)),
+            Some("full") => Ok(Some(SpawnArea::Full)),
+            other => Err(at_box.error(LoadErrorKind::Unsupported {
+                what: "spawn override box",
+                name: other.unwrap_or_default().to_string(),
+            })),
+        }
     }
 
     /// `MineshaftStructure.CODEC`'s own fields: `mineshaft_type` (`normal` or `mesa`), and the
@@ -967,6 +1003,45 @@ mod tests {
         assert!(!sets.sets()[0].possible);
         let zone = sets.sets()[1].placement.exclusion_zone.unwrap();
         assert_eq!((zone.other_set, zone.chunk_count), (0, 10));
+    }
+
+    #[test]
+    fn monster_spawn_overrides() {
+        let with = |kind: &str, overrides: Value| {
+            let (path, mut json) = structure("x", kind, json!([]));
+            json["spawn_overrides"] = overrides;
+            load(&[set("s", spread(32, 8), &["x"]), (path, json)])
+        };
+        let witches = json!({
+            "creature": {"bounding_box": "full", "spawns": []},
+            "monster": {"bounding_box": "piece", "spawns": []},
+        });
+        let sets = with("minecraft:swamp_hut", witches).unwrap_or_else(|e| panic!("{e}"));
+        let hut = &sets.structures()[0];
+        assert_eq!(hut.monster_spawns, Some(SpawnArea::Piece));
+        // A hut's one piece, turned by the seed, at its chunk's corner.
+        let space = hut.spawning_space(1, [2, -3]).unwrap();
+        assert!(!space.height_known);
+        assert_eq!((space.bounds.min[0], space.bounds.min[2]), (32, -48));
+        let size = [0, 2].map(|i| space.bounds.max[i] - space.bounds.min[i] + 1);
+        assert!(size == [7, 9] || size == [9, 7], "{size:?}");
+
+        let full = json!({"monster": {"bounding_box": "full", "spawns": []}});
+        let sets = with("minecraft:ocean_monument", full).unwrap();
+        let space = sets.structures()[0].spawning_space(1, [0, 0]).unwrap();
+        assert!(space.height_known);
+        assert_eq!(space.bounds.min, [-29, 39, -29]);
+        // Without a monster override, or with a box spyglass doesn't know, there's none.
+        let sets = with("minecraft:desert_pyramid", json!({})).unwrap();
+        assert_eq!(sets.structures()[0].monster_spawns, None);
+        assert!(!sets.structures()[0].has_spawning_space());
+        let piece = json!({"monster": {"bounding_box": "piece", "spawns": []}});
+        let sets = with("minecraft:ocean_monument", piece).unwrap();
+        assert!(!sets.structures()[0].has_spawning_space());
+
+        let bad = json!({"monster": {"bounding_box": "half", "spawns": []}});
+        let e = with("minecraft:swamp_hut", bad).unwrap_err();
+        assert_eq!(e.path, "spawn_overrides.monster.bounding_box");
     }
 
     #[test]

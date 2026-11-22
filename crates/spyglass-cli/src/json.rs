@@ -834,6 +834,11 @@ pub enum FeatureAnswer<'a> {
         blocks: u64,
         certain: bool,
     },
+    Spot {
+        position: Xz,
+        y: Option<i32>,
+        farthest: f64,
+    },
     Other,
 }
 

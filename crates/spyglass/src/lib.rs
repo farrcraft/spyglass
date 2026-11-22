@@ -85,8 +85,8 @@ pub use save_portals::{PortalFlag, PortalNote, SavePortal, SavePortalLink, SaveP
 pub use saved::{GeneratedChunk, SaveChunks, SaveUsage};
 pub use search::{
     ConstraintResult, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
-    MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome, SearchProgress,
-    SearchQuery, SearchThrottle, SeedSource, Stop,
+    FoundSpot, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome,
+    SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
 };
 pub use spyglass_data::build;
 pub(crate) use stopping::Halt;

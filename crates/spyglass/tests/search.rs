@@ -679,3 +679,127 @@ fn a_stop_still_evaluates_the_best_unless_asked_again() {
     assert!(outcome.partial);
     assert!(outcome.hits.len() < outcome.progress.top.len());
 }
+
+/// The largest group of `boxes` that a spot in `column` has every block of within `radius`,
+/// from every subset.
+fn largest_spot_subset(
+    boxes: &[spyglass_structure::BoundingBox],
+    radius: u32,
+    column: impl Fn(i32) -> Option<[i32; 2]> + Copy,
+    heights: bool,
+) -> usize {
+    assert!(boxes.len() < 16, "{} boxes", boxes.len());
+    (1_u32..1 << boxes.len())
+        .filter(|mask| {
+            let members: Vec<_> = (0..boxes.len())
+                .filter(|i| mask >> i & 1 == 1)
+                .map(|i| boxes[i])
+                .collect();
+            if heights {
+                spyglass_search::smallest_spot(&members, radius, column).is_some()
+            } else {
+                spyglass_search::smallest_spot_horizontal(&members, radius, column).is_some()
+            }
+        })
+        .map(u32::count_ones)
+        .max()
+        .unwrap_or(0) as usize
+}
+
+#[test]
+fn spots_group_spawning_spaces() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    // A disc around (100, -50) of radius 150: z from -50 - h to -50 + h at x.
+    let column = |x: i32| {
+        let left = 150_i64.pow(2) - (i64::from(x) - 100).pow(2);
+        let half = u64::try_from(left).ok()?.isqrt() as i32;
+        Some([-50 - half, -50 + half])
+    };
+    let query = world
+        .search_query(
+            "prefer cluster 3 hut within 80 of one spot within 150 of 100,-50\n\
+             prefer cluster 2 monument within 64 of one spot within 150 of 100,-50",
+        )
+        .unwrap();
+    let mut seen = [[0; 4]; 2];
+    for seed in 0..40 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        for (k, (name, radius, cap, size)) in
+            [("hut", 80, 3, [7, 9]), ("monument", 64, 2, [58, 58])]
+                .into_iter()
+                .enumerate()
+        {
+            // Every start whose box can reach a spot in the disc.
+            let reach = 150 + radius as i32 + 64;
+            let starts = starts_in(
+                &world,
+                &session,
+                name,
+                [100 - reach, -50 - reach],
+                [100 + reach, -50 + reach],
+            );
+            let boxes: Vec<_> = starts
+                .iter()
+                .map(|s| {
+                    let [x, z] = s.chunk.map(|c| c * 16);
+                    if name == "hut" {
+                        spyglass_structure::ScatteredPiece::new(seed, s.chunk, [7, 7, 9]).bounds
+                    } else {
+                        spyglass_structure::BoundingBox {
+                            min: [x - 29, 39, z - 29],
+                            max: [x - 29 + 57, 61, z - 29 + 57],
+                        }
+                    }
+                })
+                .collect();
+            for b in &boxes {
+                let across = [0, 2].map(|i| b.max[i] - b.min[i] + 1);
+                assert!(across == size || across == [size[1], size[0]], "{across:?}");
+            }
+            let best = largest_spot_subset(&boxes, radius, column, false).min(cap);
+            // Huts' heights are never known without terrain; monuments' always are.
+            let certain: Vec<_> = (0..starts.len())
+                .filter(|&i| starts[i].certain && name == "monument")
+                .map(|i| boxes[i])
+                .collect();
+            let worst = largest_spot_subset(&certain, radius, column, true).min(cap);
+            let c = &e.constraints[k];
+            let share = |n: usize| 1000 * n as u32 / cap as u32;
+            assert_eq!(
+                (c.best, c.worst),
+                (share(best), share(worst)),
+                "seed {seed}, {name}"
+            );
+            assert_eq!(
+                c.outcome,
+                outcome(best == cap, worst == cap),
+                "seed {seed}, {name}"
+            );
+            seen[k][best.min(3)] += 1;
+            // The spot first, then the group's starts.
+            match c.features.first() {
+                None => assert_eq!(best, 0),
+                Some(Feature::Spot(spot)) => {
+                    let members = c.features.len() - 1;
+                    assert_eq!(members, if worst == cap { worst } else { best });
+                    let [x, z] = spot.position;
+                    assert!(column(x).is_some_and(|[lo, hi]| lo <= z && z <= hi));
+                    assert_eq!(spot.y.is_some(), worst == cap);
+                    let limit = u64::from(radius).pow(2);
+                    assert!(spot.farthest_sqr <= limit);
+                    for f in &c.features[1..] {
+                        assert!(matches!(f, Feature::Structure(_)), "{f:?}");
+                    }
+                }
+                Some(other) => panic!("{other:?}"),
+            }
+        }
+    }
+    // Hut groups of several sizes, so the comparison means something. The fixture is all
+    // plains, so no monument passes its ocean check: the three-dimensional worst case is
+    // `spyglass_search`'s to test.
+    assert!(seen[0].iter().filter(|&&n| n > 0).count() >= 3, "{seen:?}");
+    assert_eq!(seen[1][0], 40, "{seen:?}");
+}

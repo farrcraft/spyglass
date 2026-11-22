@@ -14,7 +14,7 @@ UTF-8 text, one constraint per line, after an optional `find` line ([below](#sea
 
 - Tokens are separated by spaces or tabs.
 - A **comment** runs from a `#` to the end of the line when the `#` is the first non-blank character of the line, or is followed by a space, a tab or the end of the line. Otherwise `#` begins a structure tag.
-- **Keywords** are lowercase: `require`, `prefer`, `weight`, `no`, `cluster`, `within`, `of`, `each`, `other`, `in`, `to`, `spawn`, `slime`, `biome`, `feature`, `loot`, `with`, `covers`, `at`, `y`, `step`, `height`, `flat`, `find`, `here`, `apart`, `point`, and the dimensions `overworld`, `nether` and `end`. A keyword is never read as an id; write such an id with its namespace (`minecraft:spawn`).
+- **Keywords** are lowercase: `require`, `prefer`, `weight`, `no`, `cluster`, `within`, `of`, `each`, `other`, `one`, `spot`, `in`, `to`, `spawn`, `slime`, `biome`, `feature`, `loot`, `with`, `covers`, `at`, `y`, `step`, `height`, `flat`, `find`, `here`, `apart`, `point`, and the dimensions `overworld`, `nether` and `end`. A keyword is never read as an id; write such an id with its namespace (`minecraft:spawn`).
 - An **integer** is decimal digits, with a leading `-` where a signed value is allowed (coordinates and `y`).
 - A **point** is `X,Z`: two integers and a comma, no spaces.
 - A **percentage** is an integer followed by `%`.
@@ -34,6 +34,7 @@ dimension   = "overworld" | "nether" | "end"
 constraint  = [ count ] STRUCTURE region
             | [ count ] "feature" FEATURE place [ in-biome ] [ heights ]
             | "cluster" INT STRUCTURE "within" INT "of" "each" "other" place
+            | "cluster" INT STRUCTURE "within" INT "of" "one" "spot" place
             | "cluster" INT "feature" FEATURE "within" INT "of" "each" "other" place [ in-biome ] [ heights ]
             | [ count ] "loot" item place
             | [ count ] "slime" region
@@ -60,7 +61,7 @@ A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are a
 
 - Coordinates and cluster distances: magnitude at most 30,000,000 (the world border).
 - Places: a box at most 65,536 blocks on a side, a radius at most 32,767 (so a disc's bounding box fits the same limit), including the radius around a structure anchor. Every count a query asks for is then over a bounded area.
-- Counts: 1 to 10,000. Cluster sizes: 2 to 64. Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
+- Counts: 1 to 10,000. Cluster sizes: 2 to 64. A spot's radius: 1 to 256 ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
 - `y`: within the dimension's build height (−64 to 319 in the 26.3 Overworld), at both ends of a feature's heights.
 - A biome constraint's grid, and a `find` line's biome or point grid, counted over its place's bounding box, has at most 1,048,576 points.
 - Flower fields: a size of 1 to 16,777,216 blocks, and at most 1,048,576 samples: the grid's points over its place's bounding box, times the heights it tries.
@@ -212,36 +213,48 @@ What's certain:
 
 Evaluating counts in each case:
 
-| Form                    | Best case counts                        | Worst case counts                       |
-| ----------------------- | --------------------------------------- | --------------------------------------- |
-| `N S region` (at least) | every start, certain or candidate       | certain starts                          |
-| `no S region`           | certain starts                          | every start                             |
-| `cluster N S …`         | groups among every start                | groups among certain starts             |
-| `N feature F place`     | certain and likely features             | certain features                        |
-| `no feature F place`    | certain features                        | certain and likely features             |
-| `cluster N feature F …` | groups among certain and likely         | groups among certain features           |
-| `N loot I place`        | containers that may or certainly hold I | containers that certainly hold I        |
-| `no loot I place`       | containers that certainly hold I        | containers that may or certainly hold I |
-| `N slime region`        | slime chunks (both cases the same)      | slime chunks                            |
-| `biome B place`         | possibly matching samples               | certainly matching samples              |
-| `no biome B place`      | certainly matching samples              | possibly matching samples               |
-| `biome B covers P% …`   | possibly matching samples               | certainly matching samples              |
-| `spawn place`           | the spawn                               | the spawn (none if platform-dep.)       |
-| `height A to B place`   | the heights (both cases the same)       | the heights                             |
-| `flat D place`          | the heights (both cases the same)       | the heights                             |
-| `flower F field N …`    | samples where some tied biome qualifies | samples where every tied biome does     |
+| Form                     | Best case counts                        | Worst case counts                                   |
+| ------------------------ | --------------------------------------- | --------------------------------------------------- |
+| `N S region` (at least)  | every start, certain or candidate       | certain starts                                      |
+| `no S region`            | certain starts                          | every start                                         |
+| `cluster N S …`          | groups among every start                | groups among certain starts                         |
+| `cluster N S … one spot` | groups among every start, horizontally  | groups among certain starts of known heights, in 3D |
+| `N feature F place`      | certain and likely features             | certain features                                    |
+| `no feature F place`     | certain features                        | certain and likely features                         |
+| `cluster N feature F …`  | groups among certain and likely         | groups among certain features                       |
+| `N loot I place`         | containers that may or certainly hold I | containers that certainly hold I                    |
+| `no loot I place`        | containers that certainly hold I        | containers that may or certainly hold I             |
+| `N slime region`         | slime chunks (both cases the same)      | slime chunks                                        |
+| `biome B place`          | possibly matching samples               | certainly matching samples                          |
+| `no biome B place`       | certainly matching samples              | possibly matching samples                           |
+| `biome B covers P% …`    | possibly matching samples               | certainly matching samples                          |
+| `spawn place`            | the spawn                               | the spawn (none if platform-dep.)                   |
+| `height A to B place`    | the heights (both cases the same)       | the heights                                         |
+| `flat D place`           | the heights (both cases the same)       | the heights                                         |
+| `flower F field N …`     | samples where some tied biome qualifies | samples where every tied biome does                 |
 
 A constraint **holds** in a case when:
 
 - **At least N**: the count is at least N.
 - **`no`**: the count is 0.
 - **Cluster**: there are N starts every two of which are at most D apart (by `d` above).
+- **Spot**: there are N starts and a spot in the place within R of every block of each one's spawning space ([below](#spots)).
 - **Biome presence**: at least one sample matches.
 - **Coverage**: `100 × matching ≥ P × samples`.
 - **Spawn**: the spawn is in the place.
 - **Height**: every sample's height is in `A..=B`.
 - **Flat**: the highest and lowest samples differ by at most D.
 - **Flower field**: the largest field, at any height tried, has at least N blocks.
+
+### Spots
+
+`cluster N S within R of one spot place` asks for N starts that one AFK spot is in range of, the question a farm asks ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). Pairwise distance is the wrong one: four huts every two within 200 of each other can leave no spot in range of all four.
+
+- A start's **spawning space** is the box its structure's `spawn_overrides.monster.bounding_box` names in the bundle. spyglass knows two: a swamp hut's piece (7 × 7 × 9 before turning, at its chunk's corner, turned by `setLargeFeatureSeed`), and an ocean monument's whole start (58 × 23 × 58 from 29 blocks before its chunk's corner, at y 39). Every structure `S` names must have one, and all must be of one type, or the query is an error.
+- A spot is **in range** of a space when every block center in it is: `dx² + dy² + dz² ≤ R²` from the spot's block to the farthest block, in 64 bits. That's `R²` exactly, not `d ≤ R` by the rounded-down `d` above, since the game despawns mobs by squared distance. The spot is a block position in the place.
+- A hut's height is settled by the ground under it, when its chunk is decorated. Without it, a group is judged **horizontally**, in x and z, and only in the best case: the worst case counts only spaces whose height is known, so a hut group is at best possibly met. A monument's height is fixed, so certain monuments are judged in three dimensions.
+- The group is the largest with a spot, up to N, the first in the order starts are listed. Satisfaction is the group's share of N, as for clusters.
+- The outcome lists the **spot** first, then the group's starts: the worst case's group when it's whole, otherwise the best case's. The spot is the one whose farthest block is closest; ties go to the least y, then z, then x. Without heights it has no y.
 
 ### Flower fields
 

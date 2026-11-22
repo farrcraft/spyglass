@@ -14,6 +14,7 @@ use spyglass_structure::{
 use crate::group::{distance_sqr, largest_group};
 use crate::query::{Anchor, Constraint, Count, Importance, Kind, Place, Region};
 use crate::spot::{largest_spot_group, smallest_spot_horizontal};
+use crate::walk::{Group, SpotWalk};
 
 /// The farthest the spawn can be from (0, 0): its climate search looks within 2,048 blocks of
 /// (0, 0), then within 512 of the best so far (`docs/specs/spawn.md`).
@@ -34,6 +35,9 @@ pub struct Named<'a> {
 pub struct Prefilter {
     /// One per required constraint the lower 48 bits can refute; a seed must pass them all.
     filters: Vec<Filter>,
+    /// The first spot filter's walk, if it has one: every value the filters pass is among its
+    /// candidates.
+    walk: Option<SpotWalk>,
 }
 
 /// One necessary condition. Every count is of placement chunks, or of slime chunks, which a seed
@@ -181,13 +185,61 @@ impl Prefilter {
         named: &[Named<'_>],
         spawn_reach: u32,
     ) -> Prefilter {
-        let filters = constraints
+        let filters: Vec<Filter> = constraints
             .iter()
             .zip(named)
             .filter(|(c, _)| c.importance == Importance::Required)
             .filter_map(|(c, named)| Self::filter(sets, &c.kind, named, spawn_reach))
             .collect();
-        Prefilter { filters }
+        let walk = filters.iter().find_map(|f| Self::spot_walk(sets, f));
+        Prefilter { filters, walk }
+    }
+
+    /// A spot filter's walk: one random-spread set, whose box spyglass knows across.
+    fn spot_walk(sets: &StructureSets, filter: &Filter) -> Option<SpotWalk> {
+        let Filter::Spot {
+            size,
+            sets: targets,
+            structures,
+            radius,
+            area,
+        } = filter
+        else {
+            return None;
+        };
+        let ([set], [structure]) = (&targets[..], &structures[..]) else {
+            return None;
+        };
+        let placement = &sets.sets()[*set].placement;
+        let PlacementKind::RandomSpread(spread) = placement.kind else {
+            return None;
+        };
+        let group = Group {
+            spread,
+            salt: placement.salt,
+            footprint: sets.structures()[*structure].spawning_footprint()?,
+            size: *size,
+            radius: *radius,
+        };
+        let (min, max) = area.bounds();
+        let reach = i64::from(*radius);
+        // Some spot in the area within the radius of a block of `low..=high`.
+        let reaches = |low: [i32; 2], high: [i32; 2]| match *area {
+            Area::Disc { centre, radius } => {
+                let near = [0, 1].map(|i| centre[i].clamp(low[i], high[i]));
+                distance_sqr(centre, near) <= (u64::from(radius) + reach.unsigned_abs()).pow(2)
+            }
+            Area::Box { min, max } => (0..2).all(|i| {
+                i64::from(low[i]) <= i64::from(max[i]) + reach
+                    && i64::from(min[i]) - reach <= i64::from(high[i])
+            }),
+        };
+        SpotWalk::new(group, min, max, reaches)
+    }
+
+    /// The walk of a spot constraint the query requires, if it has one ([`SpotWalk`]).
+    pub fn walk(&self) -> Option<&SpotWalk> {
+        self.walk.as_ref()
     }
 
     fn filter(

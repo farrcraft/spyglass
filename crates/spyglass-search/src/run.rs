@@ -344,6 +344,24 @@ pub fn run<E: Send>(
     options: &RunOptions,
     accepts: impl Fn(i64) -> bool + Sync,
     check: impl Fn(i64, u64) -> Result<Checked, E> + Sync,
+    progress: impl FnMut(&Progress) -> ControlFlow<()>,
+) -> Result<Progress, E> {
+    run_walking(pool, options, accepts, None, check, progress)
+}
+
+/// Lists the lower-48 values in `start..end` that may pass the prefilter, ascending, into the
+/// vector: a superset of those it accepts, such as a spot walk's candidates (ADR 0080).
+pub type Candidates<'a> = &'a (dyn Fn(u64, u64, &mut Vec<u64>) + Sync);
+
+/// [`run`], where in [`SeedSource::All`] the prefilter is asked only about `candidates`' values,
+/// and every other group is prefiltered without being tried. The answer is the same as
+/// without them; only the work differs.
+pub fn run_walking<E: Send>(
+    pool: &rayon::ThreadPool,
+    options: &RunOptions,
+    accepts: impl Fn(i64) -> bool + Sync,
+    candidates: Option<Candidates<'_>>,
+    check: impl Fn(i64, u64) -> Result<Checked, E> + Sync,
     mut progress: impl FnMut(&Progress) -> ControlFlow<()>,
 ) -> Result<Progress, E> {
     let start = Instant::now();
@@ -361,6 +379,13 @@ pub fn run<E: Send>(
     let mut batch_len = 1;
     let mut round = threads;
     let grouped = options.source.groups_share_lower_bits();
+    let candidates = candidates.filter(|_| grouped);
+    // Walking skips most groups unseen, so a round may cover far more of them.
+    let max_round = if candidates.is_some() {
+        1 << 62
+    } else {
+        MAX_ROUND
+    };
     let next = |cursor: u128| (cursor < len).then_some(cursor as u64);
     let mut state = Progress {
         evaluated: 0,
@@ -387,7 +412,47 @@ pub fn run<E: Send>(
         // MAX_ROUND_CHECKS indices are accepted, the round ends at the next group.
         let mut ranges = vec![(cursor, round_end)];
         let mut rejected = Vec::new();
-        if grouped {
+        if let Some(candidates) = candidates {
+            // The round's lower-48 values in slices, each slice's candidates tried in
+            // parallel, the accepted ones as groups cut at the round's ends.
+            let (low, high) = (cursor / GROUP, round_end.div_ceil(GROUP));
+            let slices = (threads * 8).min(high - low).max(1);
+            let accepted: Vec<u64> = pool.install(|| {
+                (0..slices)
+                    .into_par_iter()
+                    .flat_map_iter(|k| {
+                        let start = (low + (high - low) * k / slices) as u64;
+                        let end = (low + (high - low) * (k + 1) / slices) as u64;
+                        let mut found = Vec::new();
+                        candidates(start, end, &mut found);
+                        found.retain(|&lower| accepts(options.source.seed(lower << 16)));
+                        found
+                    })
+                    .collect()
+            });
+            ranges.clear();
+            let mut checks = 0;
+            let mut covered = cursor;
+            for lower in accepted {
+                let range = (
+                    (u128::from(lower) * GROUP).max(cursor),
+                    ((u128::from(lower) + 1) * GROUP).min(round_end),
+                );
+                if checks >= MAX_ROUND_CHECKS {
+                    round_end = range.0;
+                    break;
+                }
+                if covered < range.0 {
+                    rejected.push((covered, range.0));
+                }
+                checks += range.1 - range.0;
+                ranges.push(range);
+                covered = range.1;
+            }
+            if covered < round_end {
+                rejected.push((covered, round_end));
+            }
+        } else if grouped {
             // Each group as `(start, end)`, cut at the round's ends.
             let mut groups = Vec::new();
             let mut group_start = cursor;
@@ -494,7 +559,7 @@ pub fn run<E: Send>(
         // Per thread, so checks that keep every thread busy fill a batch as fast as one alone.
         let per_thread = per_second / threads as f64;
         batch_len = ((per_thread * BATCH_TIME) as u128).clamp(1, BATCH);
-        round = ((per_second * ROUND.as_secs_f64()) as u128).clamp(threads * batch_len, MAX_ROUND);
+        round = ((per_second * ROUND.as_secs_f64()) as u128).clamp(threads * batch_len, max_round);
         cursor = reached;
         state.evaluated = u64::try_from(cursor - from).unwrap_or(u64::MAX);
         state.next = next(cursor);

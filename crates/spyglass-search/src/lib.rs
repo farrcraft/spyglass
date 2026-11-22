@@ -13,6 +13,7 @@ mod prefilter;
 mod query;
 mod run;
 mod spot;
+mod walk;
 
 pub use group::{distance_sqr, largest_group};
 pub use parse::ParseError;
@@ -26,7 +27,8 @@ pub use query::{
     Region, Sampling, Target,
 };
 pub use run::{
-    Checked, Hit, Progress, RunOptions, SeedSource, Stop, Throttle, map_prefix,
-    map_prefix_throttled, pool, run,
+    Candidates, Checked, Hit, Progress, RunOptions, SeedSource, Stop, Throttle, map_prefix,
+    map_prefix_throttled, pool, run, run_walking,
 };
 pub use spot::{Spot, largest_spot_group, smallest_spot, smallest_spot_horizontal};
+pub use walk::{Group, SpotWalk, redrawn_seeds};

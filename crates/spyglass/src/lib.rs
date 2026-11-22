@@ -1435,6 +1435,65 @@ impl<'w> Session<'w> {
             .expect("a call that never halts")
     }
 
+    /// [`starts_by_set`](Self::starts_by_set), judging only the placement chunks `keep` says
+    /// to: `keep(set, chunk)`.
+    pub(crate) fn starts_by_set_where(
+        &self,
+        targets: &[usize],
+        chunks: impl Fn([i32; 3]) -> ([i32; 2], [i32; 2]),
+        keep: impl Fn(usize, [i32; 2]) -> bool,
+        confirm: bool,
+    ) -> Vec<StructureStart> {
+        let starts = self.starts(confirm);
+        let sets = &self.world.sets;
+        let mut out = Vec::new();
+        for (i, set) in sets.sets().iter().enumerate() {
+            if !set.possible || !set.entries.iter().any(|e| targets.contains(&e.structure)) {
+                continue;
+            }
+            let (min, max) = chunks(set.placement.locate_offset);
+            for chunk in self.placements.structure_chunks_in(i, min, max) {
+                if !keep(i, chunk) {
+                    continue;
+                }
+                if let Some((structures, certain)) = starts.targets_at(i, chunk, targets) {
+                    let offset = set.placement.locate_offset;
+                    let position = [
+                        chunk[0].wrapping_shl(4).wrapping_add(offset[0]),
+                        offset[1],
+                        chunk[1].wrapping_shl(4).wrapping_add(offset[2]),
+                    ];
+                    out.push(self.start(i, chunk, position, &structures, certain));
+                }
+            }
+        }
+        out
+    }
+
+    /// The placement chunks of the sets that can start `targets`, before biomes, each with its
+    /// set, as [`starts_by_set`](Self::starts_by_set) would try them.
+    pub(crate) fn placement_chunks(
+        &self,
+        targets: &[usize],
+        chunks: impl Fn([i32; 3]) -> ([i32; 2], [i32; 2]),
+    ) -> Vec<(usize, [i32; 2])> {
+        let sets = &self.world.sets;
+        let mut out = Vec::new();
+        for (i, set) in sets.sets().iter().enumerate() {
+            if !set.possible || !set.entries.iter().any(|e| targets.contains(&e.structure)) {
+                continue;
+            }
+            let (min, max) = chunks(set.placement.locate_offset);
+            out.extend(
+                self.placements
+                    .structure_chunks_in(i, min, max)
+                    .into_iter()
+                    .map(|c| (i, c)),
+            );
+        }
+        out
+    }
+
     /// [`starts_by_set`](Self::starts_by_set), checking `halt` before each candidate chunk,
     /// since confirming a start with terrain takes a while.
     fn starts_by_set_halting(

@@ -931,37 +931,7 @@ impl<'a, 'w> Judge<'a, 'w> {
                     ..
                 },
                 Some(Target::Structure(target)),
-            ) => {
-                let area = self.area(place, dimension)?;
-                let (min, max) = area.bounds();
-                // A start's spawning space is within SPAWNING_REACH of its chunk's corner, and
-                // its position within 16 of that, so every start a spot in the place can reach
-                // has its position in the place's bounds widened by this much.
-                let widen = *radius as i32 + SPAWNING_REACH + 16;
-                let starts = self.starts(
-                    session,
-                    target,
-                    min.map(|c| c - widen),
-                    max.map(|c| c + widen),
-                );
-                let structures = session.world().sets.structures();
-                // Resolution checked that every target has a box.
-                let spaces: Vec<SpawningSpace> = starts
-                    .iter()
-                    .map(|start| {
-                        let structure = target
-                            .targets
-                            .iter()
-                            .map(|&i| &structures[i])
-                            .find(|s| start.structures.contains(&s.id))
-                            .expect("a start of the query's structures");
-                        structure
-                            .spawning_space(session.seed(), start.chunk)
-                            .expect("resolution checked the box")
-                    })
-                    .collect();
-                spot_group(&starts, &spaces, *size as usize, *radius, area)
-            }
+            ) => self.spot(target, *size as usize, *radius, place, dimension, false)?,
             (
                 Kind::Biome {
                     present,
@@ -1076,6 +1046,24 @@ impl<'a, 'w> Judge<'a, 'w> {
     /// cluster stops placing chunks once it's decided.
     fn kept(&self, kind: &Kind, resolved: &Resolved, certain: bool) -> Result<bool> {
         let dimension = resolved.dimension;
+        if let (
+            Kind::Spot {
+                size,
+                radius,
+                place,
+                ..
+            },
+            Some(Target::Structure(target)),
+        ) = (kind, &resolved.target)
+        {
+            let judged = self.spot(target, *size as usize, *radius, place, dimension, true)?;
+            let spawn_uncertain = uses_spawn(kind) && self.spawn()?.platform_dependent;
+            return Ok(match judged.result(dimension, spawn_uncertain).outcome {
+                Outcome::Met => true,
+                Outcome::PossiblyMet => !certain,
+                Outcome::Failed => false,
+            });
+        }
         if let (Kind::Loot { count, place, .. }, Some(Target::Loot(item))) =
             (kind, &resolved.target)
         {
@@ -1344,6 +1332,105 @@ impl<'a, 'w> Judge<'a, 'w> {
     ) -> Vec<StructureStart> {
         starts_in(session, query, min, max, self.confirm)
     }
+
+    /// A spot constraint's judgement (`docs/specs/search.md#spots`). With `whole_only`, only
+    /// whether a group of `size` holds is right, as a required constraint needs: then only the
+    /// placement chunks that could be in such a group are judged, which is what makes a seed
+    /// with many starts in its place cheap. A member of a group of `size` has a spot in the
+    /// place on its own, and `size - 1` others whose boxes are within twice the radius of its
+    /// own along each axis.
+    fn spot(
+        &self,
+        target: &StructureQuery,
+        size: usize,
+        radius: u32,
+        place: &Place,
+        dimension: Dimension,
+        whole_only: bool,
+    ) -> Result<Judged> {
+        let session = self.session(dimension)?;
+        let area = self.area(place, dimension)?;
+        let (min, max) = area.bounds();
+        // A start's spawning space is within SPAWNING_REACH of its chunk's corner, and its
+        // position within 16 of that, so every start a spot in the place can reach has its
+        // position in the place's bounds widened by this much.
+        let widen = radius as i32 + SPAWNING_REACH + 16;
+        let (min, max) = (min.map(|c| c - widen), max.map(|c| c + widen));
+        let sets = &session.world().sets;
+        let structures = sets.structures();
+        // Resolution checked that every target has a box, all of one type.
+        let space = |structure: usize, chunk: [i32; 2]| {
+            structures[structure]
+                .spawning_space(session.seed(), chunk)
+                .expect("resolution checked the box")
+        };
+        let starts = if whole_only {
+            let bounds = |offset: [i32; 3]| chunk_range(min, max, offset);
+            let chunks = session.placement_chunks(&target.targets, bounds);
+            let set_structure = |set: usize| {
+                sets.sets()[set]
+                    .entries
+                    .iter()
+                    .map(|e| e.structure)
+                    .find(|s| target.targets.contains(s))
+                    .expect("a set of the query's structures")
+            };
+            let boxes: Vec<BoundingBox> = chunks
+                .iter()
+                .map(|&(set, chunk)| space(set_structure(set), chunk).bounds)
+                .collect();
+            let column = |x: i32| area.column(x);
+            let reach = 2 * i64::from(radius);
+            let close = |a: &BoundingBox, b: &BoundingBox| {
+                [0, 2].into_iter().all(|axis| {
+                    let low = a.min[axis].min(b.min[axis]);
+                    let high = a.max[axis].max(b.max[axis]);
+                    i64::from(high) - i64::from(low) <= reach
+                })
+            };
+            // Itself included, so `size` in all.
+            let kept: Vec<(usize, [i32; 2])> = (0..chunks.len())
+                .filter(|&i| {
+                    boxes.iter().filter(|b| close(&boxes[i], b)).count() >= size
+                        && smallest_spot_horizontal(&boxes[i..=i], radius, column).is_some()
+                })
+                .map(|i| chunks[i])
+                .collect();
+            session.starts_by_set_where(
+                &target.targets,
+                bounds,
+                |set, chunk| kept.contains(&(set, chunk)),
+                self.confirm,
+            )
+        } else {
+            self.starts(session, target, min, max)
+        };
+        let spaces: Vec<SpawningSpace> = starts
+            .iter()
+            .map(|start| {
+                let structure = target
+                    .targets
+                    .iter()
+                    .copied()
+                    .find(|&i| start.structures.contains(&structures[i].id))
+                    .expect("a start of the query's structures");
+                space(structure, start.chunk)
+            })
+            .collect();
+        Ok(spot_group(&starts, &spaces, size, radius, area))
+    }
+}
+
+/// The chunks whose position, with a set's locate offset `offset`, is in `min..=max`.
+fn chunk_range(min: [i32; 2], max: [i32; 2], offset: [i32; 3]) -> ([i32; 2], [i32; 2]) {
+    // position = chunk · 16 + offset, so the chunks run from ceil((min − offset) / 16) to
+    // floor((max − offset) / 16). Every value is far from overflowing.
+    let lo = |block: i32, offset: i32| (block - offset + 15).div_euclid(16);
+    let hi = |block: i32, offset: i32| (block - offset).div_euclid(16);
+    (
+        [lo(min[0], offset[0]), lo(min[1], offset[2])],
+        [hi(max[0], offset[0]), hi(max[1], offset[2])],
+    )
 }
 
 /// The starts of `query` in `session` whose position is in `min..=max`, by set, then in chunk
@@ -1355,17 +1442,11 @@ pub(super) fn starts_in(
     max: [i32; 2],
     confirm: bool,
 ) -> Vec<StructureStart> {
-    // position = chunk · 16 + offset, so the chunks run from ceil((min − offset) / 16) to
-    // floor((max − offset) / 16). Every value is far from overflowing.
-    let chunks = |offset: [i32; 3]| {
-        let lo = |block: i32, offset: i32| (block - offset + 15).div_euclid(16);
-        let hi = |block: i32, offset: i32| (block - offset).div_euclid(16);
-        (
-            [lo(min[0], offset[0]), lo(min[1], offset[2])],
-            [hi(max[0], offset[0]), hi(max[1], offset[2])],
-        )
-    };
-    session.starts_by_set(&query.targets, chunks, confirm)
+    session.starts_by_set(
+        &query.targets,
+        |offset| chunk_range(min, max, offset),
+        confirm,
+    )
 }
 
 /// Whether `place` is a disc around a `find` query's target.

@@ -906,7 +906,8 @@ impl Game {
 }
 
 /// [`World::search`] or [`Game::search`], given the prefilter, the fast path and the plain
-/// evaluation for a seed.
+/// evaluation for a seed. A spot constraint's walk, if the query has one, lists the groups the
+/// prefilter is asked about (ADR 0080); the hits are the same as asking about every group.
 fn search(
     query: &SearchQuery,
     options: &SearchOptions,
@@ -927,7 +928,14 @@ fn search(
         stop: options.stop.clone(),
         throttle: options.throttle.clone(),
     };
-    let progress = spyglass_search::run(&pool, &run, accepts, check, progress)?;
+    let spot_walk = query.prefilters.iter().find_map(|(_, p)| p.walk());
+    let candidates = |start: u64, end: u64, out: &mut Vec<u64>| {
+        if let Some(w) = spot_walk {
+            w.candidates(start, end, out);
+        }
+    };
+    let candidates = spot_walk.map(|_| &candidates as spyglass_search::Candidates<'_>);
+    let progress = spyglass_search::run_walking(&pool, &run, accepts, candidates, check, progress)?;
     let stop = || options.stop.is_stopped_now();
     let hits = spyglass_search::map_prefix(&pool, &progress.top, stop, |hit| {
         let evaluation = evaluate(hit.seed)?;
@@ -1082,6 +1090,73 @@ mod tests {
         assert!(
             rejected > 50 && kept > 5,
             "{rejected} rejected, {kept} kept and met"
+        );
+    }
+
+    /// The walk changes only which groups the prefilter is asked about: a search over `All`
+    /// with it, and one asking about every group, find the same seeds and count the same. Huts
+    /// placed as the game's are (spacing 32, separation 8), in pairs within 80 of one spot, so the
+    /// walk skips most values; the check is cheap enough to run on every seed of every accepted
+    /// group.
+    #[test]
+    fn walking_finds_what_trying_every_group_does() {
+        let fixture = fixtures::overworld(
+            &[
+                fixtures::random_spread_set("huts", 32, 8, "minecraft:hut"),
+                fixtures::spawning(
+                    fixtures::structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
+                    "piece",
+                ),
+            ],
+            false,
+        );
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require cluster 2 hut within 80 of one spot within 300 of 100,-50")
+            .unwrap();
+        let walk = query.prefilters[0].1.walk().unwrap();
+        let pool = spyglass_search::pool(None).unwrap();
+        let options = RunOptions {
+            source: SeedSource::All,
+            // Part way into a group, then 20,000 groups.
+            from: (5_000_000 << 16) + 1234,
+            seeds: Some(20_000 << 16),
+            time: None,
+            top: 8,
+            stop: Stop::default(),
+            throttle: spyglass_search::Throttle::default(),
+        };
+        let check = |seed: i64, _| {
+            let score = (seed as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 54;
+            Ok::<_, std::convert::Infallible>(Checked::Scored(score))
+        };
+        let candidates =
+            |start: u64, end: u64, out: &mut Vec<u64>| walk.candidates(start, end, out);
+        let run = |walking: bool| {
+            let p = spyglass_search::run_walking(
+                &pool,
+                &options,
+                |seed| accepts(&world, &query, seed),
+                walking.then_some(&candidates as spyglass_search::Candidates<'_>),
+                check,
+                |_| ControlFlow::Continue(()),
+            )
+            .unwrap();
+            (
+                p.evaluated,
+                p.next,
+                p.prefiltered,
+                p.checked,
+                p.reported,
+                p.top,
+            )
+        };
+        let (walked, tried) = (run(true), run(false));
+        assert_eq!(walked, tried);
+        let (_, _, prefiltered, checked, ..) = walked;
+        assert!(
+            checked > 0 && prefiltered > 10 * checked,
+            "{prefiltered} and {checked}"
         );
     }
 

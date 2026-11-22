@@ -43,6 +43,16 @@ impl Structure {
         }
     }
 
+    /// Its spawning space's size across, x by z before turning, when the space is a box at its
+    /// start chunk's corner, turned whichever way the start's random says: a swamp hut's piece.
+    /// `None` for other spaces.
+    pub fn spawning_footprint(&self) -> Option<[i32; 2]> {
+        match (self.kind, self.monster_spawns) {
+            (StructureType::SwampHut, Some(_)) => Some([SWAMP_HUT_SIZE[0], SWAMP_HUT_SIZE[2]]),
+            _ => None,
+        }
+    }
+
     /// Whether [`spawning_space`](Self::spawning_space) knows its box.
     pub fn has_spawning_space(&self) -> bool {
         self.spawning_space(0, [0, 0]).is_some()

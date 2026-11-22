@@ -90,9 +90,9 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
   - A required spot in `Session::check` judges only the placement chunks that could be in a whole group (a spot of their own, and `size − 1` close neighbours), so an accepted group's 65,536 seeds biome-check a few starts each instead of every hut in the place. Unchanged for preferred spots, whose partial groups score.
 - [x] Exit criterion 1: over a test range of lower-48 values (around 2³² of them, covering every residue), every value with a horizontal quad is visited and every value skipped has none, against brute force.
   - On pairs of huts within 80 (huts' spacing and separation), where groups are common enough to find: a whole 2²⁰ block and ranges around redrawn seeds, the listed values equal those with a group by brute force. 2³² would take too long in a debug test; quads are too rare to find in any range a test can try, so the pair case stands in, and the 44 quad patterns all have real 48-bit quads (prototype).
-- [ ] Exit criterion 2: on the fixture bundle and on 26.3, results with the skip equal the plain prefiltered evaluation's over the same seeds.
+- [x] Exit criterion 2: on the fixture bundle and on 26.3, results with the skip equal the plain prefiltered evaluation's over the same seeds.
   - [x] Fixture: a fixture world with huts at the game's spacing, 20,000 groups, the same counts, `next` and top list with and without walking.
-  - [ ] 26.3.
+  - [x] 26.3 (ignored, needs the bundle): quad huts within 2,000 of 0,0 over 100,000 groups around seed 51791395715069745's lower 48 bits, the same with and without walking. The real-world fast-path check also runs over two spot queries.
 - [ ] Monuments: measure. Then either the base search and its cache file, or a follow-up milestone and an ADR note.
 - [ ] Viewer preset; spec (grammar, limits, outcomes, seed sources' skip); guide (seed search page, with the farm example); changelog.
 - [ ] Bench line "search, quad witch huts within 2000 of 0,0, all threads", and exit criterion 3's full run, timed.

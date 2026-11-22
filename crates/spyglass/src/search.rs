@@ -1098,34 +1098,32 @@ mod tests {
     /// placed as the game's are (spacing 32, separation 8), in pairs within 80 of one spot, so the
     /// walk skips most values; the check is cheap enough to run on every seed of every accepted
     /// group.
-    #[test]
-    fn walking_finds_what_trying_every_group_does() {
-        let fixture = fixtures::overworld(
-            &[
-                fixtures::random_spread_set("huts", 32, 8, "minecraft:hut"),
-                fixtures::spawning(
-                    fixtures::structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
-                    "piece",
-                ),
-            ],
-            false,
-        );
-        let world = World::open(fixture.path()).unwrap();
-        let query = world
-            .search_query("require cluster 2 hut within 80 of one spot within 300 of 100,-50")
-            .unwrap();
-        let walk = query.prefilters[0].1.walk().unwrap();
+    /// [`walking_finds_what_trying_every_group_does`]'s comparison: `query`'s search over
+    /// `groups` groups of `All` from lower 48 bits `lower`, part way into it, with its walk and
+    /// asking about every group. Returns the counts prefiltered and checked.
+    fn walks_like_trying(
+        world: &World,
+        query: &SearchQuery,
+        lower: u64,
+        groups: u64,
+    ) -> (u64, u64) {
+        let walk = query
+            .prefilters
+            .iter()
+            .find_map(|(_, p)| p.walk())
+            .expect("a walk");
         let pool = spyglass_search::pool(None).unwrap();
         let options = RunOptions {
             source: SeedSource::All,
-            // Part way into a group, then 20,000 groups.
-            from: (5_000_000 << 16) + 1234,
-            seeds: Some(20_000 << 16),
+            from: (lower << 16) + 1234,
+            seeds: Some(groups << 16),
             time: None,
             top: 8,
             stop: Stop::default(),
             throttle: spyglass_search::Throttle::default(),
         };
+        // Cheap enough for every seed of every accepted group: the walk changes only which
+        // groups the prefilter is asked about.
         let check = |seed: i64, _| {
             let score = (seed as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 54;
             Ok::<_, std::convert::Infallible>(Checked::Scored(score))
@@ -1136,7 +1134,7 @@ mod tests {
             let p = spyglass_search::run_walking(
                 &pool,
                 &options,
-                |seed| accepts(&world, &query, seed),
+                |seed| accepts(world, query, seed),
                 walking.then_some(&candidates as spyglass_search::Candidates<'_>),
                 check,
                 |_| ControlFlow::Continue(()),
@@ -1153,11 +1151,52 @@ mod tests {
         };
         let (walked, tried) = (run(true), run(false));
         assert_eq!(walked, tried);
-        let (_, _, prefiltered, checked, ..) = walked;
+        (walked.2, walked.3)
+    }
+
+    /// Searches over `All` find the same seeds and count the same with the walk as asking about
+    /// every group, on huts placed as the game's are (spacing 32, separation 8), in pairs within
+    /// 80 of one spot, so the walk skips most values.
+    #[test]
+    fn walking_finds_what_trying_every_group_does() {
+        let fixture = fixtures::overworld(
+            &[
+                fixtures::random_spread_set("huts", 32, 8, "minecraft:hut"),
+                fixtures::spawning(
+                    fixtures::structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
+                    "piece",
+                ),
+            ],
+            false,
+        );
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require cluster 2 hut within 80 of one spot within 300 of 100,-50")
+            .unwrap();
+        let (prefiltered, checked) = walks_like_trying(&world, &query, 5_000_000, 20_000);
         assert!(
             checked > 0 && prefiltered > 10 * checked,
             "{prefiltered} and {checked}"
         );
+    }
+
+    /// [`walking_finds_what_trying_every_group_does`] on the real game: quad huts within 2,000
+    /// of 0,0, over 100,000 groups around one with four huts in range of a spot (seed
+    /// 51791395715069745's lower 48 bits, 309041).
+    #[test]
+    #[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+    fn walking_finds_what_trying_every_group_does_on_the_real_world() {
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let (prefiltered, checked) = walks_like_trying(&world, &query, 309_041 - 50_000, 100_000);
+        assert!(checked >= 65_536, "the quad's group: {checked} checked");
+        assert!(prefiltered > 1000 * checked, "{prefiltered} and {checked}");
     }
 
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors
@@ -1308,6 +1347,7 @@ mod tests {
             "require #minecraft:village within 300 of minecraft:pillager_outpost within 1000 of 0,0",
             "require 2 #minecraft:ocean_ruin within 200 of 0,0\nrequire 3 slime in -64,-64 to 64,64",
             "require minecraft:stronghold within 1500 of 0,0\nprefer minecraft:trial_chambers within 500 of 0,0",
+            "require cluster 2 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0\nprefer cluster 3 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0",
         ];
         let queries: Vec<SearchQuery> = queries
             .iter()

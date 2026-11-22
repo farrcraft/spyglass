@@ -47,6 +47,6 @@ pub use placement::{
 pub use portal::{PortalLayout, RuinedPortal, Setup, VerticalPlacement};
 pub use scattered::{Facing, ScatteredPiece, world_pos};
 pub use slime::is_slime_chunk;
-pub use spawning::{SPAWNING_REACH, SpawningSpace};
+pub use spawning::{SPAWNING_REACH, SWAMP_HUT_SIZE, SpawningSpace};
 pub use stronghold::{StrongholdKind, StrongholdPiece};
 pub use template_piece::{TemplatePiece, template_pieces};

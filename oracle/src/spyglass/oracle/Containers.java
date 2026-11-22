@@ -277,8 +277,9 @@ final class Containers {
             decorated.add(pool.submit(() -> {
                 var recording = new Recording(pos, Loot.level(game, loot));
                 RECORDING.set(recording);
+                Map<ChunkPos, ProtoChunk> own = new HashMap<>();
                 try {
-                    api.decorate(game, generator, height, random, seed, pos, false, world.managerFor(pos));
+                    api.decorate(game, generator, height, random, seed, pos, false, world.managerFor(own));
                 } catch (RuntimeException e) {
                     if (!beyondRegion(e)) {
                         throw e;
@@ -296,12 +297,13 @@ final class Containers {
                     list.add(json(c));
                 }
                 o.add("containers", list);
+                o.add("settled", settled(world, own, registry));
                 return o;
             }));
         }
 
         var root = new JsonObject();
-        root.addProperty("format", 3);
+        root.addProperty("format", 4);
         root.addProperty("harness", Main.HARNESS_VERSION);
         root.addProperty("version", game.version);
         root.addProperty("data_version", game.dataVersion);
@@ -335,6 +337,46 @@ final class Containers {
         }
         root.add("chunks", out);
         return root;
+    }
+
+    /**
+     * The pieces whose boxes decorating moved (a swamp hut's settles on the ground under it):
+     * each start the decoration made again, by its start chunk and structure, against the same
+     * start as made, which nothing places.
+     */
+    private static JsonArray settled(StartWorld world, Map<ChunkPos, ProtoChunk> own,
+            net.minecraft.core.Registry<net.minecraft.world.level.levelgen.structure.Structure> registry) {
+        var out = new JsonArray();
+        var order = new TreeSet<ChunkPos>(Comparator.comparingInt(ChunkPos::z).thenComparingInt(ChunkPos::x));
+        order.addAll(own.keySet());
+        for (ChunkPos p : order) {
+            var made = world.chunk(p).getAllStarts();
+            var starts = new java.util.TreeMap<String, StructureStart[]>();
+            for (var entry : own.get(p).getAllStarts().entrySet()) {
+                StructureStart before = made.get(entry.getKey());
+                if (before != null) {
+                    starts.put(registry.getKey(entry.getKey()).toString(),
+                            new StructureStart[] {before, entry.getValue()});
+                }
+            }
+            for (var entry : starts.entrySet()) {
+                var before = entry.getValue()[0].getPieces();
+                var after = entry.getValue()[1].getPieces();
+                for (int i = 0; i < Math.min(before.size(), after.size()); i++) {
+                    BoundingBox box = after.get(i).getBoundingBox();
+                    if (box.equals(before.get(i).getBoundingBox())) {
+                        continue;
+                    }
+                    var o = new JsonObject();
+                    o.addProperty("structure", entry.getKey());
+                    o.add("chunk", ints(p.x(), p.z()));
+                    o.addProperty("piece", i);
+                    o.add("box", box(box));
+                    out.add(o);
+                }
+            }
+        }
+        return out;
     }
 
     /**
@@ -613,13 +655,12 @@ final class Containers {
         }
 
         /**
-         * A structure manager for decorating the chunk at {@code pos} on its own: its references
-         * as made, and starts made again for it alone. Some pieces settle their state in the
-         * first chunk that places them (an ocean ruin its height), so each chunk sees its starts
-         * as made, as if it were the first. Only for one thread.
+         * A structure manager for decorating one chunk on its own: its references as made, and
+         * starts made again for it alone, into {@code own}. Some pieces settle their state in the
+         * first chunk that places them (an ocean ruin its height, a swamp hut its), so each chunk
+         * sees its starts as made, as if it were the first. Only for one thread.
          */
-        StructureManager managerFor(ChunkPos pos) throws ReflectiveOperationException {
-            Map<ChunkPos, ProtoChunk> own = new HashMap<>();
+        StructureManager managerFor(Map<ChunkPos, ProtoChunk> own) throws ReflectiveOperationException {
             return manager(view(p -> own.computeIfAbsent(p, this::fresh)));
         }
 

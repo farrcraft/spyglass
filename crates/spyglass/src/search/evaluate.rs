@@ -1394,18 +1394,35 @@ impl<'a, 'w> Judge<'a, 'w> {
         } else {
             self.starts(session, target, min, max)
         };
-        let spaces: Vec<SpawningSpace> = starts
+        let structure_of = |start: &StructureStart| {
+            target
+                .targets
+                .iter()
+                .copied()
+                .find(|&i| start.structures.contains(&structures[i].id))
+                .expect("a start of the query's structures")
+        };
+        let mut spaces: Vec<SpawningSpace> = starts
             .iter()
-            .map(|start| {
-                let structure = target
-                    .targets
-                    .iter()
-                    .copied()
-                    .find(|&i| start.structures.contains(&structures[i].id))
-                    .expect("a start of the query's structures");
-                space(structure, start.chunk)
-            })
+            .map(|start| space(structure_of(start), start.chunk))
             .collect();
+        // With terrain, a certain swamp hut's height is settled as its chunk's decoration
+        // settles it; one in doubt stays unknown.
+        if self.confirm {
+            let settling: Vec<usize> = (0..starts.len())
+                .filter(|&i| starts[i].certain && !spaces[i].height_known)
+                .collect();
+            let huts: Vec<(usize, [i32; 2])> = settling
+                .iter()
+                .map(|&i| (structure_of(&starts[i]), starts[i].chunk))
+                .collect();
+            let heights = session.swamp_hut_heights(&huts)?;
+            for (&i, y) in settling.iter().zip(heights) {
+                if let Some(y) = y {
+                    spaces[i] = spaces[i].settled_at(y);
+                }
+            }
+        }
         Ok(spot_group(&starts, &spaces, size, radius, area))
     }
 }
@@ -1735,7 +1752,6 @@ pub(super) fn block_sample(
     )
 }
 
-/// A start's map block, `[x, z]`.
 /// A spot constraint's judgement: the largest group of `starts`, whose spawning spaces are
 /// `spaces`, with a spot in `area` within `radius` of every block of each (ADR 0080). The best
 /// case groups every start horizontally, since unknown heights can't be ruled out. The worst

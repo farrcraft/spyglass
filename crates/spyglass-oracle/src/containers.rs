@@ -11,6 +11,8 @@ use serde_json::Value;
 /// One seed and dimension's container file.
 #[derive(Debug, Clone)]
 pub struct ContainerFile {
+    /// The file's format.
+    pub format: u32,
     /// The game version.
     pub version: String,
     /// The seed.
@@ -43,6 +45,22 @@ pub struct ContainerChunk {
     pub chunk: [i32; 2],
     /// The containers.
     pub containers: Vec<GoldenContainer>,
+    /// The pieces whose boxes its decoration moved, by start chunk, structure and piece (a
+    /// swamp hut's settles on the ground under it). Empty before format 4.
+    pub settled: Vec<SettledPiece>,
+}
+
+/// A piece whose box decorating a chunk moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettledPiece {
+    /// The structure's id.
+    pub structure: String,
+    /// Its start's chunk.
+    pub chunk: [i32; 2],
+    /// The piece, by index in the start's order.
+    pub piece: usize,
+    /// Its box after decorating: least x, y, z, then greatest.
+    pub bounds: [i32; 6],
 }
 
 /// A container with a loot table.
@@ -85,9 +103,10 @@ impl ContainerFile {
     /// Parses a container file's bytes.
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let file: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-        // Format 3 adds the starts at ring positions, which needn't be near the origin.
-        if file["format"] != 2 && file["format"] != 3 {
-            return Err(format!("format {} isn't 2 or 3", file["format"]));
+        // Format 3 adds the starts at ring positions, which needn't be near the origin; format
+        // 4 the pieces each chunk's decoration moved.
+        if !(2..=4).contains(&file["format"].as_i64().unwrap_or(0)) {
+            return Err(format!("format {} isn't 2, 3 or 4", file["format"]));
         }
         let text =
             |v: &Value, what: &str| v.as_str().map(str::to_string).ok_or(format!("no {what}"));
@@ -128,8 +147,29 @@ impl ContainerFile {
             let mut chunk = ContainerChunk {
                 chunk: [0; 2],
                 containers: Vec::new(),
+                settled: Vec::new(),
             };
             ints(&c["chunk"], "chunk", &mut chunk.chunk)?;
+            for p in c
+                .get("settled")
+                .map(|v| v.as_array().ok_or("settled isn't a list"))
+                .transpose()?
+                .into_iter()
+                .flatten()
+            {
+                let mut piece = SettledPiece {
+                    structure: text(&p["structure"], "structure")?,
+                    chunk: [0; 2],
+                    piece: p["piece"]
+                        .as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("piece isn't an index")?,
+                    bounds: [0; 6],
+                };
+                ints(&p["chunk"], "chunk", &mut piece.chunk)?;
+                ints(&p["box"], "box", &mut piece.bounds)?;
+                chunk.settled.push(piece);
+            }
             for k in c["containers"].as_array().ok_or("no containers")? {
                 let mut pos = [0; 3];
                 ints(&k["pos"], "pos", &mut pos)?;
@@ -157,6 +197,7 @@ impl ContainerFile {
             chunks.push(chunk);
         }
         Ok(ContainerFile {
+            format: file["format"].as_u64().unwrap_or(0) as u32,
             version: text(&file["version"], "version")?,
             seed: file["seed"].as_i64().ok_or("seed isn't an integer")?,
             dimension: text(&file["dimension"], "dimension")?,
@@ -213,6 +254,26 @@ mod tests {
         assert_eq!(containers[1].seed, 9007199254740993);
         assert_eq!(containers[0].items.as_ref().unwrap()[0]["slot"], 5);
         assert_eq!(containers[1].items, None);
+        assert!(file.chunks[0].settled.is_empty());
         assert!(ContainerFile::parse(br#"{"format": 1}"#).is_err());
+    }
+
+    #[test]
+    fn settled_pieces_parse() {
+        let text = r#"{"format": 4, "harness": 1, "version": "test", "data_version": 1, "seed": 3,
+            "dimension": "minecraft:overworld", "starts": [],
+            "chunks": [{"chunk": [1, -2], "containers": [], "settled": [
+                {"structure": "minecraft:swamp_hut", "chunk": [1, -2], "piece": 0,
+                 "box": [16, 62, -32, 22, 68, -24]}]}]}"#;
+        let file = ContainerFile::parse(text.as_bytes()).unwrap();
+        assert_eq!(
+            file.chunks[0].settled,
+            [SettledPiece {
+                structure: "minecraft:swamp_hut".into(),
+                chunk: [1, -2],
+                piece: 0,
+                bounds: [16, 62, -32, 22, 68, -24],
+            }]
+        );
     }
 }

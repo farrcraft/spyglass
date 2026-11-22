@@ -17,12 +17,26 @@ pub struct SpawningSpace {
     pub height_known: bool,
 }
 
+impl SpawningSpace {
+    /// The space with its box's least y at `y`, which is then known: a swamp hut's, settled.
+    pub fn settled_at(self, y: i32) -> SpawningSpace {
+        let rise = y.wrapping_sub(self.bounds.min[1]);
+        let mut bounds = self.bounds;
+        bounds.min[1] = y;
+        bounds.max[1] = bounds.max[1].wrapping_add(rise);
+        SpawningSpace {
+            bounds,
+            height_known: true,
+        }
+    }
+}
+
 /// The farthest a spawning space reaches from its start chunk's corner block along x or z: an
 /// ocean monument's 29 blocks before it (a swamp hut's piece reaches 8 after it).
 pub const SPAWNING_REACH: i32 = 29;
 
 /// `SwampHutPiece`'s size: 7 wide, 7 high and 9 deep, before turning.
-pub(crate) const SWAMP_HUT_SIZE: [i32; 3] = [7, 7, 9];
+pub const SWAMP_HUT_SIZE: [i32; 3] = [7, 7, 9];
 
 impl Structure {
     /// The box its monster spawn override covers, for a start of it in `chunk` of a world with

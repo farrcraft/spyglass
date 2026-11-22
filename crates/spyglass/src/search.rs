@@ -1199,6 +1199,36 @@ mod tests {
         assert!(prefiltered > 1000 * checked, "{prefiltered} and {checked}");
     }
 
+    /// A quad of huts confirmed: seed 51791395715069745's four huts, certain with terrain, are
+    /// in range of one spot horizontally, so only possibly met unconfirmed; confirmed, their
+    /// heights are settled and the spot has one.
+    #[test]
+    #[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+    fn a_confirmed_quad_settles_its_huts() {
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let session = world.session(51_791_395_715_069_745).unwrap();
+        let plain = session.evaluate(&query, false).unwrap();
+        assert_eq!(plain.verdict, Outcome::PossiblyMet);
+        let confirmed = session.evaluate(&query, true).unwrap();
+        let spot = confirmed.constraints[0]
+            .features
+            .iter()
+            .find_map(|f| match f {
+                Feature::Spot(spot) => Some(*spot),
+                _ => None,
+            });
+        println!("{:?}: {spot:?}", confirmed.verdict);
+        assert_eq!(confirmed.verdict, Outcome::Met);
+        assert!(spot.is_some_and(|s| s.y.is_some()), "{spot:?}");
+    }
+
     /// The placement stage of a quad-hut search on the real game, timed: the walk and the
     /// prefilter over the lower 48 bits from 0, `SPYGLASS_WALK_BITS` of them (2³⁴ unless set;
     /// 48 for all), on every thread. Prints the rate, the values the prefilter passes, and the

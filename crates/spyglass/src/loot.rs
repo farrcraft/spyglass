@@ -11,15 +11,17 @@ use spyglass_biome::{BiomeId, Lookup};
 use spyglass_blocks::{Chunk, ChunkGenerator};
 use spyglass_data::codec::full_id;
 use spyglass_data::versions::Behavior;
+use spyglass_feature::Foreign;
 use spyglass_feature::containers::{ContainerDoubt, StructureContainers, container_slots};
 use spyglass_feature::order::PlacedRef;
+use spyglass_feature::structures::Piece;
 use spyglass_feature::structures::{self, LayoutCache};
 use spyglass_feature::{
     Blocks, Decorator, Doubt, FeatureSettings, NeighbourBounds, Outcome, Placer, Reading, Region,
     Wanted,
 };
 use spyglass_loot::{Loot, MapRequest, Stack};
-use spyglass_structure::Starts;
+use spyglass_structure::{Starts, StructureSets, StructureType};
 
 use crate::{Error, Halt, Result, Session, World};
 
@@ -33,6 +35,8 @@ struct Pass {
     step: usize,
     /// Whether any structure of the step places containers.
     structures: bool,
+    /// Whether containers are looked for after it: not if it's only for swamp huts' heights.
+    for_containers: bool,
     /// The placed features of the steps before it that load, with their modifiers read in full.
     placing: Wanted,
     /// The placed features of those steps whose writes spyglass doesn't know: those it doesn't
@@ -111,26 +115,39 @@ impl LootWorld {
             .filter_map(|r| Some((r, step_of(r), placer.container_table(r)?)))
             .collect();
         // A pass for each step with structures that place containers, and one after the last
-        // step with features that do.
-        let mut steps: Vec<(usize, bool)> = world
+        // step with features that do; and for each step with swamp huts, whose heights settle
+        // on what the steps before left. Each as (step, whether structures place containers
+        // after it, whether it's for containers).
+        let mut steps: Vec<(usize, bool, bool)> = world
             .sets
             .structures()
             .iter()
-            .filter(|s| structures::places_containers(s.kind))
-            .map(|s| (s.step, true))
+            .filter_map(|s| {
+                if structures::places_containers(s.kind) {
+                    Some((s.step, true, true))
+                } else {
+                    (s.kind == StructureType::SwampHut).then_some((s.step, false, false))
+                }
+            })
             .collect();
         if let Some(&(_, step, _)) = container_features.iter().max_by_key(|(_, step, _)| *step)
-            && !steps.iter().any(|&(s, _)| s > step)
+            && !steps
+                .iter()
+                .any(|&(s, _, containers)| containers && s > step)
         {
-            steps.push((step + 1, false));
+            steps.push((step + 1, false, true));
         }
         steps.sort_unstable();
         steps.dedup_by(|b, a| {
-            a.1 |= b.1;
-            a.0 == b.0
+            let same = a.0 == b.0;
+            if same {
+                a.1 |= b.1;
+                a.2 |= b.2;
+            }
+            same
         });
         let mut passes = Vec::new();
-        for (step, has_structures) in steps {
+        for (step, has_structures, for_containers) in steps {
             let mut loaded = Vec::new();
             let mut skipped = Vec::new();
             for &r in settings.order()[..step.min(settings.order().len())]
@@ -154,11 +171,12 @@ impl LootWorld {
             passes.push(Pass {
                 step,
                 structures: has_structures,
+                for_containers,
                 placing: Wanted::load(settings, &loaded, Some(&mut reading))?,
                 skipped,
             });
         }
-        let last_step = passes.last().map_or(0, |p| p.step);
+        let last_step = passes.iter().map(|p| p.step).max().unwrap_or(0);
         let container_features = container_features
             .into_iter()
             .map(|(placed, step, table)| {
@@ -630,6 +648,39 @@ impl Cache<'_> {
     }
 }
 
+/// Why a block in `min..=max` a structure reads might not be what the pass left: a feature of
+/// an earlier step whose writes aren't known, or another structure's piece placed before, could
+/// have written there.
+fn reads_before<'a>(
+    sets: &'a StructureSets,
+    own: &'a [Foreign],
+    pieces: &'a [Piece],
+    pass: &'a Pass,
+    unsure: &'a [(PlacedRef, Doubt)],
+) -> impl Fn([i32; 3], [i32; 3], usize) -> Option<Doubt> + 'a {
+    move |min: [i32; 3], max: [i32; 3], structure: usize| {
+        let info = &sets.structures()[structure];
+        let meets = |lo: [i32; 3], hi: [i32; 3]| (0..3).all(|i| lo[i] <= max[i] && min[i] <= hi[i]);
+        own.iter()
+            .filter(|f| f.order.0 < info.step && meets(f.min, f.max))
+            .find_map(|f| {
+                (pass.skipped.contains(&f.placed) || unsure.iter().any(|(r, _)| *r == f.placed))
+                    .then_some(Doubt::OtherFeature(f.placed))
+            })
+            .or_else(|| {
+                pieces
+                    .iter()
+                    .find(|p| {
+                        p.structure != structure
+                            && (p.step, sets.structures()[p.structure].step_index)
+                                < (info.step, info.step_index)
+                            && meets(p.min, p.max)
+                    })
+                    .map(|p| Doubt::Structure(p.structure))
+            })
+    }
+}
+
 /// What filling needs of the session: biomes at blocks, and exploration maps' targets as a
 /// fresh world's maps find them (`docs/specs/loot.md#maps`).
 struct FillWorld<'a, 's> {
@@ -1030,6 +1081,99 @@ impl<'w> Session<'w> {
         })
     }
 
+    /// The y each swamp hut of `huts` (its structure, by index in its `StructureSets`, and its
+    /// start chunk) settles at, its box's least y
+    /// (`docs/specs/structure-placement.md#swamp-hut-heights`): the hut's chunk decorated with
+    /// the features of the steps before the hut's, as for containers, and the ground under the
+    /// hut averaged. `None` where a height it reads might not be the game's, and for every hut
+    /// of a world whose decoration doesn't load (a bundle without the block behaviour report):
+    /// an unknown height is always a sound answer.
+    pub(crate) fn swamp_hut_heights(&self, huts: &[(usize, [i32; 2])]) -> Result<Vec<Option<i32>>> {
+        if huts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Ok(loot) = self.world.loot_world() else {
+            return Ok(vec![None; huts.len()]);
+        };
+        let cache = self.loot_cache(Halt::NEVER)?;
+        huts.iter()
+            .map(|&(structure, chunk)| self.swamp_hut_height(loot, &cache, structure, chunk))
+            .collect()
+    }
+
+    /// [`swamp_hut_heights`](Self::swamp_hut_heights) for one hut.
+    fn swamp_hut_height(
+        &self,
+        loot: &LootWorld,
+        cache: &Cache<'_>,
+        structure: usize,
+        chunk: [i32; 2],
+    ) -> Result<Option<i32>> {
+        let world = self.world;
+        let settings = &loot.settings;
+        let generator = self.chunks()?;
+        let terrain = &world.terrain;
+        let (anchors, min_y) = (terrain.anchors(), terrain.level_min_y);
+        let (level_min, level_top) = generator.level();
+        let sets = &world.sets;
+        let step = sets.structures()[structure].step;
+        let Some(pass) = loot.passes.iter().find(|p| p.step == step) else {
+            return Err(Error::Unsupported(format!(
+                "no decoration pass for {}'s step",
+                sets.structures()[structure].id
+            )));
+        };
+        let pieces = structures::pieces_cached(
+            &cache.starts,
+            sets,
+            chunk,
+            loot.last_step,
+            level_min,
+            level_top - 1,
+            &cache.layouts,
+        );
+        let mut biomes = |chunk: [i32; 2]| cache.biomes(generator, chunk);
+        let mut chunks = Vec::with_capacity(9);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                chunks.push(cache.carved(generator, [chunk[0] + dx, chunk[1] + dz])?);
+            }
+        }
+        let mut region = Region::new(&loot.blocks, chunk, chunks);
+        let everything = Decorator::of(
+            settings,
+            generator,
+            self.seed,
+            anchors,
+            min_y,
+            &loot.everything,
+        );
+        let own = loot
+            .bounds
+            .own_writes(&everything, settings, &region, &mut biomes);
+        let decorator = Decorator::of(
+            settings,
+            generator,
+            self.seed,
+            anchors,
+            min_y,
+            &pass.placing,
+        );
+        let mut unsure = Vec::new();
+        loot.placer.decorate_noting(
+            &decorator,
+            &mut region,
+            self.seed,
+            &[],
+            &own,
+            &pieces,
+            &mut unsure,
+        );
+        let reads = reads_before(sets, &own, &pieces, pass, &unsure);
+        let (y, doubt) = structures::swamp_hut_height(&mut region, self.seed, structure, &reads);
+        Ok(doubt.is_none().then_some(y))
+    }
+
     /// One chunk's containers, in the order it places them.
     ///
     /// A chunk that neither a container structure's pieces nor a container feature's tries
@@ -1131,7 +1275,7 @@ impl<'w> Session<'w> {
         };
         let mut out = Vec::new();
         let mut features_done = false;
-        for pass in &loot.passes {
+        for pass in loot.passes.iter().filter(|p| p.for_containers) {
             let wants_features =
                 !features_done && feature_reaches && wanted.iter().any(|f| f.step < pass.step);
             if !wants_features && !(pass.structures && structure_reaches) {
@@ -1183,31 +1327,7 @@ impl<'w> Session<'w> {
             if !(pass.structures && structure_reaches) {
                 continue;
             }
-            // A feature of an earlier step whose writes aren't known, or another structure's
-            // piece placed before, could have written in the box a structure reads.
-            let reads = |min: [i32; 3], max: [i32; 3], structure: usize| {
-                let info = &sets.structures()[structure];
-                let meets =
-                    |lo: [i32; 3], hi: [i32; 3]| (0..3).all(|i| lo[i] <= max[i] && min[i] <= hi[i]);
-                own.iter()
-                    .filter(|f| f.order.0 < info.step && meets(f.min, f.max))
-                    .find_map(|f| {
-                        (pass.skipped.contains(&f.placed)
-                            || unsure.iter().any(|(r, _)| *r == f.placed))
-                        .then_some(Doubt::OtherFeature(f.placed))
-                    })
-                    .or_else(|| {
-                        pieces
-                            .iter()
-                            .find(|p| {
-                                p.structure != structure
-                                    && (p.step, sets.structures()[p.structure].step_index)
-                                        < (info.step, info.step_index)
-                                    && meets(p.min, p.max)
-                            })
-                            .map(|p| Doubt::Structure(p.structure))
-                    })
-            };
+            let reads = reads_before(sets, &own, &pieces, pass, &unsure);
             let found = structures::containers(
                 starts,
                 sets,
@@ -1238,6 +1358,67 @@ impl<'w> Session<'w> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each swamp hut the oracle's container files settle in the Overworld
+    /// (`docs/specs/oracle.md#container-golden-files`) settles at the game's box, or is in doubt.
+    #[test]
+    #[ignore = "needs the oracle's container golden files and a bundle: cargo xtask oracle containers"]
+    fn swamp_huts_settle_where_the_game_does() {
+        use spyglass_oracle::containers::{ContainerFile, files};
+        let world = World::open_with_packs(
+            spyglass_oracle::bundle_dir(),
+            crate::Dimension::Overworld,
+            &spyglass_oracle::packs(),
+        )
+        .unwrap();
+        let hut = world
+            .sets
+            .structures()
+            .iter()
+            .position(|s| s.kind == StructureType::SwampHut)
+            .expect("swamp huts");
+        let (mut compared, mut doubted, mut older) = (0, 0, 0);
+        for path in files() {
+            let file = ContainerFile::read(&path).unwrap();
+            if file.dimension != "minecraft:overworld" {
+                continue;
+            }
+            // Settled pieces are recorded from format 4.
+            if file.format < 4 {
+                older += 1;
+                continue;
+            }
+            let settled: Vec<_> = file
+                .chunks
+                .iter()
+                .flat_map(|c| &c.settled)
+                .filter(|p| p.structure == world.sets.structures()[hut].id)
+                .collect();
+            let session = world.session(file.seed).unwrap();
+            let huts: Vec<(usize, [i32; 2])> = settled.iter().map(|p| (hut, p.chunk)).collect();
+            let heights = session.swamp_hut_heights(&huts).unwrap();
+            for (piece, y) in settled.iter().zip(heights) {
+                let Some(y) = y else {
+                    doubted += 1;
+                    continue;
+                };
+                let space = world.sets.structures()[hut]
+                    .spawning_space(file.seed, piece.chunk)
+                    .unwrap()
+                    .settled_at(y);
+                let [a, b, c] = space.bounds.min;
+                let [d, e, f] = space.bounds.max;
+                assert_eq!([a, b, c, d, e, f], piece.bounds, "seed {}", file.seed);
+                compared += 1;
+            }
+        }
+        println!("{compared} huts settled as the game's, {doubted} in doubt");
+        if older > 0 && compared + doubted == 0 {
+            println!("skipped: the container files are older than format 4");
+            return;
+        }
+        assert!(compared > 0, "no settled huts");
+    }
 
     fn item(id: &str, stored: &[(&str, i32)]) -> Item {
         Item {

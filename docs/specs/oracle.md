@@ -424,11 +424,11 @@ Each chunk decorated on its own, and every call decoration makes to a target fea
 
 ## Container golden files
 
-The nearest start of each structure to the origin, and every chunk it reaches decorated on its own with structures, recording each container with a loot table that decoration made, what made it, and what the game's table fills it with ([loot.md](loot.md#containers)). One UTF-8 JSON file per golden seed and dimension, `oracle-out/<version>/containers/<dimension path>/<seed>.json`. Seed 0's Overworld in 26.3, cut to one start, one piece, one container and two of its stacks:
+The nearest start of each structure to the origin, and every chunk it reaches decorated on its own with structures, recording each container with a loot table that decoration made, what made it, and what the game's table fills it with ([loot.md](loot.md#containers)). One UTF-8 JSON file per golden seed and dimension, `oracle-out/<version>/containers/<dimension path>/<seed>.json`. Seed 0's Overworld in 26.3, cut to one start, one piece, one container and two of its stacks, and with no settled pieces:
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "harness": 1,
   "version": "26.3",
   "data_version": 5023,
@@ -458,14 +458,15 @@ The nearest start of each structure to the origin, and every chunk it reaches de
             { "id": "minecraft:compass", "count": 1, "slot": 16 }
           ]
         }
-      ]
+      ],
+      "settled": []
     }
   ]
 }
 ```
 
 - **`starts`:** for each structure with a start whose start chunk is within 64 chunks of the origin on each axis, and whose box stays within that square, the nearest (by squared chunk distance, the first of equals in z then x order): its start chunk, its box (`StructureStart.getBoundingBox`, least corner then greatest) and its pieces' boxes, before any is placed. Then, for each concentric-ring set, the starts at its ring position nearest the origin (by squared chunk distance, the first in ring order), wherever it is, for structures without one yet: there's never a stronghold within 64 chunks. And for any other set without a start there, its first start in placement chunks in squares outward beyond that, up to 1,024 chunks. Sorted by structure id. Format 2 files had neither.
-- **`chunks`:** every chunk a start's box meets, in z then x order, each decorated on its own in full (every step), with every container made: a block entity that's a `RandomizableContainer` with a loot table, in the chunk or its 8 neighbours, new or with a new table or seed since the last label; or an entity in the chunk with `LootTable` in its NBT (a chest minecart). `by` is what the region was generating when it appeared (`setCurrentlyGenerating`): a structure's id or a placed feature's. Block containers under one label are by position (y, then z, then x); `pos` of an entity is the block it's in. From format 2, `slots` is the container's `getContainerSize()`, and `items` what the game's own `LootTable.fill` puts in it from its table and seed, each non-empty slot's stack as `ItemStack.CODEC` encodes it with its `slot`, as in [loot golden files](#loot-golden-files). `items` is left out where the fill asks for a biome outside the decorated region. A chunk whose decoration reads a chunk outside its 3 × 3 is left out, with a note on stderr: the game's `FEATURES` step has its neighbours at `CARVERS` only out to 1, and at `STRUCTURE_STARTS` out to 8, so what such a read gets depends on the order the game generated chunks in (a sculk patch spreading two chunks out, under the fixture pack for 26.2).
+- **`chunks`:** every chunk a start's box meets, in z then x order, each decorated on its own in full (every step), with every container made: a block entity that's a `RandomizableContainer` with a loot table, in the chunk or its 8 neighbours, new or with a new table or seed since the last label; or an entity in the chunk with `LootTable` in its NBT (a chest minecart). `by` is what the region was generating when it appeared (`setCurrentlyGenerating`): a structure's id or a placed feature's. Block containers under one label are by position (y, then z, then x); `pos` of an entity is the block it's in. From format 2, `slots` is the container's `getContainerSize()`, and `items` what the game's own `LootTable.fill` puts in it from its table and seed, each non-empty slot's stack as `ItemStack.CODEC` encodes it with its `slot`, as in [loot golden files](#loot-golden-files). `items` is left out where the fill asks for a biome outside the decorated region. From format 4, `settled` lists the pieces whose boxes the chunk's decoration moved, as a swamp hut's settles on the ground under it ([structure-placement.md](structure-placement.md#swamp-hut-heights)): each start decorating made, in z then x order of its start `chunk` and then by `structure` id, and each moved `piece` by index in the start's order with its `box` after decorating. A chunk whose decoration reads a chunk outside its 3 × 3 is left out, with a note on stderr: the game's `FEATURES` step has its neighbours at `CARVERS` only out to 1, and at `STRUCTURE_STARTS` out to 8, so what such a read gets depends on the order the game generated chunks in (a sculk patch spreading two chunks out, under the fixture pack for 26.2).
 
 **How the harness makes them** ([ADR 0062](../adr/0062-the-oracle-places-structures-for-containers.md)):
 

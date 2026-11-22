@@ -240,6 +240,10 @@ _Versions:_
 
 So with terrain every Overworld type's check is at a known position. The only answers that stay open are tied biome cells and platform-dependent ring positions.
 
+### Swamp hut heights
+
+A swamp hut's piece is made at y 64; its height is settled when its start chunk is decorated, in the hut's step (`SwampHutPiece.postProcess`, `updateAverageGroundHeight` with no offset). Its box is inside its start chunk, so that chunk is the one that settles it: the mean of `getHeight(MOTION_BLOCKING_NO_LEAVES)` over the box's columns, summed in `int` and divided rounding toward zero, becomes the box's least y, and the box moves up or down by the difference. The heightmap is as the earlier steps' features and the step's earlier structures left it, so spyglass decorates the chunk with them as for containers ([loot.md](loot.md#containers)), and the height is in doubt wherever one of them, or a neighbour decorated first, could have written a column it reads, or a top block is tied (`structures::swamp_hut_height`, `Session::swamp_hut_heights`). The [container golden files](oracle.md#container-golden-files) record each settled box from format 4.
+
 ## Jigsaw assembly
 
 Implemented in `Jigsaw::assemble` (`spyglass-structure`), with the pools `JigsawPools` loads. `JigsawPlacement.addPieces` after the start piece ([above](#jigsaw-starts)), continuing to draw from `R`. Below, `y` is the check's y.

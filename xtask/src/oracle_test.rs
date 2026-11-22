@@ -397,6 +397,21 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     ),
     (
         "spyglass",
+        "loot::tests::swamp_huts_settle_where_the_game_does",
+        &[Input::Containers, Input::Bundle],
+    ),
+    (
+        "spyglass",
+        "search::tests::a_confirmed_quad_settles_its_huts",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
+        "search::tests::walking_finds_what_trying_every_group_does_on_the_real_world",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
         "item_queries_resolve_ids_tags_and_enchantments",
         &[Input::Bundle],
     ),

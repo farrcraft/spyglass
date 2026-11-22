@@ -53,7 +53,7 @@ Four witch huts that one AFK spot reaches, for a quad witch farm, with the spot 
 require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0
 ```
 
-A hut's height depends on the ground under it, which a plain search doesn't work out, so huts are judged across only and a match is "possibly met". Four such huts are rare, so this search runs for a long time.
+A hut's height depends on the ground under it, which a plain search doesn't work out, so huts are judged across only and a match is "possibly met". With `--confirm`, each hut's height is worked out as the game settles it, and the answer gives the spot's height too. Four such huts are rare, so this search runs for a long time.
 
 A village and a cherry grove, both near the spawn:
 

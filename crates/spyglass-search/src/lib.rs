@@ -30,5 +30,7 @@ pub use run::{
     Candidates, Checked, Hit, Progress, RunOptions, SeedSource, Stop, Throttle, map_prefix,
     map_prefix_throttled, pool, run, run_walking,
 };
-pub use spot::{Spot, largest_spot_group, smallest_spot, smallest_spot_horizontal};
+pub use spot::{
+    Spot, group_candidates, largest_spot_group, smallest_spot, smallest_spot_horizontal,
+};
 pub use walk::{Group, SpotWalk, redrawn_seeds};

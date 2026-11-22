@@ -11,7 +11,7 @@
 use std::sync::OnceLock;
 
 use rayon::prelude::*;
-use spyglass_rng::{LEGACY_INCREMENT, LEGACY_MULTIPLIER};
+use spyglass_rng::{LEGACY_INCREMENT, LEGACY_MULTIPLIER, RandomSource, worldgen};
 use spyglass_structure::{BoundingBox, RandomSpread, ScatteredPiece};
 
 use crate::patterns::{Patterns, REGION_X, REGION_Z, patterns};
@@ -51,6 +51,54 @@ pub struct SpotWalk {
     residues: Vec<(u32, u32)>,
     /// The values with a redrawn draw and a group, ascending, listed when first needed.
     redrawn: OnceLock<Vec<u64>>,
+    /// What each window's regions add to the world seed, in the window's order.
+    region_offsets: Vec<[u64; 4]>,
+    /// The bound's draws, done by hand.
+    draws: FastDraws,
+    /// For a group of four, the least offset a window's first region along an axis can have,
+    /// and the most its second can ([`offset_fits`](Self::offset_fits)).
+    quad_bounds: Option<[i32; 2]>,
+}
+
+/// `nextInt(n)` on a legacy random's state, without its division: Lemire's multiply-shift
+/// remainder, exact for every 32-bit value. A redraw is left to the caller.
+#[derive(Debug, Clone, Copy)]
+struct FastDraws {
+    bound: u32,
+    /// `⌊2⁶⁴ / n⌋ + 1`.
+    magic: u64,
+    /// The first `next(31)` that's redrawn: `2³¹ − 2³¹ mod n`.
+    first_redrawn: u32,
+}
+
+impl FastDraws {
+    fn new(bound: i32) -> FastDraws {
+        let bound = bound as u32;
+        FastDraws {
+            bound,
+            magic: (u64::MAX / u64::from(bound)).wrapping_add(1),
+            first_redrawn: (1_u32 << 31) - (1_u32 << 31) % bound,
+        }
+    }
+
+    /// The state `setSeed(seed)` leaves.
+    fn seeded(seed: u64) -> u64 {
+        (seed ^ LEGACY_MULTIPLIER as u64) & LOWER
+    }
+
+    /// One draw from `state`, stepping it: `None` if the game would draw again.
+    fn draw(self, state: &mut u64) -> Option<i32> {
+        *state = state
+            .wrapping_mul(LEGACY_MULTIPLIER as u64)
+            .wrapping_add(LEGACY_INCREMENT as u64)
+            & LOWER;
+        let bits = (*state >> 17) as u32;
+        if bits >= self.first_redrawn {
+            return None;
+        }
+        let low = self.magic.wrapping_mul(u64::from(bits));
+        Some(((u128::from(low) * u128::from(self.bound)) >> 64) as i32)
+    }
 }
 
 impl SpotWalk {
@@ -116,12 +164,27 @@ impl SpotWalk {
             return None;
         }
         residues.sort_unstable();
+        let region_offsets = windows
+            .iter()
+            .map(|&[x, z]| {
+                [[0, 0], [1, 0], [0, 1], [1, 1]]
+                    .map(|[dx, dz]| window_offset(group.salt, x + dx, z + dz))
+            })
+            .collect();
         Some(SpotWalk {
             group,
             windows,
             bits,
             residues,
             redrawn: OnceLock::new(),
+            region_offsets,
+            draws: FastDraws::new(bound),
+            quad_bounds: (group.size == 4).then(|| {
+                let narrow = group.footprint[0].min(group.footprint[1]);
+                let gap = (2 * group.radius as i32 - narrow + 1).div_euclid(16);
+                let apart = group.spread.spacing - gap;
+                [apart, bound - 1 - apart]
+            }),
         })
     }
 
@@ -194,10 +257,35 @@ impl SpotWalk {
         };
         // Of the six pairs, at most this many may be far apart.
         let allowed_far = 6 - size * (size - 1) / 2;
+        let bound = spread.spacing - spread.separation;
         let mut chunks = [[0; 2]; 4];
         let mut far = 0;
         for (k, [dx, dz]) in [[0, 0], [1, 0], [0, 1], [1, 1]].into_iter().enumerate() {
-            chunks[k] = spread.cell_chunk(seed, salt, x + dx, z + dz);
+            // A linear spread's offsets, x then z (`cell_chunk`), each checked as it's drawn.
+            // A redraw, rare, takes the game's own `nextInt` for the region.
+            let mut state =
+                FastDraws::seeded((seed as u64).wrapping_add(self.region_offsets[window][k]));
+            let mut offsets = [0; 2];
+            for (axis, side) in [dx, dz].into_iter().enumerate() {
+                let Some(offset) = self.draws.draw(&mut state) else {
+                    let mut random = worldgen::large_feature_with_salt(seed, x + dx, z + dz, salt);
+                    offsets = [0; 2].map(|_| random.next_int_bounded(bound));
+                    if !(0..2).all(|a| self.offset_fits([dx, dz][a], offsets[a])) {
+                        return false;
+                    }
+                    break;
+                };
+                offsets[axis] = offset;
+                if !self.offset_fits(side, offset) {
+                    return false;
+                }
+            }
+            let cell = [x + dx, z + dz];
+            chunks[k] = [0, 1].map(|i| {
+                cell[i]
+                    .wrapping_mul(spread.spacing)
+                    .wrapping_add(offsets[i])
+            });
             far += (0..k).filter(|&j| !close(chunks[j], chunks[k])).count();
             if far > allowed_far {
                 return false;
@@ -214,6 +302,19 @@ impl SpotWalk {
             smallest_spot_horizontal(g, radius, anywhere)
         });
         group.len() >= size
+    }
+
+    /// Whether an offset along an axis, in a window's first region along it (`side` 0) or its
+    /// second (1), can be in a group of four. A whole window's group has every pair across
+    /// the border close: `(spacing + d₁ − d₀) · 16 + w − 1 ≤ 2R` for the narrow side `w`, so
+    /// `d₀ − d₁ ≥ spacing − G` with `G = ⌊(2R − w + 1) / 16⌋`, which bounds each offset on its
+    /// own. Smaller groups needn't use every region, so any offset fits them.
+    fn offset_fits(&self, side: i32, offset: i32) -> bool {
+        match (self.quad_bounds, side) {
+            (None, _) => true,
+            (Some([least, _]), 0) => offset >= least,
+            (Some([_, most]), _) => offset <= most,
+        }
     }
 
     /// The values with a draw of some window redrawn that have a group in that window.
@@ -351,6 +452,87 @@ mod tests {
                 (state >> 17) >= (1 << 31) - (1 << 31) % bound
             })
         })
+    }
+
+    /// The fast test against the plain one, on every value a quad walk's residues list in a
+    /// range: the game's draws, the hut's piece and the largest group, with no shortcuts.
+    #[test]
+    fn the_fast_test_is_the_plain_one() {
+        let group = Group {
+            salt: 14_357_620,
+            ..huts(4, 128)
+        };
+        let walk = SpotWalk::new(group, [-2000, -2000], [2000, 2000], everywhere).unwrap();
+        let mask = (1_u64 << walk.bits) - 1;
+        let start = 0x0000_1234_5000_0000_u64 & !mask;
+        let listed: Vec<(u64, usize)> = (0..64)
+            .flat_map(|block| {
+                walk.residues
+                    .iter()
+                    .map(move |&(r, w)| (start + (block << walk.bits) + u64::from(r), w as usize))
+            })
+            .collect();
+        let plain = |seed: u64, window: usize| {
+            let [x, z] = walk.windows[window];
+            let boxes: Vec<BoundingBox> = [[0, 0], [1, 0], [0, 1], [1, 1]]
+                .iter()
+                .map(|&[dx, dz]| {
+                    let chunk = group
+                        .spread
+                        .cell_chunk(seed as i64, group.salt, x + dx, z + dz);
+                    ScatteredPiece::new(seed as i64, chunk, [7, 7, 9]).bounds
+                })
+                .collect();
+            let anywhere = |_: i32| Some([i32::MIN, i32::MAX]);
+            let (found, _) = largest_spot_group(&boxes, 128, 4, |g| {
+                smallest_spot_horizontal(g, 128, anywhere)
+            });
+            found.len() >= 4
+        };
+        let quads = listed
+            .par_iter()
+            .filter(|&&(seed, w)| {
+                let fast = walk.window_has_group(seed, w);
+                assert_eq!(fast, plain(seed, w), "{seed} in window {w}");
+                fast
+            })
+            .count();
+        assert!(quads > 2, "{quads} quads");
+    }
+
+    #[test]
+    fn fast_draws_are_next_int() {
+        use spyglass_rng::LegacyRandomSource;
+        let mut state = 0x243f_6a88_85a3_08d3_u64;
+        for bound in [24, 6, 27, 40, 1000, 4095] {
+            let draws = FastDraws::new(bound);
+            for _ in 0..50_000 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let mut random = LegacyRandomSource::new(state as i64);
+                let mut fast = FastDraws::seeded(state);
+                for _ in 0..2 {
+                    match draws.draw(&mut fast) {
+                        Some(d) => assert_eq!(d, random.next_int_bounded(bound), "{state}"),
+                        None => break,
+                    }
+                }
+            }
+            // Redraws are exactly the top of next(31).
+            let mut top = (u64::from(draws.first_redrawn) << 17) - 1;
+            assert!(draws.draw(&mut back(top)).is_some());
+            top += 1;
+            assert!(draws.draw(&mut back(top)).is_none());
+        }
+    }
+
+    /// The state one step before `state`.
+    fn back(state: u64) -> u64 {
+        state
+            .wrapping_sub(LEGACY_INCREMENT as u64)
+            .wrapping_mul(inverse_multiplier())
+            & LOWER
     }
 
     #[test]

@@ -451,6 +451,20 @@ fn main() -> spyglass::Result<()> {
         Some(1),
         false,
     );
+    // Quad witch huts: a spot walk lists the lower 48 bits that can have four huts in range of
+    // one spot, and each one that passes checks its 65,536 seeds' swamps.
+    let quad = world.search_query(
+        "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+    )?;
+    rate_world(
+        &world,
+        "search, quad witch huts within 2000 of 0,0, all threads",
+        &quad,
+        spyglass::SeedSource::All,
+        1 << 38,
+        None,
+        false,
+    );
     // The witch-hut farm query, unconfirmed and confirmed.
     let witch = world.search_query("require 2 minecraft:swamp_hut within 400 of 0,0")?;
     for confirm in [false, true] {

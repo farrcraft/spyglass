@@ -8,7 +8,7 @@ use spyglass_blocks::zoom::BiomeZoom;
 
 use spyglass_search::{
     Anchor, Checked, Count, Heights, Importance, Kind, Place, Region, Sampling, distance_sqr,
-    largest_group, largest_spot_group, smallest_spot, smallest_spot_horizontal,
+    group_candidates, largest_group, largest_spot_group, smallest_spot, smallest_spot_horizontal,
 };
 use spyglass_structure::{BoundingBox, SPAWNING_REACH, SpawningSpace};
 
@@ -1380,20 +1380,9 @@ impl<'a, 'w> Judge<'a, 'w> {
                 .map(|&(set, chunk)| space(set_structure(set), chunk).bounds)
                 .collect();
             let column = |x: i32| area.column(x);
-            let reach = 2 * i64::from(radius);
-            let close = |a: &BoundingBox, b: &BoundingBox| {
-                [0, 2].into_iter().all(|axis| {
-                    let low = a.min[axis].min(b.min[axis]);
-                    let high = a.max[axis].max(b.max[axis]);
-                    i64::from(high) - i64::from(low) <= reach
-                })
-            };
-            // Itself included, so `size` in all.
-            let kept: Vec<(usize, [i32; 2])> = (0..chunks.len())
-                .filter(|&i| {
-                    boxes.iter().filter(|b| close(&boxes[i], b)).count() >= size
-                        && smallest_spot_horizontal(&boxes[i..=i], radius, column).is_some()
-                })
+            let kept: Vec<(usize, [i32; 2])> = group_candidates(&boxes, radius, size)
+                .into_iter()
+                .filter(|&i| smallest_spot_horizontal(&boxes[i..=i], radius, column).is_some())
                 .map(|i| chunks[i])
                 .collect();
             session.starts_by_set_where(

@@ -1199,6 +1199,76 @@ mod tests {
         assert!(prefiltered > 1000 * checked, "{prefiltered} and {checked}");
     }
 
+    /// The placement stage of a quad-hut search on the real game, timed: the walk and the
+    /// prefilter over the lower 48 bits from 0, `SPYGLASS_WALK_BITS` of them (2³⁴ unless set;
+    /// 48 for all), on every thread. Prints the rate, the values the prefilter passes, and the
+    /// time all 2⁴⁸ would take.
+    #[test]
+    #[ignore = "a timing, not a check; needs bundles/<version>"]
+    fn time_the_quad_hut_walk() {
+        use rayon::prelude::*;
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let walk = query.prefilters[0].1.walk().unwrap();
+        let bits: u32 = std::env::var("SPYGLASS_WALK_BITS")
+            .ok()
+            .and_then(|b| b.parse().ok())
+            .unwrap_or(34);
+        let start = std::time::Instant::now();
+        // The redrawn seeds are listed on first use.
+        walk.candidates(0, 1, &mut Vec::new());
+        let listed = start.elapsed();
+        let slice = 1_u64 << 26;
+        if std::env::var("SPYGLASS_WALK_SPLIT").is_ok() {
+            let t = std::time::Instant::now();
+            let found: Vec<u64> = (0..(1_u64 << bits).div_ceil(slice))
+                .into_par_iter()
+                .flat_map_iter(|k| {
+                    let mut found = Vec::new();
+                    walk.candidates(k * slice, (k + 1) * slice, &mut found);
+                    found
+                })
+                .collect();
+            let walked = t.elapsed();
+            let t = std::time::Instant::now();
+            let passed = found
+                .par_iter()
+                .filter(|&&lower| accepts(&world, &query, lower as i64))
+                .count();
+            println!(
+                "walk {walked:?}, {} candidates; accepts {:?}, {passed} passed",
+                found.len(),
+                t.elapsed()
+            );
+            return;
+        }
+        let (candidates, passed) = (0..(1_u64 << bits).div_ceil(slice))
+            .into_par_iter()
+            .map(|k| {
+                let mut found = Vec::new();
+                walk.candidates(k * slice, (k + 1) * slice, &mut found);
+                let passed = found
+                    .iter()
+                    .filter(|&&lower| accepts(&world, &query, lower as i64))
+                    .count();
+                (found.len(), passed)
+            })
+            .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let took = start.elapsed().as_secs_f64();
+        let rate = (1_u64 << bits) as f64 / (took - listed.as_secs_f64());
+        println!(
+            "2^{bits} lower-48 values in {took:.1} s ({listed:?} listing redrawn): {rate:.3e} a second, \
+             {candidates} candidates, {passed} passed; all 2^48 in {:.1} min",
+            (1_u64 << 48) as f64 / rate / 60.0
+        );
+    }
+
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors
     /// in the other dimension both ways, a tag picked by its written dimension, and constraints
     /// in each dimension side by side.

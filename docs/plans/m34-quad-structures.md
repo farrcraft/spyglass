@@ -95,7 +95,9 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
   - [x] 26.3 (ignored, needs the bundle): quad huts within 2,000 of 0,0 over 100,000 groups around seed 51791395715069745's lower 48 bits, the same with and without walking. The real-world fast-path check also runs over two spot queries.
 - [ ] Monuments: measure. Then either the base search and its cache file, or a follow-up milestone and an ADR note.
 - [ ] Viewer preset; spec (grammar, limits, outcomes, seed sources' skip); guide (seed search page, with the farm example); changelog.
-- [ ] Bench line "search, quad witch huts within 2000 of 0,0, all threads", and exit criterion 3's full run, timed.
+- [x] Bench line "search, quad witch huts within 2000 of 0,0, all threads", and exit criterion 3's full run, timed.
+  - Bench line: 2.04 × 10¹⁰ seeds a second over the first 2³⁸ of All (131,072 seeds checked, 231 reported), the 1.8 s of listing redrawn seeds included.
+  - Exit criterion 3 (ignored `time_the_quad_hut_walk` with `SPYGLASS_WALK_BITS=48`, release, 16 threads, 2026-11-21): **all 2⁴⁸ lower-48 values in 36.2 minutes** (2,173 s): 75,059,823 candidates from the walk, 45,778,208 passed by the prefilter. That's the placement stage; checking those values' swamps is per seed, 65,536 each.
 
 ## Verification
 
@@ -121,3 +123,7 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
   - **One corner, all 44 · 2²⁸ candidates, with turns and the exact spot test: 9.3 s on all cores** of the dev machine (16 threads). About 50 corners within 2,000 of 0,0 makes about 8 minutes for exit criterion 3's walk, before the walk's own overhead; `spawn` (about 4 times the corners) about half an hour.
   - Exit criterion 3 counts placement values only. Each of the about 5 × 10⁷ lower-48 values that pass then costs 65,536 full seeds' swamp checks, so a search with a seed budget finds its first hits quickly, but an exhaustive biome-checked run over all 2⁶⁴ isn't an hour. The spec's cost section should say so.
 - 2026-11-21: walking measured on 26.3, quad huts within 2,000 of 0,0: 77 windows, 3,388 residues; one thread walks 2³⁰ lower-48 values in 0.106 s (262 candidates), so all 2⁴⁸ on 16 threads is about 29 minutes before the prefilter's own time for the 7 × 10⁷ candidates. A 60 s search covered about 760,000 lower-48 values a second and reported 1,120 seeds; nearly all its time goes to the 65,536 seeds of each accepted value, which need biomes.
+- 2026-11-21: the placement stage alone, timed on 2³⁸ lower-48 values with an ignored test (`time_the_quad_hut_walk`, all threads): first 93 minutes projected for 2⁴⁸, of which the prefilter's `accepts` on the walk's candidates took nearly half (a group search over about 300 hut chunks per candidate). Three exact cuts brought it to 39 minutes projected:
+  - `group_candidates`: only boxes with `size − 1` close neighbours enter the group search, in the prefilter and in the fast path. `accepts` 2.73 s to 0.32 s per 2³⁸.
+  - For a whole quad every pair across a window's borders is close, so each offset is bounded on its own (at least 17, or at most 6, for huts at 128): most candidates fail on their first draw.
+  - The walk's draws by hand: the LCG step and Lemire's multiply-shift remainder instead of `nextInt`'s division, with the game's `nextInt` taking over on a redraw. Walk 3.5 s to 1.97 s per 2³⁸.

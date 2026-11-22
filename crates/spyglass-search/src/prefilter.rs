@@ -13,7 +13,7 @@ use spyglass_structure::{
 
 use crate::group::{distance_sqr, largest_group};
 use crate::query::{Anchor, Constraint, Count, Importance, Kind, Place, Region};
-use crate::spot::{largest_spot_group, smallest_spot_horizontal};
+use crate::spot::{group_candidates, largest_spot_group, smallest_spot_horizontal};
 use crate::walk::{Group, SpotWalk};
 
 /// The farthest the spawn can be from (0, 0): its climate search looks within 2,048 blocks of
@@ -417,8 +417,14 @@ impl Prefilter {
                         .map(|space| space.bounds)
                 })
                 .collect();
+                // Only whether a group of `size` exists matters, so only boxes that can be in
+                // one are searched.
+                let members: Vec<BoundingBox> = group_candidates(&boxes, *radius, *size)
+                    .into_iter()
+                    .map(|i| boxes[i])
+                    .collect();
                 let column = |x: i32| area.column(x);
-                let (group, _) = largest_spot_group(&boxes, *radius, *size, |group| {
+                let (group, _) = largest_spot_group(&members, *radius, *size, |group| {
                     smallest_spot_horizontal(group, *radius, column)
                 });
                 group.len() >= *size

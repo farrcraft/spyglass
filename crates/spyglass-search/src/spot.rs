@@ -128,6 +128,47 @@ pub fn largest_spot_group<const N: usize>(
     (best, found)
 }
 
+/// The boxes, by index ascending, that can be in a group of `size` with one spot within
+/// `radius` of every block: those with at least `size - 1` others whose sides along x and z
+/// are, with their own, within twice the radius. Every member of such a group is one, so a
+/// group of `size` found among them is one among all. Sorted along x, so only neighbours are
+/// compared.
+pub fn group_candidates(boxes: &[BoundingBox], radius: u32, size: usize) -> Vec<usize> {
+    let span = 2 * i64::from(radius);
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by_key(|&i| boxes[i].min[0]);
+    let close = |a: &BoundingBox, b: &BoundingBox| {
+        [0, 2].into_iter().all(|axis| {
+            let low = a.min[axis].min(b.min[axis]);
+            let high = a.max[axis].max(b.max[axis]);
+            i64::from(high) - i64::from(low) <= span
+        })
+    };
+    let mut kept: Vec<usize> = (0..order.len())
+        .filter(|&k| {
+            let here = &boxes[order[k]];
+            // Boxes sorted by their least x: any close one starts within the span of this one's.
+            let mut near = 0;
+            for &j in order[..k].iter().rev() {
+                if i64::from(here.max[0]) - i64::from(boxes[j].min[0]) > span {
+                    break;
+                }
+                near += usize::from(close(here, &boxes[j]));
+            }
+            for &j in &order[k + 1..] {
+                if i64::from(boxes[j].min[0]) - i64::from(here.min[0]) > span {
+                    break;
+                }
+                near += usize::from(close(here, &boxes[j]));
+            }
+            near + 1 >= size
+        })
+        .map(|k| order[k])
+        .collect();
+    kept.sort_unstable();
+    kept
+}
+
 /// [`largest_spot_group`]'s search state.
 struct GroupSearch<'a> {
     best: Vec<usize>,
@@ -415,6 +456,37 @@ mod tests {
         }
         // Groups of every size from one to four turn up (one box always has a spot here).
         assert!(sizes[1..5].iter().all(|&n| n > 0), "{sizes:?}");
+    }
+
+    #[test]
+    fn group_candidates_keep_every_group() {
+        let mut state = 0x6a09_e667_u32;
+        let mut next = |n: u32| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state % n) as i32
+        };
+        for round in 0..200 {
+            let boxes: Vec<BoundingBox> = (0..12)
+                .map(|_| {
+                    let min = [next(300), 0, next(300)];
+                    bx(min, [min[0] + 6 + next(3), 6, min[2] + 6 + next(3)])
+                })
+                .collect();
+            let (radius, size) = (30 + next(40) as u32, 2 + next(3) as usize);
+            let kept = group_candidates(&boxes, radius, size);
+            let spot = |g: &[BoundingBox]| smallest_spot_horizontal(g, radius, anywhere);
+            let (all, _) = largest_spot_group(&boxes, radius, size, spot);
+            let among: Vec<BoundingBox> = kept.iter().map(|&i| boxes[i]).collect();
+            let (some, _) = largest_spot_group(&among, radius, size, spot);
+            // A whole group is found among the kept boxes exactly when among all of them.
+            assert_eq!(all.len() >= size, some.len() >= size, "round {round}");
+            assert!(kept.windows(2).all(|w| w[0] < w[1]));
+            if all.len() >= size {
+                assert!(all.iter().all(|i| kept.contains(i)), "round {round}");
+            }
+        }
     }
 
     #[test]

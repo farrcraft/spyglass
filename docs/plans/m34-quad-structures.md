@@ -93,7 +93,8 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
 - [x] Exit criterion 2: on the fixture bundle and on 26.3, results with the skip equal the plain prefiltered evaluation's over the same seeds.
   - [x] Fixture: a fixture world with huts at the game's spacing, 20,000 groups, the same counts, `next` and top list with and without walking.
   - [x] 26.3 (ignored, needs the bundle): quad huts within 2,000 of 0,0 over 100,000 groups around seed 51791395715069745's lower 48 bits, the same with and without walking. The real-world fast-path check also runs over two spot queries.
-- [ ] Monuments: measure. Then either the base search and its cache file, or a follow-up milestone and an ADR note.
+- [x] Monuments: measure. Then either the base search and its cache file, or a follow-up milestone and an ADR note.
+  - Measured with a prototype: bound 27, triangular, no low bits; per-offset bounds for whole boxes (at least 20, at most 6) leave 281 million values a second on one thread, so one window over 2⁴⁸ is about 31 hours (58 at R 160). Deferred: [ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md), and the roadmap's not-yet-planned list.
 - [ ] Viewer preset; spec (grammar, limits, outcomes, seed sources' skip); guide (seed search page, with the farm example); changelog.
 - [x] Bench line "search, quad witch huts within 2000 of 0,0, all threads", and exit criterion 3's full run, timed.
   - Bench line: 2.04 × 10¹⁰ seeds a second over the first 2³⁸ of All (131,072 seeds checked, 231 reported), the 1.8 s of listing redrawn seeds included.

@@ -20,7 +20,7 @@ A search for four witch huts in range of one AFK spot, the classic quad-hut farm
 - **The constellation enumeration**, in `spyglass-search`: for a random-spread set, the lower-bit patterns that allow N starts within R of one point, computed from spacing, separation and spread type, and cached. Checked against brute force over every 20-bit value.
 - **A query form** for a group in range of one spot, such as `require 4 minecraft:swamp_hut around one spot within 128 within 2000 of spawn`, with the AFK spot and its radius in the outcome. The exact words are for the plan and an ADR amending [ADR 0020](../adr/0020-search-query-language.md).
 - **A seed source** that walks only the 48-bit values whose lower bits fit, shifted to each corner the place reaches, in a resumable order. Queries with such a group use it, and every other constraint runs as today.
-- **Monuments** (spacing 32, separation 5, triangular), with the 90% and 95% spawning-area cases. The low-bit shortcut doesn't apply, so precompute their 48-bit bases once into a cache file next to the bundles, never into the repo, since it's derived from the game's data.
+- **Monuments** (deferred: a base scan takes about a day, [ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md)) (spacing 32, separation 5, triangular), with the 90% and 95% spawning-area cases. The low-bit shortcut doesn't apply, so precompute their 48-bit bases once into a cache file next to the bundles, never into the repo, since it's derived from the game's data.
 - `spyglass search` and the viewer's search get the form and a preset. The spec, the user guide and `cargo xtask bench` get a quad-hut line.
 
 Not in scope:

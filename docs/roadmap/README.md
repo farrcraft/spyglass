@@ -59,6 +59,7 @@ Open items from completed milestones, too small for a plan:
 Work that completed milestones deferred, waiting for a milestone of its own:
 
 - **The final spawn block:** needs generated blocks (the surface and features), not only the generator's heights ([spawn.md](../specs/spawn.md)). Surface rules are now [18](completed/18-surface-veins-and-carvers.md)'s and features [19](completed/19-features.md)'s; what's left is for after them.
+- **Quad monuments:** a once-only scan of all 2⁴⁸ lower-48 values for monument quad bases (about a day on 16 threads), cached next to the bundles, and the 90% and 95% spawning shares ([ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md)). Milestone [34](34-quad-structures.md) left them out.
 - **More game versions:** Chunkbase covers Java back to 1.7 and Bedrock. Older 1.18+ versions are a matter of [the guide](../adding-a-version.md) and version switches, once [37](37-1-21-versions.md) handles obfuscated jars; pre-1.18 and Bedrock stay out of scope (below).
 
 ## Stretch

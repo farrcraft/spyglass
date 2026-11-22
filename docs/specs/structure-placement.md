@@ -496,13 +496,13 @@ From the 26.3 bytecode, checked against the structure golden files for both dime
 
 Seed search ([search.md](search.md)) skips whole groups of seeds using results that depend only on the seed's lower 48 bits. These do:
 
-- random-spread placement, every frequency reducer, the weighted structure pick, exclusion zones against random-spread sets, and slime chunks.
+- random-spread placement, every frequency reducer, the weighted structure pick, exclusion zones against random-spread sets, slime chunks, and the turn of a single-piece structure such as a swamp hut (`setLargeFeatureSeed`), so its box across.
 
 Each of them seeds a legacy random ([rng.md](rng.md#legacy-legacyrandomsource)), whose `setSeed` keeps only the lower 48 bits of its argument, and builds that argument from the world seed with additions, multiplications and XORs, which never carry from high bits into low ones. `setLargeFeatureSeed`'s `a` and `b` are drawn from a legacy random seeded with the world seed itself, so they too depend only on its lower 48 bits. So two seeds that agree in their lower 48 bits get the same placement chunks, frequency results, picks and slime chunks.
 
 These don't, and need the whole seed: concentric rings (their positions move towards preferred biomes), exclusion zones against a concentric-ring set, and every biome check, because the climate noise is seeded through Xoroshiro from all 64 bits.
 
-The biome check only ever removes starts, so a count of placement chunks is an upper bound on the count of starts for every seed with the same lower 48 bits.
+The biome check only ever removes starts, so a count of placement chunks is an upper bound on the count of starts for every seed with the same lower 48 bits. Likewise a group of placement chunks whose spawning spaces one spot reaches across ([search.md](search.md#spots)) is needed for any such group of starts.
 
 ## Testing
 

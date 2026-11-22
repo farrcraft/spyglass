@@ -79,7 +79,7 @@ There is no low-bit shortcut, so the 48-bit **bases** (values with a quad at the
 - [ ] Evaluation: possibly met horizontally without terrain, decided with terrain; the outcome's spot and distance. The hut's ground height, checked against the oracle's hut positions where the golden files have them.
   - [x] Without terrain: `spawn_overrides` loaded (the monster entry), `Structure::spawning_space` (huts' piece, monuments' whole start), `largest_spot_group`, `Feature::Spot` and its JSON. Checked on the fixture against every subset of its starts.
   - [ ] With terrain: the hut's height from `updateAverageGroundHeight` in confirmed mode. Until then, confirmed huts are judged as unconfirmed ones (at best possibly met), which is sound.
-- [ ] Prefilter: the horizontal test for spot constraints on random-spread sets.
+- [x] Prefilter: the horizontal test for spot constraints on random-spread sets. On 26.3, `require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0` prefiltered all but 11,636 of the first 2 × 10¹⁰ seeds in 30 s (about 10,000 lower-48 values a second on 16 threads), and found seed 51791395715069745, whose four huts (16 ~ −1520, −144 ~ −1536, 16 ~ −1712, −160 ~ −1680) are all certain with terrain and in range of −54 ~ −1612 across.
 - [ ] The pattern enumeration, from the bundle's placement, for any random-spread linear set with an even `spacing − separation`. Unit test: equal to brute force over every 20-bit value on a hand-made placement.
 - [ ] Rejected-draw seeds: listed per corner by inverting the LCG. Unit test: every seed in a test range with a rejected draw in the quad is listed.
 - [ ] `next_candidate` and the run loop's skip; `prefiltered` counts the skipped groups.

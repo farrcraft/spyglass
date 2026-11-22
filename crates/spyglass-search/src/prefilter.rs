@@ -7,10 +7,13 @@
 //! are widened to every place the spawn can be: [`SPAWN_REACH`] in the Overworld, and as far as
 //! that reaches when converted into another dimension.
 
-use spyglass_structure::{PlacementKind, SeedPlacements, StructureSets, is_slime_chunk};
+use spyglass_structure::{
+    BoundingBox, PlacementKind, SPAWNING_REACH, SeedPlacements, StructureSets, is_slime_chunk,
+};
 
 use crate::group::{distance_sqr, largest_group};
 use crate::query::{Anchor, Constraint, Count, Importance, Kind, Place, Region};
+use crate::spot::{largest_spot_group, smallest_spot_horizontal};
 
 /// The farthest the spawn can be from (0, 0): its climate search looks within 2,048 blocks of
 /// (0, 0), then within 512 of the best so far (`docs/specs/spawn.md`).
@@ -48,6 +51,17 @@ enum Filter {
         size: usize,
         sets: Vec<usize>,
         apart: u32,
+        area: Area,
+    },
+    /// A group of `size` placement chunks of `sets`, with a spot in `area` within `radius` of
+    /// every block of each one's spawning space, horizontally. `structures[i]` is the structure
+    /// whose box a chunk of `sets[i]` gets: every one a spot names has the same type, so the
+    /// same box.
+    Spot {
+        size: usize,
+        sets: Vec<usize>,
+        structures: Vec<usize>,
+        radius: u32,
         area: Area,
     },
     /// At least `count` slime chunks in `area`.
@@ -102,6 +116,20 @@ impl Area {
                 (centre.map(|c| c - radius), centre.map(|c| c + radius))
             }
             Area::Box { min, max } => (min, max),
+        }
+    }
+
+    /// The z range, inclusive, of the area's blocks at `x`, or `None` if it has none there.
+    fn column(self, x: i32) -> Option<[i32; 2]> {
+        match self {
+            Area::Disc { centre, radius } => {
+                let across = i64::from(x) - i64::from(centre[0]);
+                let left = i64::from(radius).pow(2) - across * across;
+                // At most a radius and a spawn reach.
+                let half = u64::try_from(left).ok()?.isqrt() as i32;
+                Some([centre[1] - half, centre[1] + half])
+            }
+            Area::Box { min, max } => (min[0] <= x && x <= max[0]).then_some([min[1], max[1]]),
         }
     }
 
@@ -198,6 +226,39 @@ impl Prefilter {
                 apart: *apart,
                 area: area(place)?,
             }),
+            Kind::Spot {
+                size,
+                radius,
+                place,
+                ..
+            } => {
+                let targets = named.target?;
+                let target_sets = sets_of(sets, targets)?;
+                // Each set's first structure the query names: the box is its type's.
+                let structures = target_sets
+                    .iter()
+                    .map(|&set| {
+                        sets.sets()[set]
+                            .entries
+                            .iter()
+                            .map(|e| e.structure)
+                            .find(|s| targets.contains(s))
+                    })
+                    .collect::<Option<Vec<usize>>>()?;
+                if structures
+                    .iter()
+                    .any(|&s| !sets.structures()[s].has_spawning_space())
+                {
+                    return None;
+                }
+                Some(Filter::Spot {
+                    size: *size as usize,
+                    sets: target_sets,
+                    structures,
+                    radius: *radius,
+                    area: area(place)?,
+                })
+            }
             // Widened to the spawn's reach, a slime count would almost never fail and costs
             // tens of thousands of chunks, so only fixed places are checked.
             Kind::Slime {
@@ -277,6 +338,38 @@ impl Prefilter {
                     .filter(|&p| area.contains(p))
                     .collect();
                 largest_group(&points, *apart, *size).len() >= *size
+            }
+            Filter::Spot {
+                size,
+                sets: targets,
+                structures,
+                radius,
+                area,
+            } => {
+                // A spawning space is within SPAWNING_REACH of its chunk's corner, and the
+                // chunk's position within 16 of that.
+                let widen = *radius as i32 + SPAWNING_REACH + 16;
+                let (min, max) = area.bounds();
+                let boxes: Vec<BoundingBox> = possible_starts(
+                    sets,
+                    &placements,
+                    targets,
+                    min.map(|c| c - widen),
+                    max.map(|c| c + widen),
+                )
+                .filter_map(|start| {
+                    let k = targets.iter().position(|&t| t == start.set)?;
+                    let structure = &sets.structures()[structures[k]];
+                    structure
+                        .spawning_space(seed, start.chunk)
+                        .map(|space| space.bounds)
+                })
+                .collect();
+                let column = |x: i32| area.column(x);
+                let (group, _) = largest_spot_group(&boxes, *radius, *size, |group| {
+                    smallest_spot_horizontal(group, *radius, column)
+                });
+                group.len() >= *size
             }
             Filter::Slime { count, area } => {
                 let (min, max) = area.bounds();

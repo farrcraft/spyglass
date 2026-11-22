@@ -969,13 +969,15 @@ mod tests {
     }
 
     /// Queries the prefilter has something to say about, and some it doesn't.
-    const QUERIES: [&str; 6] = [
+    const QUERIES: [&str; 8] = [
         "require 3 hut within 150 of 40,-30\nprefer 2 tower within 300 of 0,0",
         "require 2 tower within 150 of hut in -400,-400 to 0,0\nprefer no hut within 100 of -50,0",
         "require cluster 3 hut within 120 of each other in -300,-300 to 300,300",
         "require 16 slime in -100,-100 to 100,100\nrequire monument within 400 of 0,0",
         "require 4 hut within 100 of spawn\nprefer biome plains covers 40% within 200 of spawn step 32",
         "require 2 keep within 2000 of 0,0\nprefer 2 hut within 300 of -200,0",
+        "require cluster 3 hut within 90 of one spot within 200 of 60,-40",
+        "require cluster 2 hut within 70 of one spot within 100 of spawn\nprefer 2 tower within 300 of 0,0",
     ];
 
     /// Terrain only narrows a result: the confirmed best case is no better than the
@@ -1051,6 +1053,36 @@ mod tests {
         let (rejected, reported, _) = fast_path_agrees(&world, 0..200);
         assert!(rejected > 100, "the prefilter rejected only {rejected}");
         assert!(reported > 100, "only {reported} reported");
+    }
+
+    #[test]
+    fn the_spot_prefilter_rejects_only_failed_groups() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require cluster 3 hut within 82 of one spot within 120 of -180,0")
+            .unwrap();
+        let (mut rejected, mut kept) = (0, 0);
+        for seed in 0..300 {
+            let best = world
+                .session(seed)
+                .unwrap()
+                .evaluate(&query, false)
+                .unwrap()
+                .constraints[0]
+                .best;
+            if accepts(&world, &query, seed) {
+                kept += usize::from(best == 1000);
+            } else {
+                // The best case's group is short of four.
+                assert!(best < 1000, "seed {seed}");
+                rejected += 1;
+            }
+        }
+        assert!(
+            rejected > 50 && kept > 5,
+            "{rejected} rejected, {kept} kept and met"
+        );
     }
 
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors

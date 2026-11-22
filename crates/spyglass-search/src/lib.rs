@@ -22,9 +22,9 @@ pub use prefilter::{Named, Prefilter, SPAWN_REACH};
 pub use query::{
     Anchor, Constraint, Count, DEFAULT_APART, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y,
     FLOWER_Y_STEP, Find, Heights, Importance, Kind, LootItem, MAX_COORDINATE,
-    MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
-    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Place, Query,
-    Region, Sampling, Target,
+    MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES,
+    MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS,
+    Place, Query, Region, Sampling, Target,
 };
 pub use run::{
     Candidates, Checked, Hit, Progress, RunOptions, SeedSource, Stop, Throttle, map_prefix,

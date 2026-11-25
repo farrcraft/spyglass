@@ -33,6 +33,8 @@ pub const MAX_HEIGHT: i32 = 4096;
 /// The largest radius of a spot (ADR 0080): a farm's spawning spaces are within 128 blocks of
 /// the player, and 256 keeps the groups within four placement regions.
 pub const MAX_SPOT_RADIUS: u32 = 256;
+/// The most structure anchors a region may chain, one within a radius of the next (ADR 0082).
+pub const MAX_ANCHORS: usize = 3;
 /// How far apart a `find` query's biome and point matches are unless it says `apart`.
 pub const DEFAULT_APART: u32 = 256;
 /// The most blocks a feature count's place, or a `find` line's feature place, may span on each
@@ -407,15 +409,33 @@ pub struct LootItem {
 pub enum Region {
     /// A disc or box.
     Place(Place),
-    /// `within R of STRUCTURE place`: within R of some start of the structure in the place.
+    /// `within R of STRUCTURE [within R2 of STRUCTURE2 …] place`: within R of some start of the
+    /// structure that is itself within R2 of a start of the next, and so on, the last anchor's
+    /// starts in the place (ADR 0082).
     NearStructure {
-        /// R.
-        radius: u32,
-        /// The structures: full ids, or `#` and full tag ids.
-        structure: Names,
-        /// Where the anchor's starts are.
+        /// The anchors, outermost first: 1 to [`MAX_ANCHORS`].
+        anchors: Vec<StructureAnchor>,
+        /// Where the innermost anchor's starts are.
         place: Place,
     },
+}
+
+impl Region {
+    /// The place the region is anchored in: its own, or its innermost anchor's.
+    pub fn place(&self) -> &Place {
+        match self {
+            Region::Place(place) | Region::NearStructure { place, .. } => place,
+        }
+    }
+}
+
+/// One anchor of a region: `within R of STRUCTURE`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructureAnchor {
+    /// R: the most what it anchors may be from one of its starts.
+    pub radius: u32,
+    /// The structures: full ids, or `#` and full tag ids.
+    pub structure: Names,
 }
 
 /// A disc or box of blocks.
@@ -761,11 +781,12 @@ impl fmt::Display for Region {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Region::Place(place) => write!(f, "{place}"),
-            Region::NearStructure {
-                radius,
-                structure,
-                place,
-            } => write!(f, "within {radius} of {structure} {place}"),
+            Region::NearStructure { anchors, place } => {
+                for StructureAnchor { radius, structure } in anchors {
+                    write!(f, "within {radius} of {structure} ")?;
+                }
+                write!(f, "{place}")
+            }
         }
     }
 }

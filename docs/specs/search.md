@@ -48,7 +48,7 @@ constraint  = [ count ] STRUCTURE region
 
 count       = INT | "no"
 item        = ITEM [ "with" ENCHANTMENT [ INT ] ]
-region      = place | "within" INT "of" STRUCTURE place
+region      = place | "within" INT "of" STRUCTURE region
 place       = "within" INT "of" ( "spawn" | POINT | "here" ) | "in" POINT "to" POINT
 point-place = "within" INT "of" ( POINT | "here" ) | "in" POINT "to" POINT
 sampling    = [ "at" "y" INT ] [ "step" INT ]
@@ -56,12 +56,12 @@ heights     = "at" "y" INT [ "to" INT ]
 in-biome    = "in" "biome" BIOME
 ```
 
-`STRUCTURE` and `BIOME` are each a single name or a [list](#tokens). A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
+`STRUCTURE` and `BIOME` are each a single name or a [list](#tokens). A missing count means 1. Structure anchors (`within R of STRUCTURE region`) are allowed only in structure and slime counts, and chain at most three deep: an anchor's region may be another anchor, and the innermost ends in a place ([ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md)). A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
 
 ### Limits
 
 - Coordinates and cluster distances: magnitude at most 30,000,000 (the world border).
-- Places: a box at most 65,536 blocks on a side, a radius at most 32,767 (so a disc's bounding box fits the same limit), including the radius around a structure anchor. Every count a query asks for is then over a bounded area.
+- Places: a box at most 65,536 blocks on a side, a radius at most 32,767 (so a disc's bounding box fits the same limit), including the radius around each structure anchor. Every count a query asks for is then over a bounded area.
 - Counts: 1 to 10,000. Cluster sizes: 2 to 64. A spot's radius: 1 to 256 ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
 - `y`: within the dimension's build height (−64 to 319 in the 26.3 Overworld), at both ends of a feature's heights.
 - A biome constraint's grid, and a `find` line's biome or point grid, counted over its place's bounding box, has at most 1,048,576 points.
@@ -76,7 +76,7 @@ Anything else is an error naming the line and column.
 
 ### Canonical form
 
-Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, a list's names in the order written joined by `|`, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
+Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, a list's names in the order written with `|` between them (a space either side), the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
 
 ### Example
 
@@ -168,8 +168,8 @@ Points, boxes, `at y` and every position a constraint counts are in its dimensio
 **Anchors in other dimensions** are converted into the constraint's dimension as the game scales a teleport (`DimensionType.getTeleportationScale`): each coordinate `v` becomes `floor(v · (from / to))` in `double`, where `from` and `to` are the two dimension types' `coordinate_scale` (1 for the Overworld and the End, 8 for the Nether, from the bundle), saturated to `i32` (`Game::convert`). Unlike a teleport, it isn't clamped to the world border, which matters only past 3,749,998 Nether blocks out. So:
 
 - `spawn` in a Nether constraint is the Overworld spawn's position divided by 8, rounded down: the block its portal links to. Rounding down means a radius around it is measured from that one block, not from the eight Overworld blocks that map to it.
-- A structure anchor is in the constraint's dimension if that dimension places some of its structures, and otherwise in the anchor's own inferred dimension. Its place is in the anchor's dimension's coordinates, with `spawn` converted there. Its starts are then converted into the constraint's dimension. A start is never its own anchor; starts in different dimensions are different starts.
-- The End isn't linked to the other dimensions by coordinates. An anchor between the End and another dimension, and `spawn` in an End constraint, are errors.
+- A structure anchor is in the dimension of what it anchors (the constraint's, or the next anchor out's) if that dimension places some of its structures, and otherwise in the anchor's own inferred dimension. The innermost anchor's place is in that anchor's dimension's coordinates, with `spawn` converted there. Each anchor's starts are converted into the dimension of what it anchors. A start is never its own anchor; starts in different dimensions are different starts.
+- The End isn't linked to the other dimensions by coordinates. An anchor in the End anchoring something in another dimension, or the other way round, and `spawn` in an End constraint, are errors.
 
 For example:
 
@@ -206,6 +206,13 @@ A **place** is a set of points:
 
 A feature is in a place when its point is. With a **structure anchor**, `within R of S P`, a feature is in the region when it's within R of some start of `S` in place `P`, other than the same start (same set and chunk) as the feature itself.
 
+**Chained anchors**, `within R1 of S1 within R2 of S2 … P`, are judged from the innermost out: the starts of the innermost structure in `P` are its anchors, and each outer structure's anchors are its starts within that anchor's radius of one of the next anchor's, other than the same start. A feature is then in the region when it's within `R1` of one of `S1`'s anchors. A start is only kept from being its own anchor: in `#minecraft:village within 300 of minecraft:pillager_outpost within 500 of #minecraft:village …` the outpost's village may be the one counted. Each level's starts are looked up in the box its radius reaches around the next level's anchors, so every lookup stays bounded.
+
+```text
+# A village near an outpost near a witch hut near the spawn.
+prefer #minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of spawn
+```
+
 ## Outcomes
 
 Some answers aren't known: candidate structure starts (most, unless [confirmed](#confirmed-mode)), tied biome cells, a platform-dependent spawn. So each constraint is evaluated twice, in two **cases**:
@@ -217,7 +224,7 @@ Its **outcome** is **met** if it holds in the worst case, **possibly met** if it
 
 What's certain:
 
-- A structure start is certain when `StructureStart::certain` is true; otherwise it's a candidate. A pair of a start and a structure anchor is certain when both are.
+- A structure start is certain when `StructureStart::certain` is true; otherwise it's a candidate. A pair of a start and a structure anchor is certain when both are; with a chain, an anchor counts in the worst case only when it is certain and near an anchor of the next level that counts in the worst case.
 - A feature is certain when `FoundFeature::certain` is: it placed on spyglass's blocks, and nothing in its chunk spyglass can't know could change that, for the chunk decorated before its neighbours ([ADR 0056](../adr/0056-two-certainties-on-its-own-and-whatever-the-neighbours.md)). A likely candidate (one that placed on spyglass's blocks, but something could change it) is uncertain. An unlikely one (one that declined on spyglass's blocks) isn't counted in either case: nearly every try is one (1,531 of 1,541 dungeon answers in two of 26.3's golden squares), so counting them would make nearly every count possibly met, and every chunk would have to be placed ([features.md](features.md#ruling-out)). Confirming doesn't change features: they're always decided with the blocks.
 - A feature **in a biome** is in it for certain when every candidate of its block's lookup is B or in tag B, and only possibly when some is. One only possibly in B is uncertain, as a likely candidate is, and one in neither case isn't counted.
 - A loot container **certainly holds** an item when it and its contents are certain (`FoundContainer::contents_certain`: the container is certain, its seed is known and nothing could change its fill) and its contents hold the item. It **may hold** it when it isn't certain or its contents aren't, and its contents hold the item, or it has none (its seed isn't known) but a table that could hold it (`Session::containers_holding`). Containers of unlikely dungeons aren't counted, as unlikely features aren't.

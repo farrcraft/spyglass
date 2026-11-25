@@ -620,6 +620,7 @@ fn graded(mut distances: Vec<u32>, n: u32, radius: u32) -> u32 {
 }
 
 /// A feature that may be counted.
+#[derive(Clone)]
 struct Candidate {
     /// In the constraint's dimension's coordinates.
     position: [i32; 2],
@@ -756,7 +757,7 @@ impl<'a, 'w> Judge<'a, 'w> {
         let session = self.session(dimension)?;
         let judged = match (kind, &resolved.target) {
             (Kind::Structures { count, region, .. }, Some(Target::Structure(target))) => {
-                let within = self.within(region, resolved.anchor.as_ref(), dimension)?;
+                let within = self.within(region, &resolved.anchors, dimension)?;
                 let mut starts = within.bounds().map_or_else(Vec::new, |(min, max)| {
                     self.starts(session, target, min, max)
                 });
@@ -874,7 +875,7 @@ impl<'a, 'w> Judge<'a, 'w> {
                 }
             }
             (Kind::Slime { count, region }, None) => {
-                let within = self.within(region, resolved.anchor.as_ref(), dimension)?;
+                let within = self.within(region, &resolved.anchors, dimension)?;
                 let chunks = within
                     .bounds()
                     .map_or_else(Vec::new, |(min, max)| slime_chunks(session, min, max));
@@ -1291,34 +1292,76 @@ impl<'a, 'w> Judge<'a, 'w> {
         )
     }
 
-    /// A region in `dimension` with its anchors found: a structure anchor's starts in their
-    /// place, in their own dimension, converted into this one.
+    /// A region in `dimension` with its anchors found: the innermost structure anchor's starts
+    /// in its place, then each outer anchor's starts within the radius of one of the next's,
+    /// each level in its own dimension and converted into the dimension of what it anchors
+    /// (ADR 0082). An anchor is certain, for the worst case, only if it is and is near a
+    /// certain anchor of the next level.
     fn within(
         &self,
         region: &Region,
-        anchor: Option<&(Dimension, StructureQuery)>,
+        anchors: &[(Dimension, StructureQuery)],
         dimension: Dimension,
     ) -> Result<Within> {
-        Ok(match (region, anchor) {
-            (Region::Place(place), _) => Within::Area(self.area(place, dimension)?),
-            (Region::NearStructure { radius, place, .. }, Some((anchor_in, anchor))) => {
-                let area = self.area(place, *anchor_in)?;
-                let (min, max) = area.bounds();
-                let starts = self.starts(self.session(*anchor_in)?, anchor, min, max);
-                let mut anchors = Vec::new();
-                for s in starts.iter().filter(|s| area.distance(xz(s)).is_some()) {
-                    let position = self.convert(xz(s), *anchor_in, dimension)?;
-                    anchors.push(candidate(s, *anchor_in, position));
-                }
-                Within::Anchors {
-                    radius: *radius,
-                    anchors,
-                }
-            }
-            (Region::NearStructure { .. }, None) => {
-                unreachable!("resolution gives each structure anchor its query")
-            }
+        let written = match region {
+            Region::Place(place) => return Ok(Within::Area(self.area(place, dimension)?)),
+            Region::NearStructure { anchors, .. } => anchors,
+        };
+        let ((innermost_in, innermost), outer) = anchors
+            .split_last()
+            .expect("resolution gives each structure anchor its query");
+        let area = self.area(region.place(), *innermost_in)?;
+        let (min, max) = area.bounds();
+        let mut level: Vec<Candidate> = self
+            .starts(self.session(*innermost_in)?, innermost, min, max)
+            .iter()
+            .filter(|s| area.distance(xz(s)).is_some())
+            .map(|s| candidate(s, *innermost_in, xz(s)))
+            .collect();
+        let mut level_in = *innermost_in;
+        for (k, (anchor_in, anchor)) in outer.iter().enumerate().rev() {
+            let next = Within::Anchors {
+                radius: written[k + 1].radius,
+                anchors: self.converted(&level, level_in, *anchor_in)?,
+            };
+            level = match next.bounds() {
+                None => Vec::new(),
+                Some((min, max)) => self
+                    .starts(self.session(*anchor_in)?, anchor, min, max)
+                    .iter()
+                    .filter_map(|s| {
+                        let (_, worst) = next.matches(&candidate(s, *anchor_in, xz(s)))?;
+                        Some(Candidate {
+                            certain: worst.is_some(),
+                            ..candidate(s, *anchor_in, xz(s))
+                        })
+                    })
+                    .collect(),
+            };
+            level_in = *anchor_in;
+        }
+        Ok(Within::Anchors {
+            radius: written[0].radius,
+            anchors: self.converted(&level, level_in, dimension)?,
         })
+    }
+
+    /// `candidates`, in `from`'s coordinates, converted into `to`'s.
+    fn converted(
+        &self,
+        candidates: &[Candidate],
+        from: Dimension,
+        to: Dimension,
+    ) -> Result<Vec<Candidate>> {
+        candidates
+            .iter()
+            .map(|c| {
+                Ok(Candidate {
+                    position: self.convert(c.position, from, to)?,
+                    ..c.clone()
+                })
+            })
+            .collect()
     }
 
     /// The starts of `query` in `session` whose position is in `min..=max`, by set, then in
@@ -1880,9 +1923,7 @@ pub(super) fn uses_spawn(kind: &Kind) -> bool {
             }
         )
     };
-    let region = |r: &Region| match r {
-        Region::Place(p) | Region::NearStructure { place: p, .. } => place(p),
-    };
+    let region = |r: &Region| place(r.place());
     match kind {
         Kind::Structures { region: r, .. } | Kind::Slime { region: r, .. } => region(r),
         Kind::Cluster { place: p, .. }

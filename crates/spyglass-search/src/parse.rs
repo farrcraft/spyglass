@@ -4,10 +4,10 @@ use spyglass_data::dimension::Dimension;
 
 use crate::query::{
     Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
-    Heights, Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL,
+    Heights, Importance, Kind, LootItem, MAX_ANCHORS, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL,
     MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
     MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Names, Place,
-    Region, Sampling, Target, keyword,
+    Region, Sampling, StructureAnchor, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -549,24 +549,36 @@ impl<'a> Parser<'_, 'a> {
     /// `place`, or `within R of STRUCTURE place`.
     fn region(&mut self) -> Parsed<Region> {
         // `within R of` starts both forms: the word after `of` tells them apart, and for a
-        // place the parser goes back to read it whole.
-        let start = self.next;
-        if self.eat("within") {
-            let radius = self.radius()?;
-            self.keyword("of")?;
-            let anchor = self.peek().ok_or_else(|| self.expected("an anchor"))?;
-            if !matches!(anchor.text, "spawn" | "here") && point(anchor.text).is_none() {
-                let structure = self.structure()?;
-                let place = self.place(true)?;
-                return Ok(Region::NearStructure {
-                    radius,
-                    structure,
-                    place,
-                });
+        // place the parser goes back to read it whole. Anchors chain until a place.
+        let mut anchors = Vec::new();
+        loop {
+            let start = self.next;
+            let within = self.peek();
+            if self.eat("within") {
+                let radius = self.radius()?;
+                self.keyword("of")?;
+                let anchor = self.peek().ok_or_else(|| self.expected("an anchor"))?;
+                if !matches!(anchor.text, "spawn" | "here") && point(anchor.text).is_none() {
+                    if anchors.len() == MAX_ANCHORS {
+                        let message = format!("anchors chain at most {MAX_ANCHORS} deep");
+                        return Err(match within {
+                            Some(t) => self.error_at(t, message),
+                            None => self.error(message),
+                        });
+                    }
+                    let structure = self.structure()?;
+                    anchors.push(StructureAnchor { radius, structure });
+                    continue;
+                }
+                self.next = start;
             }
-            self.next = start;
+            let place = self.place(true)?;
+            return Ok(if anchors.is_empty() {
+                Region::Place(place)
+            } else {
+                Region::NearStructure { anchors, place }
+            });
         }
-        Ok(Region::Place(self.place(true)?))
     }
 
     /// `within R of spawn|POINT` (spawn only if `spawn_anchor`) or `in POINT to POINT`.
@@ -1022,8 +1034,10 @@ mod tests {
                 count: Count::AtLeast(1),
                 structure: Names::one("minecraft:village"),
                 region: Region::NearStructure {
-                    radius: 300,
-                    structure: Names::one("minecraft:ancient_city"),
+                    anchors: vec![StructureAnchor {
+                        radius: 300,
+                        structure: Names::one("minecraft:ancient_city"),
+                    }],
                     place: Place::Within {
                         radius: 3000,
                         anchor: Anchor::Point([5, 6])
@@ -1039,9 +1053,47 @@ mod tests {
                 region: Region::NearStructure { .. }
             }
         ));
-        // Anchors don't nest.
-        let e = error("require village within 1 of mansion within 2 of igloo within 3 of spawn");
-        assert_eq!((e.line, e.column), (1, 49));
+        // Anchors chain, up to three.
+        let c = parse("require village within 1 of mansion within 2 of igloo within 3 of spawn");
+        let Kind::Structures {
+            region: Region::NearStructure { anchors, place },
+            ..
+        } = &c[0].kind
+        else {
+            panic!("{:?}", c[0].kind)
+        };
+        let chain: Vec<(u32, &str)> = anchors
+            .iter()
+            .map(|a| (a.radius, a.structure.single().unwrap()))
+            .collect();
+        assert_eq!(chain, [(1, "minecraft:mansion"), (2, "minecraft:igloo")]);
+        assert_eq!(
+            *place,
+            Place::Within {
+                radius: 3,
+                anchor: Anchor::Spawn
+            }
+        );
+        let text =
+            "prefer 2 slime within 64 of a within 100 of b | #c:d within 200 of e in 0,0 to 9,9\n";
+        let query = Query::parse(text).unwrap();
+        assert_eq!(
+            query.to_string(),
+            "prefer 2 slime within 64 of minecraft:a within 100 of minecraft:b | #c:d within 200 \
+             of minecraft:e in 0,0 to 9,9\n"
+        );
+        assert_eq!(
+            Query::parse(&query.to_string()).unwrap().constraints(),
+            query.constraints()
+        );
+        let e = error(
+            "require a within 1 of b within 2 of c within 3 of d within 4 of e within 5 of spawn",
+        );
+        assert_eq!((e.line, e.column), (1, 53));
+        assert_eq!(e.message, "anchors chain at most 3 deep");
+        // A radius past the limit is an error at any level.
+        let e = error("require a within 1 of b within 32768 of c within 3 of spawn");
+        assert_eq!((e.line, e.column), (1, 32));
     }
 
     #[test]
@@ -1779,8 +1831,8 @@ mod tests {
         assert!(matches!(&c[1].kind, Kind::Biome { biome, .. }
             if *biome == names(&["minecraft:jungle", "minecraft:bamboo_jungle"])));
         assert!(matches!(&c[2].kind, Kind::Structures {
-            region: Region::NearStructure { structure, .. }, ..
-        } if *structure == names(&["minecraft:mansion", "minecraft:stronghold"])));
+            region: Region::NearStructure { anchors, .. }, ..
+        } if anchors[0].structure == names(&["minecraft:mansion", "minecraft:stronghold"])));
         assert!(matches!(&c[3].kind, Kind::Spot { structure, .. }
             if structure.as_slice().len() == 2));
         assert!(matches!(&c[4].kind, Kind::Features { biome: Some(b), .. }

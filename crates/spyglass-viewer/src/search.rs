@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query, Region};
+use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query};
 use spyglass::{
     Dimension, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
     FoundContainer, Game, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
@@ -504,9 +504,7 @@ pub fn structures(evaluation: &Evaluation) -> Vec<String> {
 fn place(kind: &ConstraintKind) -> Place {
     match kind {
         ConstraintKind::Structures { region, .. } | ConstraintKind::Slime { region, .. } => {
-            match region {
-                Region::Place(p) | Region::NearStructure { place: p, .. } => *p,
-            }
+            *region.place()
         }
         ConstraintKind::Cluster { place, .. }
         | ConstraintKind::Spot { place, .. }

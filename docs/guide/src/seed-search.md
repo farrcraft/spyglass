@@ -37,7 +37,7 @@ Where:
 
 - within a distance of the spawn or a point: `within 600 of spawn`, `within 300 of 1000,-2000`;
 - in a rectangle: `in -500,-500 to 500,500`;
-- for structures and slime chunks, near a structure: `within 200 of minecraft:fortress within 1000 of spawn`.
+- for structures and slime chunks, near a structure: `within 200 of minecraft:fortress within 1000 of spawn`. The structure can be near another in turn, up to three deep: `#minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of spawn`.
 
 The [search language's specification](https://github.com/farrcraft/spyglass/blob/main/docs/specs/search.md) has every form. A long query is easier to keep in a file, passed with `--query-file huts.txt`.
 

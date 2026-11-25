@@ -261,6 +261,94 @@ fn structure_anchors_pair_starts() {
 }
 
 #[test]
+fn chained_anchors_pair_each_level_with_the_next() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let query = world
+        .search_query(
+            "require 2 tower within 250 of tower within 300 of hut | tower in -900,-300 to -100,300\n\
+             prefer hut within 400 of tower within 250 of tower within 300 of tower within 500 \
+             of -300,0",
+        )
+        .unwrap();
+    // Anchors of `level` near one of `next` other than themselves, with whether each counts in
+    // the worst case: certain, and near one that does.
+    let near = |level: &[StructureStart], next: &[(StructureStart, bool)], r: u32| {
+        level
+            .iter()
+            .filter_map(|s| {
+                let close: Vec<bool> = next
+                    .iter()
+                    .filter(|(a, _)| (a.chunk, &a.set) != (s.chunk, &s.set))
+                    .filter(|(a, _)| distance(xz(a), xz(s), r).is_some())
+                    .map(|(_, worst)| *worst)
+                    .collect();
+                (!close.is_empty()).then(|| (s.clone(), s.certain && close.contains(&true)))
+            })
+            .collect::<Vec<_>>()
+    };
+    // Each counted start's distance to its nearest anchor in each case.
+    let counted = |targets: &[StructureStart], anchors: &[(StructureStart, bool)], r: u32| {
+        let mut best = Vec::new();
+        let mut worst = Vec::new();
+        for t in targets {
+            let others = anchors
+                .iter()
+                .filter(|(a, _)| (a.chunk, &a.set) != (t.chunk, &t.set));
+            let d: Vec<(u32, bool)> = others
+                .filter_map(|(a, w)| distance(xz(a), xz(t), r).map(|d| (d, *w)))
+                .collect();
+            if let Some(&(b, _)) = d.iter().min() {
+                best.push(b);
+            }
+            if let Some(w) = d.iter().filter(|(_, w)| *w).map(|(d, _)| *d).min()
+                && t.certain
+            {
+                worst.push(w);
+            }
+        }
+        (best, worst)
+    };
+    let mut chained = 0;
+    for seed in 0..40 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        let wide = |s: &str| starts_in(&world, &session, s, [-2500, -2000], [1500, 2000]);
+        let (towers, huts) = (wide("tower"), wide("hut"));
+
+        let mut innermost: Vec<(StructureStart, bool)> = [&towers, &huts]
+            .into_iter()
+            .flatten()
+            .filter(|s| (-900..=-100).contains(&xz(s)[0]) && (-300..=300).contains(&xz(s)[1]))
+            .map(|s| (s.clone(), s.certain))
+            .collect();
+        innermost.sort_by_key(|(s, _)| (s.set.clone(), s.chunk));
+        let first = near(&towers, &innermost, 300);
+        let (best, worst) = counted(&towers, &first, 250);
+        let c = &e.constraints[0];
+        assert_eq!(
+            c.outcome,
+            outcome(best.len() >= 2, worst.len() >= 2),
+            "seed {seed}"
+        );
+        assert_eq!(c.best, graded(best.clone(), 2, 250), "seed {seed}");
+        assert_eq!(c.worst, graded(worst, 2, 250), "seed {seed}");
+        chained += usize::from(best.len() >= 2);
+
+        let innermost: Vec<(StructureStart, bool)> = towers
+            .iter()
+            .filter(|s| distance([-300, 0], xz(s), 500).is_some())
+            .map(|s| (s.clone(), s.certain))
+            .collect();
+        let second = near(&towers, &innermost, 300);
+        let first = near(&towers, &second, 250);
+        let (best, _) = counted(&huts, &first, 400);
+        assert_eq!(e.constraints[1].best, graded(best, 1, 400), "seed {seed}");
+    }
+    assert!(chained > 0, "no seed had a chain");
+}
+
+#[test]
 fn clusters_slime_and_spawn() {
     let fixture = fixtures::structured_overworld(false);
     let world = World::open(fixture.path()).unwrap();

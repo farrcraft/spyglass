@@ -80,8 +80,9 @@ struct Resolved {
     /// What's counted: a structure for structure counts and clusters, a feature for feature
     /// counts and clusters, an item for loot counts, a biome for biome constraints.
     target: Option<Target>,
-    /// The structure of a structure anchor, and the dimension its starts are in.
-    anchor: Option<(Dimension, StructureQuery)>,
+    /// Each structure anchor's structures, outermost first, with the dimension its starts are
+    /// in. Empty without anchors.
+    anchors: Vec<(Dimension, StructureQuery)>,
 }
 
 /// What a constraint counts, resolved.
@@ -443,36 +444,48 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 world(Dimension::Overworld).map(|_| ())
             }
         };
-        let anchor = match kind {
+        let anchors = match kind {
             Kind::Structures { region, .. } | Kind::Slime { region, .. } => match region {
                 Region::Place(p) => {
                     spawn_in(p, dimension)?;
                     here_in(p, dimension)?;
-                    None
+                    Vec::new()
                 }
-                Region::NearStructure {
-                    structure, place, ..
-                } => {
-                    // The constraint's own dimension if it places the anchor, else the
-                    // anchor's.
-                    let subject = Subject::Structure(structure);
-                    let anchor_in = if Scope::places(here, subject).map_err(at_line)? {
-                        dimension
-                    } else {
-                        scope.infer(subject).map_err(at_line)?
-                    };
-                    if anchor_in != dimension
-                        && (anchor_in == Dimension::End || dimension == Dimension::End)
-                    {
-                        return Err(at_line(Error::NotLinked {
-                            from: anchor_in,
-                            to: dimension,
-                        }));
+                Region::NearStructure { anchors, place } => {
+                    // Each anchor is in the dimension of what it anchors if that places it,
+                    // else in its own inferred one.
+                    let mut dimensions = Vec::with_capacity(anchors.len());
+                    let mut inner_in = dimension;
+                    for anchor in anchors {
+                        let subject = Subject::Structure(&anchor.structure);
+                        let inner = scope.world(inner_in).map_err(at_line)?;
+                        let anchor_in = if Scope::places(inner, subject).map_err(at_line)? {
+                            inner_in
+                        } else {
+                            scope.infer(subject).map_err(at_line)?
+                        };
+                        if anchor_in != inner_in
+                            && (anchor_in == Dimension::End || inner_in == Dimension::End)
+                        {
+                            return Err(at_line(Error::NotLinked {
+                                from: anchor_in,
+                                to: inner_in,
+                            }));
+                        }
+                        dimensions.push(anchor_in);
+                        inner_in = anchor_in;
                     }
-                    spawn_in(place, anchor_in)?;
-                    here_in(place, anchor_in)?;
-                    let anchor = structure_list(world(anchor_in)?, structure).map_err(at_line)?;
-                    Some((anchor_in, anchor))
+                    spawn_in(place, inner_in)?;
+                    here_in(place, inner_in)?;
+                    anchors
+                        .iter()
+                        .zip(dimensions)
+                        .map(|(anchor, anchor_in)| {
+                            let query = structure_list(world(anchor_in)?, &anchor.structure)
+                                .map_err(at_line)?;
+                            Ok((anchor_in, query))
+                        })
+                        .collect::<Result<Vec<_>>>()?
                 }
             },
             Kind::Cluster { place, .. }
@@ -488,7 +501,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             | Kind::FlowerField { place, .. } => {
                 spawn_in(place, dimension)?;
                 here_in(place, dimension)?;
-                None
+                Vec::new()
             }
         };
         let target = match kind {
@@ -539,7 +552,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         resolved.push(Resolved {
             dimension,
             target,
-            anchor,
+            anchors,
         });
     }
     for i in forget {
@@ -572,11 +585,13 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                         Some(Target::Structure(structure)) => Some(&structure.targets[..]),
                         _ => None,
                     },
-                    anchor: names
-                        .anchor
-                        .as_ref()
-                        .filter(|(anchor_in, _)| *anchor_in == dimension)
-                        .map(|(_, anchor)| &anchor.targets[..]),
+                    anchors: names
+                        .anchors
+                        .iter()
+                        .map(|(anchor_in, anchor)| {
+                            (*anchor_in == dimension).then_some(&anchor.targets[..])
+                        })
+                        .collect(),
                 }
             })
             .collect();
@@ -749,10 +764,10 @@ fn cost(scope: Scope<'_>, kind: &Kind, resolved: &Resolved) -> Result<(u8, u64)>
         Some(Target::Structure(structure)) => rings(resolved.dimension, structure)?,
         _ => false,
     };
-    let anchor_on_rings = match &resolved.anchor {
-        Some((anchor_in, anchor)) => rings(*anchor_in, anchor)?,
-        None => false,
-    };
+    let mut anchor_on_rings = false;
+    for (anchor_in, anchor) in &resolved.anchors {
+        anchor_on_rings |= rings(*anchor_in, anchor)?;
+    }
     Ok(match kind {
         Kind::Loot { place, .. } => (7, place.grid_bound(16)),
         Kind::Features { place, .. } | Kind::FeatureCluster { place, .. } => {
@@ -1001,7 +1016,7 @@ mod tests {
     }
 
     /// Queries the prefilter has something to say about, and some it doesn't.
-    const QUERIES: [&str; 8] = [
+    const QUERIES: [&str; 11] = [
         "require 3 hut within 150 of 40,-30\nprefer 2 tower within 300 of 0,0",
         "require 2 tower within 150 of hut in -400,-400 to 0,0\nprefer no hut within 100 of -50,0",
         "require cluster 3 hut within 120 of each other in -300,-300 to 300,300",
@@ -1010,6 +1025,9 @@ mod tests {
         "require 2 keep within 2000 of 0,0\nprefer 2 hut within 300 of -200,0",
         "require cluster 3 hut within 90 of one spot within 200 of 60,-40",
         "require cluster 2 hut within 70 of one spot within 100 of spawn\nprefer 2 tower within 300 of 0,0",
+        "require 3 hut | tower within 150 of 40,-30\nprefer tower | monument within 200 of hut | tower in -300,-300 to 0,0",
+        "require 2 tower within 150 of hut within 200 of tower in -400,-400 to 0,0\nprefer hut within 100 of tower within 100 of hut within 100 of spawn",
+        "require slime within 100 of hut within 150 of tower | hut within 300 of spawn",
     ];
 
     /// Terrain only narrows a result: the confirmed best case is no better than the
@@ -1085,6 +1103,39 @@ mod tests {
         let (rejected, reported, _) = fast_path_agrees(&world, 0..200);
         assert!(rejected > 100, "the prefilter rejected only {rejected}");
         assert!(reported > 100, "only {reported} reported");
+    }
+
+    #[test]
+    fn chained_anchors_are_prefiltered_in_one_dimension() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require 2 tower within 60 of hut within 60 of tower in -100,-100 to 0,0")
+            .unwrap();
+        assert_eq!(query.prefilters.len(), 1);
+        let rejected = (0..200)
+            .filter(|&seed| !accepts(&world, &query, seed))
+            .count();
+        assert!(
+            rejected > 50,
+            "the chain's prefilter rejected only {rejected}"
+        );
+
+        // A chain with a level in another dimension isn't filtered.
+        let bundle = fixtures::structured_overworld_and_nether();
+        let game = Game::open(bundle.path()).unwrap();
+        let query = game
+            .search_query("require fort within 40 of tower within 300 of fort within 100 of 0,0")
+            .unwrap();
+        assert!(query.prefilters.is_empty());
+        assert_eq!(
+            query.resolved[0]
+                .anchors
+                .iter()
+                .map(|(d, _)| *d)
+                .collect::<Vec<_>>(),
+            [Dimension::Overworld, Dimension::Nether]
+        );
     }
 
     #[test]
@@ -1326,13 +1377,14 @@ mod tests {
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors
     /// in the other dimension both ways, a tag picked by its written dimension, and constraints
     /// in each dimension side by side.
-    const GAME_QUERIES: [&str; 6] = [
+    const GAME_QUERIES: [&str; 7] = [
         "require 2 fort within 200 of spawn\nprefer tower within 300 of spawn",
         "require fort within 40 of tower within 400 of 0,0\nrequire 2 fort in 0,0 to 47,47",
         "require tower within 300 of fort in -50,-50 to 50,50\nprefer 2 hut within 300 of fort within 60 of 0,0",
         "require nether #minecraft:mixed within 100 of spawn\nprefer cluster 2 fort within 60 of each other within 150 of 0,0",
         "require 3 slime in -64,-64 to 64,64\nrequire biome nether_wastes within 50 of spawn\nprefer no fort within 30 of 10,10",
         "require 3 fort within 50 of spawn\nrequire 2 hut within 200 of spawn\nprefer 2 fort within 30 of fort within 80 of spawn",
+        "require fort within 40 of tower within 300 of fort within 100 of 0,0\nprefer hut within 300 of fort | tower within 40 of fort within 60 of 0,0",
     ];
 
     /// [`fast_path_agrees`] for a game: every query's prefilters in every dimension, and

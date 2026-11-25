@@ -21,13 +21,13 @@ use crate::walk::{Group, SpotWalk};
 pub const SPAWN_REACH: u32 = 2048 + 512;
 
 /// The structures a constraint names, as indices into [`StructureSets::structures`].
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Named<'a> {
     /// What's counted, for structure counts and clusters.
     pub target: Option<&'a [usize]>,
-    /// A structure anchor's structure, if it's in the same dimension; a region anchored in
-    /// another dimension isn't filtered.
-    pub anchor: Option<&'a [usize]>,
+    /// Each structure anchor's structures, outermost first, if every anchor is in the same
+    /// dimension; a region anchored in another dimension isn't filtered.
+    pub anchors: Option<Vec<&'a [usize]>>,
 }
 
 /// The placement prefilter for one query.
@@ -77,12 +77,19 @@ enum Filter {
 enum Within {
     /// In `area`.
     Area(Area),
-    /// Within `radius` of a placement chunk of `sets` in `area`, other than itself.
-    Near {
-        radius: u32,
-        sets: Vec<usize>,
-        area: Area,
-    },
+    /// Within the first link's radius of a placement chunk of its sets, other than itself, that
+    /// is within the next link's radius of one of the next's, and so on, the last link's chunks
+    /// in `area`.
+    Near { links: Vec<Link>, area: Area },
+}
+
+/// One structure anchor of a [`Within::Near`].
+#[derive(Debug, Clone)]
+struct Link {
+    /// The most what it anchors may be from one of its chunks.
+    radius: u32,
+    /// Its structure sets.
+    sets: Vec<usize>,
 }
 
 /// A place on the map, in block x and z, widened for the spawn.
@@ -258,11 +265,23 @@ impl Prefilter {
                 let target = sets_of(sets, named.target?)?;
                 let region = match region {
                     Region::Place(place) => Within::Area(area(place)?),
-                    Region::NearStructure { radius, place, .. } => Within::Near {
-                        radius: *radius,
-                        sets: sets_of(sets, named.anchor?)?,
-                        area: area(place)?,
-                    },
+                    Region::NearStructure { anchors, place } => {
+                        let structures = named.anchors.as_ref()?;
+                        let links = anchors
+                            .iter()
+                            .zip(structures)
+                            .map(|(anchor, structures)| {
+                                Some(Link {
+                                    radius: anchor.radius,
+                                    sets: sets_of(sets, structures)?,
+                                })
+                            })
+                            .collect::<Option<Vec<Link>>>()?;
+                        Within::Near {
+                            links,
+                            area: area(place)?,
+                        }
+                    }
                 };
                 Some(Filter::Starts {
                     count: *at_least as usize,
@@ -353,28 +372,22 @@ impl Prefilter {
             Filter::Starts {
                 count,
                 sets: targets,
-                region:
-                    Within::Near {
-                        radius,
-                        sets: anchors,
-                        area,
-                    },
+                region: Within::Near { links, area },
             } => {
+                // The innermost anchor's chunks in the area, then each outer anchor's near
+                // one of the next's.
+                let (innermost, outer) = links.split_last().expect("one anchor at least");
                 let (min, max) = area.bounds();
-                let anchors: Vec<Start> = possible_starts(sets, &placements, anchors, min, max)
-                    .filter(|s| area.contains(s.position))
-                    .collect();
-                let Some((min, max)) = reach(&anchors, *radius) else {
-                    return false;
-                };
-                let limit = u64::from(*radius).pow(2);
-                possible_starts(sets, &placements, targets, min, max)
-                    .filter(|t| {
-                        anchors.iter().any(|a| {
-                            (a.set, a.chunk) != (t.set, t.chunk)
-                                && distance_sqr(a.position, t.position) <= limit
-                        })
-                    })
+                let mut anchors: Vec<Start> =
+                    possible_starts(sets, &placements, &innermost.sets, min, max)
+                        .filter(|s| area.contains(s.position))
+                        .collect();
+                let mut radius = innermost.radius;
+                for link in outer.iter().rev() {
+                    anchors = near(sets, &placements, &link.sets, &anchors, radius).collect();
+                    radius = link.radius;
+                }
+                near(sets, &placements, targets, &anchors, radius)
                     .nth(count - 1)
                     .is_some()
             }
@@ -482,6 +495,27 @@ fn possible_starts<'a>(
                 position: [chunk[0] * 16 + offset_xz[0], chunk[1] * 16 + offset_xz[1]],
             })
     })
+}
+
+/// The placement chunks of `targets` within `radius` of one of `anchors` other than
+/// themselves.
+fn near<'a>(
+    sets: &'a StructureSets,
+    placements: &'a SeedPlacements<'a>,
+    targets: &'a [usize],
+    anchors: &'a [Start],
+    radius: u32,
+) -> impl Iterator<Item = Start> + 'a {
+    let limit = u64::from(radius).pow(2);
+    reach(anchors, radius)
+        .into_iter()
+        .flat_map(move |(min, max)| possible_starts(sets, placements, targets, min, max))
+        .filter(move |t| {
+            anchors.iter().any(|a| {
+                (a.set, a.chunk) != (t.set, t.chunk)
+                    && distance_sqr(a.position, t.position) <= limit
+            })
+        })
 }
 
 /// The box `radius` around every anchor, or `None` if there are none.

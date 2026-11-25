@@ -404,6 +404,107 @@ fn tied_cells_are_possible_matches() {
 }
 
 #[test]
+fn lists_count_every_name_as_one_target() {
+    // A tied cell whose candidates are all in the list certainly matches, as a tag's would.
+    let fixture = fixtures::structured_overworld(true);
+    let world = World::open(fixture.path()).unwrap();
+    let session = world.session(5).unwrap();
+    let query = world
+        .search_query(
+            "require biome forest | plains within 0 of -100,0\n\
+             require no biome plains | desert within 0 of -100,0\n\
+             require biome desert | forest within 0 of 100,0",
+        )
+        .unwrap();
+    let e = session.evaluate(&query, false).unwrap();
+    let outcomes: Vec<Outcome> = e.constraints.iter().map(|c| c.outcome).collect();
+    assert_eq!(outcomes, [Outcome::Met, Outcome::PossiblyMet, Outcome::Met]);
+    assert!(matches!(
+        &e.constraints[0].features[..],
+        [Feature::Biome { certain: true, .. }]
+    ));
+    assert_eq!(
+        query.to_string(),
+        "require biome minecraft:forest | minecraft:plains within 0 of -100,0\n\
+         require no biome minecraft:plains | minecraft:desert within 0 of -100,0\n\
+         require biome minecraft:desert | minecraft:forest within 0 of 100,0\n"
+    );
+
+    // Starts of either structure count towards one count, nearest first.
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let query = world
+        .search_query(
+            "require 3 tower | hut within 500 of -200,30\n\
+             prefer hut | tower within 200 of tower | hut within 600 of -300,0",
+        )
+        .unwrap();
+    let mut counted = 0;
+    for seed in 0..30 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        let mut both = starts_near(&world, &session, "tower", [-200, 30], 500);
+        both.extend(starts_near(&world, &session, "hut", [-200, 30], 500));
+        let certain: Vec<u32> = both.iter().filter(|s| s.0.certain).map(|s| s.1).collect();
+        let c = &e.constraints[0];
+        assert_eq!(
+            c.outcome,
+            outcome(both.len() >= 3, certain.len() >= 3),
+            "seed {seed}"
+        );
+        assert_eq!(c.best, graded(both.iter().map(|s| s.1).collect(), 3, 500));
+        assert_eq!(c.worst, graded(certain, 3, 500));
+        assert_eq!(c.features.len(), both.len());
+
+        // Anchors of either structure; a start is never its own anchor.
+        let mut anchors = starts_near(&world, &session, "tower", [-300, 0], 600);
+        anchors.extend(starts_near(&world, &session, "hut", [-300, 0], 600));
+        let mut near = starts_near(&world, &session, "hut", [-300, 0], 800);
+        near.extend(starts_near(&world, &session, "tower", [-300, 0], 800));
+        let paired: Vec<u32> = near
+            .iter()
+            .filter_map(|(s, _)| {
+                anchors
+                    .iter()
+                    .filter(|(a, _)| a.chunk != s.chunk || a.structures != s.structures)
+                    .filter_map(|(a, _)| distance(xz(a), xz(s), 200))
+                    .min()
+            })
+            .collect();
+        assert_eq!(
+            e.constraints[1].best,
+            graded(paired.clone(), 1, 200),
+            "seed {seed}"
+        );
+        counted += usize::from(both.len() >= 3);
+    }
+    assert!(counted > 0, "no seed had three starts of either");
+}
+
+#[test]
+fn a_spots_list_needs_one_spawning_space_type() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let message = |text: &str| match world.search_query(text) {
+        Err(Error::InvalidQuery { message, .. }) => message,
+        other => panic!("{text}: {other:?}"),
+    };
+    assert_eq!(
+        message("require cluster 2 hut | monument within 128 of one spot within 500 of 0,0"),
+        "minecraft:hut | minecraft:monument's structures are of more than one type: a spot \
+         needs one"
+    );
+    assert_eq!(
+        message("require cluster 2 hut | tower within 128 of one spot within 500 of 0,0"),
+        "minecraft:tower has no spawning space spyglass knows: spots are for swamp huts and \
+         ocean monuments"
+    );
+    world
+        .search_query("require cluster 2 hut within 128 of one spot within 500 of 0,0")
+        .unwrap();
+}
+
+#[test]
 fn queries_belong_to_their_world() {
     let (a, b) = (
         fixtures::structured_overworld(false),

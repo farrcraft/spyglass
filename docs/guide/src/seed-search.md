@@ -31,6 +31,8 @@ What you can ask for:
 - several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`;
 - several witch huts or ocean monuments that one spot is in range of, for a farm: `cluster 4 minecraft:swamp_hut within 128 of one spot`. Every block of each hut must be within 128 of the spot. The spot is in the place, and the answer gives it.
 
+For either of a few structures or biomes, list them with `|` between: `minecraft:jungle | minecraft:bamboo_jungle`. A list counts as one thing, so `2 minecraft:swamp_hut | minecraft:igloo` is two structures of either kind, one of each included.
+
 Where:
 
 - within a distance of the spawn or a point: `within 600 of spawn`, `within 300 of 1000,-2000`;

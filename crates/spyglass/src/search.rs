@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use spyglass_search::{
-    Anchor, Heights, Kind, LootItem, Named, Place, Prefilter, Query, Region, RunOptions,
+    Anchor, Heights, Kind, LootItem, Named, Names, Place, Prefilter, Query, Region, RunOptions,
     SPAWN_REACH, Target as FindTarget,
 };
 use spyglass_structure::PlacementKind;
@@ -146,10 +146,10 @@ pub(crate) fn convert([x, z]: [i32; 2], from: f64, to: f64) -> [i32; 2] {
 /// What decides a constraint's dimension.
 #[derive(Clone, Copy)]
 enum Subject<'q> {
-    /// A structure id or `#tag`.
-    Structure(&'q str),
-    /// A biome id.
-    Biome(&'q str),
+    /// Structure ids or `#tag`s.
+    Structure(&'q Names),
+    /// Biome ids or `#tag`s.
+    Biome(&'q Names),
     /// A placed or configured feature id.
     Feature(&'q str),
     /// Loot containers: the Overworld's unless written, in a dimension that places them
@@ -188,14 +188,14 @@ impl<'a> Scope<'a> {
     fn places(world: &World, subject: Subject<'_>) -> Result<bool> {
         Ok(match subject {
             Subject::Structure(s) => {
-                let query = world.structure_query(s)?;
+                let query = structure_list(world, s)?;
                 let structures = world.sets.structures();
                 query
                     .targets
                     .iter()
                     .any(|&t| !structures[t].biomes.is_empty())
             }
-            Subject::Biome(b) => world.biome_query(b)?.possible(),
+            Subject::Biome(b) => biome_list(world, b)?.possible(),
             Subject::Feature(f) => match world.feature_query(f) {
                 Ok(_) => true,
                 Err(Error::NotPlaced(_) | Error::Unknown { .. }) => false,
@@ -318,7 +318,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             }
             let target = match &find.target {
                 FindTarget::Structure(s) => {
-                    Looked::Structure(world.structure_query(s).map_err(at_line)?)
+                    Looked::Structure(structure_list(world, s).map_err(at_line)?)
                 }
                 FindTarget::Biome(b) => {
                     check_y(world, dimension, find.sampling.y).map_err(|message| {
@@ -328,7 +328,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                             message,
                         }
                     })?;
-                    Looked::Biome(world.biome_query(b).map_err(at_line)?)
+                    Looked::Biome(biome_list(world, b).map_err(at_line)?)
                 }
                 FindTarget::Feature {
                     feature,
@@ -343,8 +343,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                     check_heights(world, dimension, *heights).map_err(invalid)?;
                     Looked::Feature {
                         feature: world.feature_query(feature).map_err(at_line)?,
-                        biome: feature_biome(world, dimension, biome.as_deref())
-                            .map_err(invalid)?,
+                        biome: feature_biome(world, dimension, biome.as_ref()).map_err(invalid)?,
                     }
                 }
                 FindTarget::Loot(item) => Looked::Loot(item_query(world, item).map_err(at_line)?),
@@ -472,9 +471,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                     }
                     spawn_in(place, anchor_in)?;
                     here_in(place, anchor_in)?;
-                    let anchor = world(anchor_in)?
-                        .structure_query(structure)
-                        .map_err(at_line)?;
+                    let anchor = structure_list(world(anchor_in)?, structure).map_err(at_line)?;
                     Some((anchor_in, anchor))
                 }
             },
@@ -496,10 +493,10 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         };
         let target = match kind {
             Kind::Structures { structure, .. } | Kind::Cluster { structure, .. } => Some(
-                Target::Structure(here.structure_query(structure).map_err(at_line)?),
+                Target::Structure(structure_list(here, structure).map_err(at_line)?),
             ),
             Kind::Spot { structure, .. } => {
-                let query = here.structure_query(structure).map_err(at_line)?;
+                let query = structure_list(here, structure).map_err(at_line)?;
                 check_spawning_spaces(here, &query).map_err(message)?;
                 Some(Target::Structure(query))
             }
@@ -510,7 +507,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 biome, sampling, ..
             } => {
                 check_y(here, dimension, sampling.y).map_err(message)?;
-                Some(Target::Biome(here.biome_query(biome).map_err(at_line)?))
+                Some(Target::Biome(biome_list(here, biome).map_err(at_line)?))
             }
             Kind::Features {
                 feature,
@@ -527,7 +524,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 check_heights(here, dimension, *heights).map_err(message)?;
                 Some(Target::Feature {
                     feature: here.feature_query(feature).map_err(at_line)?,
-                    biome: feature_biome(here, dimension, biome.as_deref()).map_err(message)?,
+                    biome: feature_biome(here, dimension, biome.as_ref()).map_err(message)?,
                 })
             }
             Kind::Loot { item, .. } => Some(Target::Loot(item_query(here, item).map_err(at_line)?)),
@@ -688,17 +685,44 @@ fn check_heights(
     }
 }
 
+/// A list of structures resolved in `world` as one query: every structure any of its names
+/// names, each once, in the order written (ADR 0082). Its argument is the list's text.
+fn structure_list(world: &World, names: &Names) -> Result<StructureQuery> {
+    let (first, rest) = names.as_slice().split_first().expect("a list has a name");
+    let mut query = world.structure_query(first)?;
+    for name in rest {
+        query = query.with(&world.structure_query(name)?)?;
+    }
+    query.argument = names.to_string();
+    Ok(query)
+}
+
+/// A list of biomes resolved in `world` as one query, as [`structure_list`] does structures.
+fn biome_list(world: &World, names: &Names) -> Result<BiomeQuery> {
+    let (first, rest) = names.as_slice().split_first().expect("a list has a name");
+    let mut query = world.biome_query(first)?;
+    for name in rest {
+        for biome in world.biome_query(name)?.biomes {
+            if !query.biomes.contains(&biome) {
+                query.biomes.push(biome);
+            }
+        }
+    }
+    query.id = names.to_string();
+    Ok(query)
+}
+
 /// A feature's `in biome B`, resolved in its dimension: an error message if the dimension has
 /// none of the biomes B names, since no feature could be counted (ADR 0079).
 fn feature_biome(
     world: &World,
     dimension: Dimension,
-    biome: Option<&str>,
+    biome: Option<&Names>,
 ) -> std::result::Result<Option<BiomeQuery>, String> {
     let Some(biome) = biome else {
         return Ok(None);
     };
-    let query = world.biome_query(biome).map_err(|e| e.to_string())?;
+    let query = biome_list(world, biome).map_err(|e| e.to_string())?;
     if !query.possible() {
         return Err(format!("{} has no {biome}", dimension.name()));
     }

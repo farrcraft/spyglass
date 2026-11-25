@@ -1517,11 +1517,13 @@ fn biome_presence(
             .iter()
             .any(|f| matches!(f, Feature::Biome { position: p, .. } if *p == position))
         {
+            // Certain when every candidate of a tied cell is the target, as a tag's or a
+            // list's can be.
             let lookup = lookup(session, position);
             features.push(Feature::Biome {
                 position,
                 biome: session.biome_names(&lookup),
-                certain: !lookup.is_tied(),
+                certain: certain.is_some_and(|(p, _)| p == position),
             });
         }
     }

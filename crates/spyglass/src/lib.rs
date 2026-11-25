@@ -117,7 +117,7 @@ pub use spyglass_world::{SaveSource, open_pack};
 pub mod query {
     pub use spyglass_search::{
         Anchor, Constraint, Count, DEFAULT_STEP, DEFAULT_Y, Importance, Kind as ConstraintKind,
-        MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Place, Query, Region, Sampling,
+        MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Names, Place, Query, Region, Sampling,
     };
 }
 

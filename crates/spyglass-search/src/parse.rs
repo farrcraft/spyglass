@@ -6,8 +6,8 @@ use crate::query::{
     Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
     Heights, Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL,
     MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
-    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Place, Region,
-    Sampling, Target, keyword,
+    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Names, Place,
+    Region, Sampling, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -344,17 +344,22 @@ impl<'a> Parser<'_, 'a> {
             "cluster" => {
                 self.next += 1;
                 let size = self.number("a cluster size", 2, 64)?;
-                let feature = self.eat("feature");
-                let target = if feature {
-                    self.id("a feature")?
+                let feature = if self.eat("feature") {
+                    Some(self.id("a feature")?)
                 } else {
-                    self.structure()?
+                    None
+                };
+                let structure = match feature {
+                    Some(_) => None,
+                    None => Some(self.structure()?),
                 };
                 self.keyword("within")?;
                 let distance_token = self.peek();
                 let apart = self.distance()?;
                 self.keyword("of")?;
-                if !feature && self.eat("one") {
+                if let Some(structure) = &structure
+                    && self.eat("one")
+                {
                     self.keyword("spot")?;
                     if !(1..=MAX_SPOT_RADIUS).contains(&apart) {
                         let token = distance_token.expect("a distance was read");
@@ -365,7 +370,7 @@ impl<'a> Parser<'_, 'a> {
                     }
                     return Ok(Kind::Spot {
                         size,
-                        structure: target,
+                        structure: structure.clone(),
                         radius: apart,
                         place: self.place(true)?,
                     });
@@ -373,11 +378,11 @@ impl<'a> Parser<'_, 'a> {
                 for word in ["each", "other"] {
                     self.keyword(word)?;
                 }
-                if feature {
+                if let Some(feature) = feature {
                     let (place, biome) = self.feature_place()?;
                     return Ok(Kind::FeatureCluster {
                         size,
-                        feature: target,
+                        feature,
                         apart,
                         place,
                         biome,
@@ -385,7 +390,7 @@ impl<'a> Parser<'_, 'a> {
                     });
                 }
                 let place = self.place(true)?;
-                let structure = target;
+                let structure = structure.expect("a structure when not a feature");
                 Ok(Kind::Cluster {
                     size,
                     structure,
@@ -514,7 +519,7 @@ impl<'a> Parser<'_, 'a> {
         }
     }
 
-    fn biome_presence(&mut self, present: bool, biome: String) -> Parsed<Kind> {
+    fn biome_presence(&mut self, present: bool, biome: Names) -> Parsed<Kind> {
         let place = self.place(true)?;
         let sampling = self.sampling(&place)?;
         Ok(Kind::Biome {
@@ -662,7 +667,7 @@ impl<'a> Parser<'_, 'a> {
 
     /// The place of a feature count or cluster and its `in biome B`, if written: at most
     /// [`MAX_FEATURE_SIDE`] blocks on a side, or [`MAX_FEATURE_BIOME_SIDE`] in a biome.
-    fn feature_place(&mut self) -> Parsed<(Place, Option<String>)> {
+    fn feature_place(&mut self) -> Parsed<(Place, Option<Names>)> {
         let start = self.peek();
         let place = self.place(true)?;
         let biome = self.feature_biome(start, &place)?;
@@ -672,7 +677,7 @@ impl<'a> Parser<'_, 'a> {
     /// A feature place's optional `in biome B`, then the place's size checked against the
     /// limit with or without it. The error is at the place, which starts at `start`. After a
     /// place, `in` can only start a biome: a box's `in` comes first.
-    fn feature_biome(&mut self, start: Option<Token<'a>>, place: &Place) -> Parsed<Option<String>> {
+    fn feature_biome(&mut self, start: Option<Token<'a>>, place: &Place) -> Parsed<Option<Names>> {
         let biome = if self.eat("in") {
             self.keyword("biome")?;
             Some(self.biome()?)
@@ -745,13 +750,32 @@ impl<'a> Parser<'_, 'a> {
         Ok(step)
     }
 
-    /// A biome id, or `#` and a biome tag.
-    fn biome(&mut self) -> Parsed<String> {
-        self.id_or_tag("a biome")
+    /// Biome ids or `#` and biome tags, joined by `|`.
+    fn biome(&mut self) -> Parsed<Names> {
+        self.names("a biome")
     }
 
-    fn structure(&mut self) -> Parsed<String> {
-        self.id_or_tag("a structure")
+    /// Structure ids or `#` and structure tags, joined by `|`.
+    fn structure(&mut self) -> Parsed<Names> {
+        self.names("a structure")
+    }
+
+    /// A list of ids or tags, `a | b | c`, one at least, none twice (ADR 0082).
+    fn names(&mut self, what: &str) -> Parsed<Names> {
+        let mut names = vec![self.id_or_tag(what)?];
+        while self.eat("|") {
+            let token = self.peek();
+            let name = self.id_or_tag(what)?;
+            if names.contains(&name) {
+                let message = format!("{name} is in the list twice");
+                return Err(match token {
+                    Some(t) => self.error_at(t, message),
+                    None => self.error(message),
+                });
+            }
+            names.push(name);
+        }
+        Ok(Names::new(names).expect("one name at least, none twice"))
     }
 
     /// `ITEM [with ENCHANTMENT [LEVEL]]`: an item id or `#` and an item tag.
@@ -963,7 +987,7 @@ mod tests {
                 dimension: None,
                 kind: Kind::Structures {
                     count: Count::AtLeast(2),
-                    structure: "minecraft:swamp_hut".to_string(),
+                    structure: Names::one("minecraft:swamp_hut"),
                     region: Region::Place(Place::Within {
                         radius: 600,
                         anchor: Anchor::Spawn
@@ -979,7 +1003,7 @@ mod tests {
                 dimension: None,
                 kind: Kind::Structures {
                     count: Count::No,
-                    structure: "#minecraft:village".to_string(),
+                    structure: Names::one("#minecraft:village"),
                     region: Region::Place(Place::Box {
                         min: [-10, -5],
                         max: [10, 5]
@@ -996,10 +1020,10 @@ mod tests {
             c[0].kind,
             Kind::Structures {
                 count: Count::AtLeast(1),
-                structure: "minecraft:village".to_string(),
+                structure: Names::one("minecraft:village"),
                 region: Region::NearStructure {
                     radius: 300,
-                    structure: "minecraft:ancient_city".to_string(),
+                    structure: Names::one("minecraft:ancient_city"),
                     place: Place::Within {
                         radius: 3000,
                         anchor: Anchor::Point([5, 6])
@@ -1030,7 +1054,7 @@ mod tests {
         assert_eq!(
             c[0].kind,
             Kind::Coverage {
-                biome: "minecraft:jungle".to_string(),
+                biome: Names::one("minecraft:jungle"),
                 percent: 25,
                 place: Place::Within {
                     radius: 1000,
@@ -1078,7 +1102,7 @@ mod tests {
             parse("require minecraft:end within 5 of spawn")[0].kind,
             Kind::Structures {
                 count: Count::AtLeast(1),
-                structure: "minecraft:end".to_string(),
+                structure: Names::one("minecraft:end"),
                 region: Region::Place(Place::Within {
                     radius: 5,
                     anchor: Anchor::Spawn
@@ -1098,7 +1122,7 @@ mod tests {
         assert_eq!(
             q.find(),
             Some(&Find {
-                target: Target::Structure("minecraft:swamp_hut".to_string()),
+                target: Target::Structure(Names::one("minecraft:swamp_hut")),
                 place: Place::Within {
                     radius: 4096,
                     anchor: Anchor::Origin
@@ -1120,7 +1144,7 @@ mod tests {
         let find = q.find().unwrap();
         assert_eq!(
             find.target,
-            Target::Biome("#minecraft:is_ocean".to_string())
+            Target::Biome(Names::one("#minecraft:is_ocean"))
         );
         assert_eq!(find.sampling, Sampling { y: 40, step: 8 });
         assert_eq!(find.apart, 64);
@@ -1184,7 +1208,7 @@ mod tests {
             q.constraints()[0].kind,
             Kind::Spot {
                 size: 4,
-                structure: "minecraft:swamp_hut".to_string(),
+                structure: Names::one("minecraft:swamp_hut"),
                 radius: 128,
                 place: Place::Within {
                     radius: 2000,
@@ -1388,18 +1412,18 @@ mod tests {
             q.find().unwrap().target,
             Target::Feature {
                 feature: "minecraft:monster_room".to_string(),
-                biome: Some("minecraft:mushroom_fields".to_string()),
+                biome: Some(Names::one("minecraft:mushroom_fields")),
                 heights: Some(Heights { min: 50, max: 100 }),
             }
         );
         assert!(matches!(
             &q.constraints()[0].kind,
-            Kind::FeatureCluster { biome: Some(b), heights: None, .. } if b == "#minecraft:is_ocean"
+            Kind::FeatureCluster { biome: Some(b), heights: None, .. } if b.single() == Some("#minecraft:is_ocean")
         ));
         assert!(matches!(
             &q.constraints()[1].kind,
             Kind::Features { count: Count::AtLeast(2), biome: Some(b), heights: Some(_), .. }
-                if b == "minecraft:mushroom_fields"
+                if b.single() == Some("minecraft:mushroom_fields")
         ));
         // The biome after the place, before the heights, with its namespace.
         assert_eq!(
@@ -1551,9 +1575,11 @@ mod tests {
         );
         assert!(matches!(
             &c[0].kind,
-            Kind::Coverage { biome, .. } if biome == "#minecraft:required_ocean_monument_surrounding"
+            Kind::Coverage { biome, .. } if biome.single() == Some("#minecraft:required_ocean_monument_surrounding")
         ));
-        assert!(matches!(&c[1].kind, Kind::Biome { biome, .. } if biome == "#c:is_dry"));
+        assert!(
+            matches!(&c[1].kind, Kind::Biome { biome, .. } if biome.single() == Some("#c:is_dry"))
+        );
         assert_eq!(
             c[2].kind,
             Kind::Height {
@@ -1730,6 +1756,69 @@ mod tests {
     }
 
     #[test]
+    fn lists_of_targets() {
+        let c = parse(
+            "require 2 swamp_hut | #minecraft:village within 300 of spawn\n\
+             prefer biome jungle | bamboo_jungle within 500 of spawn\n\
+             require igloo within 100 of mansion | stronghold within 2000 of spawn\n\
+             require cluster 2 swamp_hut | igloo within 50 of one spot within 500 of 0,0\n\
+             prefer feature monster_room within 96 of spawn in biome desert | #minecraft:is_badlands",
+        );
+        let names = |n: &[&str]| Names::new(n.iter().map(|s| s.to_string()).collect()).unwrap();
+        assert_eq!(
+            c[0].kind,
+            Kind::Structures {
+                count: Count::AtLeast(2),
+                structure: names(&["minecraft:swamp_hut", "#minecraft:village"]),
+                region: Region::Place(Place::Within {
+                    radius: 300,
+                    anchor: Anchor::Spawn
+                }),
+            }
+        );
+        assert!(matches!(&c[1].kind, Kind::Biome { biome, .. }
+            if *biome == names(&["minecraft:jungle", "minecraft:bamboo_jungle"])));
+        assert!(matches!(&c[2].kind, Kind::Structures {
+            region: Region::NearStructure { structure, .. }, ..
+        } if *structure == names(&["minecraft:mansion", "minecraft:stronghold"])));
+        assert!(matches!(&c[3].kind, Kind::Spot { structure, .. }
+            if structure.as_slice().len() == 2));
+        assert!(matches!(&c[4].kind, Kind::Features { biome: Some(b), .. }
+            if *b == names(&["minecraft:desert", "#minecraft:is_badlands"])));
+        let text = "find swamp_hut | igloo within 2000\nrequire biome swamp | mangrove_swamp within 0 of here";
+        let query = Query::parse(text).unwrap();
+        assert_eq!(
+            query.to_string(),
+            "find minecraft:swamp_hut | minecraft:igloo within 2000\n\
+             require biome minecraft:swamp | minecraft:mangrove_swamp within 0 of here\n"
+        );
+        let canonical = Query::parse(&query.to_string()).unwrap();
+        assert_eq!(canonical.to_string(), query.to_string());
+        assert_eq!(canonical.constraints(), query.constraints());
+    }
+
+    #[test]
+    fn list_errors_have_positions() {
+        let cases = [
+            ("require igloo | within 5 of spawn", (1, 17)),
+            ("require igloo | igloo within 5 of spawn", (1, 17)),
+            ("require igloo | minecraft:igloo within 5 of spawn", (1, 17)),
+            ("require biome a | b | a within 5 of spawn", (1, 23)),
+            ("require igloo |", (1, 16)),
+            ("require igloo|mansion within 5 of spawn", (1, 9)),
+            ("require feature a | b within 5 of spawn", (1, 19)),
+        ];
+        for (text, at) in cases {
+            let e = error(text);
+            assert_eq!((e.line, e.column), at, "{text:?}: {e}");
+        }
+        assert_eq!(
+            error("require igloo | igloo within 5 of spawn").to_string(),
+            "line 1, column 17: minecraft:igloo is in the list twice"
+        );
+    }
+
+    #[test]
     fn mutated_queries_never_panic() {
         // Valid lines with tokens deleted, repeated or replaced, by a fixed xorshift sequence.
         let lines: Vec<String> = spec_examples()
@@ -1775,6 +1864,7 @@ mod tests {
             "99999999999",
             "-",
             "find",
+            "|",
             "here",
             "apart",
             "point",

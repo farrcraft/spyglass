@@ -19,6 +19,7 @@ UTF-8 text, one constraint per line, after an optional `find` line ([below](#sea
 - A **point** is `X,Z`: two integers and a comma, no spaces.
 - A **percentage** is an integer followed by `%`.
 - An **id** is a resource location, `namespace:path` or just `path` (namespace `minecraft`). A **structure** is an id or a `#`-prefixed tag, as `/locate structure` takes them. A **biome** is an id or a `#`-prefixed biome tag, as `/locate biome` takes them. A **feature** is an id: a placed feature, or a configured feature naming every placed feature of it, as `spyglass locate feature` takes them ([locate.md](locate.md#features)). An **item** is an item id or a `#`-prefixed item tag, with an optional enchantment id it must have (on it, or stored in a book) and least level, as `spyglass loot find` takes them ([locate.md](locate.md#loot)).
+- A **list** is two or more structures, or two or more biomes, separated by `|` tokens, with spaces around each: `minecraft:jungle | minecraft:bamboo_jungle` ([ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md)). Wherever the grammar has `STRUCTURE` or `BIOME`, a list may stand. A name may not be listed twice: `minecraft:igloo | igloo` is an error at the second.
 
 ### Grammar
 
@@ -55,7 +56,7 @@ heights     = "at" "y" INT [ "to" INT ]
 in-biome    = "in" "biome" BIOME
 ```
 
-A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
+`STRUCTURE` and `BIOME` are each a single name or a [list](#tokens). A missing count means 1. Structure anchors (`within R of STRUCTURE place`) are allowed only in structure and slime counts, and don't nest. A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
 
 ### Limits
 
@@ -75,7 +76,7 @@ Anything else is an error naming the line and column.
 
 ### Canonical form
 
-Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
+Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, a list's names in the order written joined by `|`, the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
 
 ### Example
 
@@ -137,6 +138,20 @@ Loot counts containers that hold an item ([ADR 0065](../adr/0065-loot-in-the-sea
 # An enchanted golden apple near the spawn, and a mending book if there's one.
 require loot minecraft:enchanted_golden_apple within 1000 of spawn
 prefer loot minecraft:enchanted_book with minecraft:mending within 500 of spawn
+```
+
+### Lists
+
+A list names every structure, or every biome, that any of its names does, as one tag would: a structure count counts the starts of all of them together, so `require 2 minecraft:swamp_hut | minecraft:igloo within 300 of spawn` holds with one hut and one igloo. A list is resolved once, as the union of its names' structures or biomes (`StructureQuery::with`), so a start or a biome cell is judged against the whole list, not against each name:
+
+- A biome sample **certainly matches** a list when every candidate of its cell is one of the list's biomes, so a cell tied between two biomes of a list certainly matches it.
+- A list's dimension is [inferred](#dimensions) as a tag's: the first dimension that places any of its names. A dimension written must place some of them.
+- A spot's list, like a spot's tag, must name structures of one spawning-space type ([below](#spots)).
+
+```text
+# A jungle of either kind near the spawn, and a hut or an igloo near it.
+require biome minecraft:jungle | minecraft:bamboo_jungle within 500 of spawn
+prefer minecraft:swamp_hut | minecraft:igloo within 300 of spawn
 ```
 
 ## Dimensions

@@ -134,17 +134,17 @@ pub struct Find {
 /// What a `find` line looks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Each start of a structure: a full structure id, or `#` and a full tag id.
-    Structure(String),
-    /// `biome B`: each grid sample whose biome matches. A full biome id, or `#` and a tag.
-    Biome(String),
+    /// Each start of the structures: full ids, or `#` and full tag ids.
+    Structure(Names),
+    /// `biome B`: each grid sample whose biome matches. Full biome ids, or `#` and tags.
+    Biome(Names),
     /// `feature F [in biome B] [at y A [to B]]`: each feature placed, or likely placed.
     Feature {
         /// A full placed or configured feature id.
         feature: String,
         /// The biome the feature's block must be in, if written: a full biome id, or `#` and
         /// a tag.
-        biome: Option<String>,
+        biome: Option<Names>,
         /// The heights the feature may be at, if written.
         heights: Option<Heights>,
     },
@@ -204,8 +204,8 @@ pub enum Kind {
     Structures {
         /// How many.
         count: Count,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// Where.
         region: Region,
     },
@@ -213,8 +213,8 @@ pub enum Kind {
     Cluster {
         /// N, 2 to 64.
         size: u32,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// D: the most any two may be apart.
         apart: u32,
         /// Where all of them are.
@@ -225,8 +225,8 @@ pub enum Kind {
     Spot {
         /// N, 2 to 64.
         size: u32,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// R, 1 to [`MAX_SPOT_RADIUS`]: the most any block of a start's spawning space may be
         /// from the spot.
         radius: u32,
@@ -242,8 +242,8 @@ pub enum Kind {
         feature: String,
         /// Where.
         place: Place,
-        /// The biome their blocks must be in, if written: a full biome id, or `#` and a tag.
-        biome: Option<String>,
+        /// The biomes their blocks must be in, if written: full ids, or `#` and tags.
+        biome: Option<Names>,
         /// The heights they may be at, if written.
         heights: Option<Heights>,
     },
@@ -257,8 +257,8 @@ pub enum Kind {
         apart: u32,
         /// Where all of them are.
         place: Place,
-        /// The biome their blocks must be in, if written: a full biome id, or `#` and a tag.
-        biome: Option<String>,
+        /// The biomes their blocks must be in, if written: full ids, or `#` and tags.
+        biome: Option<Names>,
         /// The heights they may be at, if written.
         heights: Option<Heights>,
     },
@@ -283,7 +283,7 @@ pub enum Kind {
         /// Whether the biome must be present (`false` for `no biome`).
         present: bool,
         /// A full biome id.
-        biome: String,
+        biome: Names,
         /// Where.
         place: Place,
         /// The grid.
@@ -292,7 +292,7 @@ pub enum Kind {
     /// `biome BIOME covers P% place [sampling]`.
     Coverage {
         /// A full biome id.
-        biome: String,
+        biome: Names,
         /// P, 1 to 100.
         percent: u32,
         /// Where.
@@ -344,6 +344,54 @@ pub enum Kind {
     },
 }
 
+/// One or more structures, or one or more biomes, written `a | b | c` (ADR 0082): each a full
+/// id, or `#` and a full tag id, in the order written, none twice. A list means every
+/// structure or biome any of them names, as one tag would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Names(Vec<String>);
+
+impl Names {
+    /// The names, unless there are none or one is written twice.
+    pub fn new(names: Vec<String>) -> Option<Names> {
+        let repeated = names
+            .iter()
+            .enumerate()
+            .any(|(i, name)| names[..i].contains(name));
+        (!names.is_empty() && !repeated).then_some(Names(names))
+    }
+
+    /// A single name.
+    pub fn one(name: impl Into<String>) -> Names {
+        Names(vec![name.into()])
+    }
+
+    /// The names in the order written.
+    pub fn as_slice(&self) -> &[String] {
+        &self.0
+    }
+
+    /// The single name, if there's only one.
+    pub fn single(&self) -> Option<&str> {
+        match &self.0[..] {
+            [name] => Some(name),
+            _ => None,
+        }
+    }
+}
+
+/// The names joined by ` | `, as the canonical text writes a list.
+impl fmt::Display for Names {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, name) in self.0.iter().enumerate() {
+            if i > 0 {
+                write!(f, " | ")?;
+            }
+            write!(f, "{name}")?;
+        }
+        Ok(())
+    }
+}
+
 /// The item a loot constraint or target asks for: `ITEM [with ENCHANTMENT [LEVEL]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LootItem {
@@ -363,8 +411,8 @@ pub enum Region {
     NearStructure {
         /// R.
         radius: u32,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// Where the anchor's starts are.
         place: Place,
     },
@@ -443,7 +491,7 @@ impl fmt::Display for MaybeHeights {
 }
 
 /// ` in biome B` if written; nothing otherwise.
-struct MaybeBiome<'a>(Option<&'a str>);
+struct MaybeBiome<'a>(Option<&'a Names>);
 
 impl fmt::Display for MaybeBiome<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -566,7 +614,7 @@ impl fmt::Display for Kind {
             } => write!(
                 f,
                 "{count}feature {feature} {place}{}{}",
-                MaybeBiome(biome.as_deref()),
+                MaybeBiome(biome.as_ref()),
                 MaybeHeights(*heights)
             ),
             Kind::FeatureCluster {
@@ -579,7 +627,7 @@ impl fmt::Display for Kind {
             } => write!(
                 f,
                 "cluster {size} feature {feature} within {apart} of each other {place}{}{}",
-                MaybeBiome(biome.as_deref()),
+                MaybeBiome(biome.as_ref()),
                 MaybeHeights(*heights)
             ),
             Kind::Loot { count, item, place } => write!(f, "{count}loot {item} {place}"),
@@ -650,7 +698,7 @@ impl fmt::Display for Find {
                 f,
                 "find feature {feature} {}{}{}",
                 self.place,
-                MaybeBiome(biome.as_deref()),
+                MaybeBiome(biome.as_ref()),
                 MaybeHeights(*heights)
             )?,
             Target::Loot(item) => write!(f, "find loot {item} {}", self.place)?,

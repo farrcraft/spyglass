@@ -162,8 +162,8 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 ## Tasks
 
 - [x] ADR 0082: groups, lists and nested anchors; scoring a group by its best member; no NOT over groups, no groups in groups. Accepted before the group work.
-- [ ] Lists: the `|` token, the `Names` type, parsing, canonical text and errors (a duplicate name, a dangling `|`), with parser tests.
-- [ ] Lists: `StructureQuery::union` and `BiomeQuery::union`, and resolution, inference and the spot check, with tests on the fixture's tags and ties.
+- [x] Lists: the `|` token, the `Names` type, parsing, canonical text and errors (a duplicate name, a dangling `|`), with parser tests.
+- [x] Lists: `StructureQuery::union` and `BiomeQuery::union`, and resolution, inference and the spot check, with tests on the fixture's tags and ties.
 - [ ] Nested anchors: the recursive `Region`, depth limit, parsing, canonical text and errors.
 - [ ] Nested anchors: chain resolution with a dimension per level, conversion, End-link errors.
 - [ ] Nested anchors: evaluation with chain certainty, and hand-checked counts on the fixture, including a start that would be its own anchor two levels up.
@@ -203,4 +203,5 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 
 ## Notes
 
+- 2026-11-25: lists done. They resolve with the existing `StructureQuery::with` and a biome union in `search.rs`, so no new public `union` methods were needed. Testing them showed that a biome sample's feature was marked certain only when its cell wasn't tied, while its outcome already counted a tied cell whose candidates all match as certain; fixed, which also corrects tags.
 - 2026-11-22: drafted. The flat constraint list with an `Importance::Member` variant was chosen over a tree of statements. Every front end zips `constraints()` with `Evaluation::constraints`, and a variant makes the compiler find each place that assumed "not preferred" means required.

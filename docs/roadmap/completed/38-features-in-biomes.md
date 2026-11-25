@@ -25,7 +25,7 @@ The seed search can find "a mushroom island with a dungeon near its surface". [3
 Not in scope:
 
 - `in biome` on structures and loot. Structures already have biome presence nearby, and loot can follow once this is measured.
-- Biome anchors (`within R of biome B`). That's a nested anchor, for [35](../35-logic-in-queries.md).
+- Biome anchors (`within R of biome B`). That's a nested anchor, for [35](35-logic-in-queries.md).
 - Heights relative to the surface, as in [33](33-feature-heights.md).
 
 ## Exit criteria

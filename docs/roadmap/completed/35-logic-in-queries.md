@@ -1,17 +1,17 @@
 # 35. Logic in queries
 
-- Status: In progress
-- Depends on: [06](completed/06-seed-search.md), [16](completed/16-search-within-a-seed.md)
-- Plans: [m35-logic-in-queries](../plans/m35-logic-in-queries.md)
+- Status: Completed
+- Depends on: [06](06-seed-search.md), [16](16-search-within-a-seed.md)
+- Plans: [m35-logic-in-queries](../../plans/completed/m35-logic-in-queries.md)
 
 ## Goal
 
-A query can say "a village or a pillager outpost near spawn" and "a jungle or a bamboo jungle within 500", and anchors can nest, such as a fortress near a bastion near the spawn's portal. [ADR 0020](../adr/0020-search-query-language.md) left boolean logic out because it was harder to explain, to score ("what does a preferred `or` earn?") and to stage cheapest first, and it said nesting could come later. The Cubiomes Viewer has OR and NOT gates and a tree of conditions relative to each other ([prior-art.md](../research/prior-art.md#cubiomes-compared)), and people write queries that way.
+A query can say "a village or a pillager outpost near spawn" and "a jungle or a bamboo jungle within 500", and anchors can nest, such as a fortress near a bastion near the spawn's portal. [ADR 0020](../../adr/0020-search-query-language.md) left boolean logic out because it was harder to explain, to score ("what does a preferred `or` earn?") and to stage cheapest first, and it said nesting could come later. The Cubiomes Viewer has OR and NOT gates and a tree of conditions relative to each other ([prior-art.md](../../research/prior-art.md#cubiomes-compared)), and people write queries that way.
 
 ## Today
 
 - Each line is one constraint, and a query's lines must all hold. `no` already negates counts and biomes, so NOT over a single constraint mostly exists.
-- A structure anchor (`within R of STRUCTURE place`) is one level deep, and only in structure and slime counts ([search.md](../specs/search.md#grammar)).
+- A structure anchor (`within R of STRUCTURE place`) is one level deep, and only in structure and slime counts ([search.md](../../specs/search.md#grammar)).
 - Biome targets take one id or a tag. A tag works as an OR for biomes the game groups, but not for a set the user picks.
 - `find` has `here`, which is a one-level tree: each target, then the constraints relative to it.
 

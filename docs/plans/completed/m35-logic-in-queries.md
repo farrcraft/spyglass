@@ -1,9 +1,9 @@
 # m35. Logic in queries
 
-- Status: In progress
-- Milestone: [35. Logic in queries](../roadmap/35-logic-in-queries.md)
+- Status: Completed
+- Milestone: [35. Logic in queries](../../roadmap/completed/35-logic-in-queries.md)
 - Started: 2026-11-22
-- Completed: YYYY-MM-DD
+- Completed: 2026-11-25
 
 ## Goal
 
@@ -37,7 +37,7 @@ This plan covers all three exit criteria:
 
 ### The decision first
 
-[ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md) (amending [ADR 0020](../adr/0020-search-query-language.md)) records the forms and their meaning before code depends on them:
+[ADR 0082](../../adr/0082-groups-lists-and-nested-anchors-in-queries.md) (amending [ADR 0020](../../adr/0020-search-query-language.md)) records the forms and their meaning before code depends on them:
 
 - the group syntax and the scoring rule (a group scores as its best member);
 - that lists are unions, like a tag the user writes;
@@ -177,7 +177,7 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 - [x] CLI: text output and `--json` (`group`, `groups`), for `search` and `find`.
 - [x] Viewer: results with group headers, nested anchors' overlays, a new preset.
 - [x] Spec, guide and changelog (below).
-- [ ] `cargo xtask bench`: queries without the new forms take no longer.
+- [x] `cargo xtask bench`: queries without the new forms take no longer.
 
 ## Verification
 
@@ -203,6 +203,7 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 
 ## Notes
 
+- 2026-11-25: timed against the commit before this milestone (`452f12e`), release builds, alternating runs on 26.3. "Search, witch huts" on one thread, over eight runs a side, averaged 2,547 and 2,371 seeds a second before (unconfirmed, confirmed) and 2,467 and 2,208 after, with single runs from 2,000 to 3,150 on both sides; on all threads the lines were even, and "huts and preferences" was 2,308 against 2,189 on one thread and 20,571 against 21,921 on all. No difference shows beyond the machine's noise.
 - 2026-11-25: groups done. The group type is `AnyOf`, since `Group` was already the seed walk's. Three things came up:
   - A member that starts with a tag (`#minecraft:village …`) read as a comment, since a `#` starting a line opens one, and a group would have lost it silently. Inside a group only a `#` followed by a blank starts a comment now; the spec says so.
   - The CLI and the viewer paired the canonical text's lines with constraints one to one, which group lines break. `Query::text_lines` labels each line (find, constraint, group start, group end), and the front ends use it.

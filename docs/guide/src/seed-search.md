@@ -31,6 +31,19 @@ What you can ask for:
 - several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`;
 - several witch huts or ocean monuments that one spot is in range of, for a farm: `cluster 4 minecraft:swamp_hut within 128 of one spot`. Every block of each hut must be within 128 of the spot. The spot is in the place, and the answer gives it.
 
+For one of a few whole constraints, put them in a group, one on each line, without `require` or `prefer`. A group is met when any of them is, and scores as the best of them:
+
+```text
+require any of {
+  #minecraft:village within 300 of spawn
+  minecraft:pillager_outpost within 300 of spawn
+}
+prefer any of {
+  biome minecraft:cherry_grove within 500 of spawn
+  biome minecraft:flower_forest within 500 of spawn
+} weight 3
+```
+
 For either of a few structures or biomes, list them with `|` between: `minecraft:jungle | minecraft:bamboo_jungle`. A list counts as one thing, so `2 minecraft:swamp_hut | minecraft:igloo` is two structures of either kind, one of each included.
 
 Where:

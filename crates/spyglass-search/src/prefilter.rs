@@ -70,6 +70,8 @@ enum Filter {
     },
     /// At least `count` slime chunks in `area`.
     Slime { count: usize, area: Area },
+    /// Any of them: a required any-of group's members, each of which has a filter.
+    Any(Vec<Filter>),
 }
 
 /// Where a [`Filter::Starts`] counts.
@@ -185,20 +187,32 @@ fn sets_of(sets: &StructureSets, structures: &[usize]) -> Option<Vec<usize>> {
 impl Prefilter {
     /// The filters for `constraints`, all in the dimension `sets` are for, each with the
     /// structures it names, where the spawn is at most `spawn_reach` from (0, 0). Only required
-    /// "at least" constraints the lower 48 bits can refute get one.
+    /// "at least" constraints the lower 48 bits can refute get one. `groups` lists each required
+    /// any-of group whose members are all here, by index into `constraints`: it gets a filter
+    /// only when every member does, since a seed may meet it through any one (ADR 0082).
     pub fn new(
         sets: &StructureSets,
         constraints: &[Constraint],
         named: &[Named<'_>],
+        groups: &[Vec<usize>],
         spawn_reach: u32,
     ) -> Prefilter {
-        let filters: Vec<Filter> = constraints
+        let mut filters: Vec<Filter> = constraints
             .iter()
             .zip(named)
             .filter(|(c, _)| c.importance == Importance::Required)
             .filter_map(|(c, named)| Self::filter(sets, &c.kind, named, spawn_reach))
             .collect();
+        // Only a top-level spot drives the walk: a group's spot doesn't rule out the seeds its
+        // other members meet.
         let walk = filters.iter().find_map(|f| Self::spot_walk(sets, f));
+        filters.extend(groups.iter().filter_map(|members| {
+            members
+                .iter()
+                .map(|&i| Self::filter(sets, &constraints[i].kind, &named[i], spawn_reach))
+                .collect::<Option<Vec<Filter>>>()
+                .map(Filter::Any)
+        }));
         Prefilter { filters, walk }
     }
 
@@ -357,14 +371,29 @@ impl Prefilter {
     /// cluster needs a group of `size` possible chunks, since any real group is made of them.
     pub fn accepts(&self, sets: &StructureSets, seed: i64) -> bool {
         let placements = sets.seed_placements(seed);
-        self.filters.iter().all(|f| match f {
+        self.filters
+            .iter()
+            .all(|f| Self::passes(f, sets, &placements, seed))
+    }
+
+    /// Whether `seed`, whose placements are `placements`, may meet `filter`'s constraint.
+    fn passes(
+        filter: &Filter,
+        sets: &StructureSets,
+        placements: &SeedPlacements<'_>,
+        seed: i64,
+    ) -> bool {
+        match filter {
+            Filter::Any(members) => members
+                .iter()
+                .any(|f| Self::passes(f, sets, placements, seed)),
             Filter::Starts {
                 count,
                 sets: targets,
                 region: Within::Area(area),
             } => {
                 let (min, max) = area.bounds();
-                possible_starts(sets, &placements, targets, min, max)
+                possible_starts(sets, placements, targets, min, max)
                     .filter(|s| area.contains(s.position))
                     .nth(count - 1)
                     .is_some()
@@ -379,15 +408,15 @@ impl Prefilter {
                 let (innermost, outer) = links.split_last().expect("one anchor at least");
                 let (min, max) = area.bounds();
                 let mut anchors: Vec<Start> =
-                    possible_starts(sets, &placements, &innermost.sets, min, max)
+                    possible_starts(sets, placements, &innermost.sets, min, max)
                         .filter(|s| area.contains(s.position))
                         .collect();
                 let mut radius = innermost.radius;
                 for link in outer.iter().rev() {
-                    anchors = near(sets, &placements, &link.sets, &anchors, radius).collect();
+                    anchors = near(sets, placements, &link.sets, &anchors, radius).collect();
                     radius = link.radius;
                 }
-                near(sets, &placements, targets, &anchors, radius)
+                near(sets, placements, targets, &anchors, radius)
                     .nth(count - 1)
                     .is_some()
             }
@@ -398,7 +427,7 @@ impl Prefilter {
                 area,
             } => {
                 let (min, max) = area.bounds();
-                let points: Vec<[i32; 2]> = possible_starts(sets, &placements, targets, min, max)
+                let points: Vec<[i32; 2]> = possible_starts(sets, placements, targets, min, max)
                     .map(|s| s.position)
                     .filter(|&p| area.contains(p))
                     .collect();
@@ -417,7 +446,7 @@ impl Prefilter {
                 let (min, max) = area.bounds();
                 let boxes: Vec<BoundingBox> = possible_starts(
                     sets,
-                    &placements,
+                    placements,
                     targets,
                     min.map(|c| c - widen),
                     max.map(|c| c + widen),
@@ -455,7 +484,7 @@ impl Prefilter {
                     .nth(count - 1)
                     .is_some()
             }
-        })
+        }
     }
 }
 

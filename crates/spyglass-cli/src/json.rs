@@ -782,6 +782,7 @@ pub struct FindMatch<'a> {
     pub score: u64,
     pub verdict: &'static str,
     pub constraints: Vec<ConstraintAnswer<'a>>,
+    pub groups: Vec<GroupAnswer>,
 }
 
 #[derive(Serialize)]
@@ -799,6 +800,7 @@ pub struct SearchHit<'a> {
     pub score: u64,
     pub verdict: &'static str,
     pub constraints: Vec<ConstraintAnswer<'a>>,
+    pub groups: Vec<GroupAnswer>,
 }
 
 #[derive(Serialize)]
@@ -806,10 +808,22 @@ pub struct ConstraintAnswer<'a> {
     pub constraint: &'a str,
     pub dimension: &'static str,
     pub required: bool,
+    pub group: Option<usize>,
     pub outcome: &'static str,
     pub best: u32,
     pub worst: u32,
     pub features: Vec<FeatureAnswer<'a>>,
+}
+
+/// An any-of group's answer ([`ConstraintAnswer::group`] names it by index).
+#[derive(Serialize)]
+pub struct GroupAnswer {
+    pub required: bool,
+    pub weight: Option<u32>,
+    pub outcome: &'static str,
+    pub best: u32,
+    pub worst: u32,
+    pub members: Vec<usize>,
 }
 
 #[derive(Serialize)]

@@ -1,6 +1,7 @@
 //! A query's syntax tree and its canonical text (`docs/specs/search.md`).
 
 use std::fmt;
+use std::ops::Range;
 
 use spyglass_data::dimension::Dimension;
 
@@ -35,6 +36,8 @@ pub const MAX_HEIGHT: i32 = 4096;
 pub const MAX_SPOT_RADIUS: u32 = 256;
 /// The most structure anchors a region may chain, one within a radius of the next (ADR 0082).
 pub const MAX_ANCHORS: usize = 3;
+/// The fewest and the most members an any-of group may have (ADR 0082).
+pub const GROUP_MEMBERS: std::ops::RangeInclusive<usize> = 2..=16;
 /// How far apart a `find` query's biome and point matches are unless it says `apart`.
 pub const DEFAULT_APART: u32 = 256;
 /// The most blocks a feature count's place, or a `find` line's feature place, may span on each
@@ -49,15 +52,30 @@ pub const MAX_LOOT_SIDE: u32 = 2048;
 /// The highest enchantment level a loot item may ask for.
 pub const MAX_ENCHANTMENT_LEVEL: u32 = 255;
 
-/// A parsed query: its `find` line, if any, and its constraints in order.
+/// A parsed query: its `find` line, if any, its constraints in order, and its any-of groups.
 #[derive(Debug, Clone)]
 pub struct Query {
     /// The `find` line's number and what it asks for, if there is one.
     find: Option<(usize, Find)>,
-    /// The constraints, in the order written.
+    /// The constraints, in the order written, groups' members included.
     constraints: Vec<Constraint>,
     /// Each constraint's line, from 1, by index into `constraints`.
     lines: Vec<usize>,
+    /// The any-of groups, in the order written.
+    groups: Vec<AnyOf>,
+}
+
+/// `require any of { … }` or `prefer any of { … } [weight N]`: one member constraint per line,
+/// met when one of them is, and scored as the best of them (ADR 0082).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnyOf {
+    /// Required, or preferred with a weight; never [`Importance::Member`].
+    pub importance: Importance,
+    /// Its members, by index into [`Query::constraints`]: 2 to 16 of them, in the order
+    /// written. Each has [`Importance::Member`] with this group's index.
+    pub members: Range<usize>,
+    /// The lines of its `{` and its `}`, from 1.
+    pub lines: [usize; 2],
 }
 
 impl Query {
@@ -69,6 +87,7 @@ impl Query {
             find: parsed.find,
             constraints,
             lines,
+            groups: parsed.groups,
         })
     }
 
@@ -94,6 +113,12 @@ impl Query {
         &self.lines
     }
 
+    /// The any-of groups, in the order written; their members are among the
+    /// [`constraints`](Self::constraints).
+    pub fn groups(&self) -> &[AnyOf] {
+        &self.groups
+    }
+
     /// Forgets the dimension written on constraint `index`, as the canonical text does when
     /// it's the one inferred (`docs/specs/search.md#dimensions`). False if there's no such
     /// constraint.
@@ -105,14 +130,60 @@ impl Query {
     }
 }
 
-/// The canonical text: the `find` line, then one constraint per line, each ending in a newline.
+/// What a line of a query's canonical text is ([`Query::text_lines`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextLine {
+    /// The `find` line.
+    Find,
+    /// A constraint, by index into [`Query::constraints`]: on its own, or a group's member.
+    Constraint(usize),
+    /// A group's `require any of {` or `prefer any of {`, by index into [`Query::groups`].
+    GroupStart(usize),
+    /// A group's `}`, with its weight if it isn't 1.
+    GroupEnd(usize),
+}
+
+impl Query {
+    /// The canonical text's lines, each with what it is: the `find` line, then one constraint
+    /// per line, a group's members indented by two spaces between its `{` and `}` lines.
+    pub fn text_lines(&self) -> Vec<(TextLine, String)> {
+        let mut out = Vec::new();
+        if let Some(find) = self.find() {
+            out.push((TextLine::Find, find.to_string()));
+        }
+        for (i, c) in self.constraints.iter().enumerate() {
+            let Importance::Member { group: g } = c.importance else {
+                out.push((TextLine::Constraint(i), c.to_string()));
+                continue;
+            };
+            let group = &self.groups[g];
+            if i == group.members.start {
+                let word = match group.importance {
+                    Importance::Required => "require",
+                    _ => "prefer",
+                };
+                out.push((TextLine::GroupStart(g), format!("{word} any of {{")));
+            }
+            out.push((TextLine::Constraint(i), format!("  {c}")));
+            if i + 1 == group.members.end {
+                let end = match group.importance {
+                    Importance::Preferred { weight } if weight != 1 => {
+                        format!("}} weight {weight}")
+                    }
+                    _ => "}".to_string(),
+                };
+                out.push((TextLine::GroupEnd(g), end));
+            }
+        }
+        out
+    }
+}
+
+/// The canonical text: [`Query::text_lines`], each ending in a newline.
 impl fmt::Display for Query {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(find) = self.find() {
-            writeln!(f, "{find}")?;
-        }
-        for c in &self.constraints {
-            writeln!(f, "{c}")?;
+        for (_, line) in self.text_lines() {
+            writeln!(f, "{line}")?;
         }
         Ok(())
     }
@@ -187,6 +258,12 @@ pub enum Importance {
     Preferred {
         /// 1 to 1,000; 1 when not written.
         weight: u32,
+    },
+    /// A member of an any-of group, which adds nothing on its own: the group is required or
+    /// preferred, and its outcome and score are its best member's (ADR 0082).
+    Member {
+        /// The group's index in [`Query::groups`].
+        group: usize,
     },
 }
 
@@ -586,6 +663,7 @@ impl fmt::Display for Constraint {
         match self.importance {
             Importance::Required => write!(f, "require ")?,
             Importance::Preferred { .. } => write!(f, "prefer ")?,
+            Importance::Member { .. } => {}
         }
         if let Some(d) = self.dimension {
             write!(f, "{} ", keyword(d))?;

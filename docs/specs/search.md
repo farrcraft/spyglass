@@ -8,13 +8,13 @@ These are spyglass's own semantics, not the game's: the game has no seed search.
 
 ## The language
 
-UTF-8 text, one constraint per line, after an optional `find` line ([below](#searching-within-a-seed)). Blank lines are ignored.
+UTF-8 text, one constraint per line, after an optional `find` line ([below](#searching-within-a-seed)), and any-of groups of constraints over several lines ([below](#any-of-groups)). Blank lines are ignored.
 
 ### Tokens
 
 - Tokens are separated by spaces or tabs.
-- A **comment** runs from a `#` to the end of the line when the `#` is the first non-blank character of the line, or is followed by a space, a tab or the end of the line. Otherwise `#` begins a structure tag.
-- **Keywords** are lowercase: `require`, `prefer`, `weight`, `no`, `cluster`, `within`, `of`, `each`, `other`, `one`, `spot`, `in`, `to`, `spawn`, `slime`, `biome`, `feature`, `loot`, `with`, `covers`, `at`, `y`, `step`, `height`, `flat`, `find`, `here`, `apart`, `point`, and the dimensions `overworld`, `nether` and `end`. A keyword is never read as an id; write such an id with its namespace (`minecraft:spawn`).
+- A **comment** runs from a `#` to the end of the line when the `#` is followed by a space, a tab or the end of the line, or, outside a group, is the first non-blank character of the line. Otherwise `#` begins a tag. Inside a group a member may start with a tag (`#minecraft:village within 300 of spawn`), so a comment there needs the space: `# like this`.
+- **Keywords** are lowercase: `require`, `prefer`, `weight`, `no`, `cluster`, `within`, `of`, `each`, `other`, `one`, `spot`, `in`, `to`, `spawn`, `slime`, `biome`, `feature`, `loot`, `with`, `covers`, `at`, `y`, `step`, `height`, `flat`, `find`, `here`, `apart`, `point`, `any`, and the dimensions `overworld`, `nether` and `end`. A keyword is never read as an id; write such an id with its namespace (`minecraft:spawn`).
 - An **integer** is decimal digits, with a leading `-` where a signed value is allowed (coordinates and `y`).
 - A **point** is `X,Z`: two integers and a comma, no spaces.
 - A **percentage** is an integer followed by `%`.
@@ -30,6 +30,9 @@ target      = STRUCTURE | "biome" BIOME | "feature" FEATURE | "loot" item | "poi
 find-place  = "within" INT | place
 statement   = "require" [ dimension ] constraint
             | "prefer" [ dimension ] constraint [ "weight" INT ]
+            | "require" "any" "of" "{" NEWLINE member { member } "}"
+            | "prefer" "any" "of" "{" NEWLINE member { member } "}" [ "weight" INT ]
+member      = [ dimension ] constraint NEWLINE
 dimension   = "overworld" | "nether" | "end"
 
 constraint  = [ count ] STRUCTURE region
@@ -56,13 +59,13 @@ heights     = "at" "y" INT [ "to" INT ]
 in-biome    = "in" "biome" BIOME
 ```
 
-`STRUCTURE` and `BIOME` are each a single name or a [list](#tokens). A missing count means 1. Structure anchors (`within R of STRUCTURE region`) are allowed only in structure and slime counts, and chain at most three deep: an anchor's region may be another anchor, and the innermost ends in a place ([ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md)). A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only.
+`STRUCTURE` and `BIOME` are each a single name or a [list](#tokens). A missing count means 1. Structure anchors (`within R of STRUCTURE region`) are allowed only in structure and slime counts, and chain at most three deep: an anchor's region may be another anchor, and the innermost ends in a place ([ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md)). A query has at most one `find` line, before every constraint; `here` is allowed only after one, and never in the `find` line itself. Sampling in a `find` line is for biome and point targets only, and a biome and heights for feature targets only. A group's `{` ends its line and its `}` starts one, followed only by a preferred group's `weight`; its members have no `require`, `prefer` or `weight` of their own, and groups don't nest.
 
 ### Limits
 
 - Coordinates and cluster distances: magnitude at most 30,000,000 (the world border).
 - Places: a box at most 65,536 blocks on a side, a radius at most 32,767 (so a disc's bounding box fits the same limit), including the radius around each structure anchor. Every count a query asks for is then over a bounded area.
-- Counts: 1 to 10,000. Cluster sizes: 2 to 64. A spot's radius: 1 to 256 ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
+- Counts: 1 to 10,000. Cluster sizes: 2 to 64. A group's members: 2 to 16. A spot's radius: 1 to 256 ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). Weights: 1 to 1,000. Percentages: 1 to 100. `step`: 1 to 4,096.
 - `y`: within the dimension's build height (−64 to 319 in the 26.3 Overworld), at both ends of a feature's heights.
 - A biome constraint's grid, and a `find` line's biome or point grid, counted over its place's bounding box, has at most 1,048,576 points.
 - Flower fields: a size of 1 to 16,777,216 blocks, and at most 1,048,576 samples: the grid's points over its place's bounding box, times the heights it tries.
@@ -76,7 +79,7 @@ Anything else is an error naming the line and column.
 
 ### Canonical form
 
-Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, single spaces, no comments, ids with their namespace, a list's names in the order written with `|` between them (a space either side), the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
+Every query has a canonical text, which parses back to the same query: the `find` line first (`within R` without `of` when it's around the origin, `apart` only when it isn't the target's default), then one constraint per line in the original order, a group as `require any of {` or `prefer any of {`, its members each on a line indented by two spaces, and `}` (followed by `weight N` when N isn't 1), single spaces, no comments, ids with their namespace, a list's names in the order written with `|` between them (a space either side), the count only when it isn't 1, `at y` and `step` only when they aren't the defaults, a feature's `in biome` after its place and before its heights, its heights lower first with `to B` only when B isn't A, `weight` only when it isn't 1, the dimension only when it isn't the [inferred](#dimensions) one, and a newline after each line. Front ends show this text where they echo a query (`--json`, the viewer's results).
 
 ### Example
 
@@ -153,6 +156,31 @@ A list names every structure, or every biome, that any of its names does, as one
 require biome minecraft:jungle | minecraft:bamboo_jungle within 500 of spawn
 prefer minecraft:swamp_hut | minecraft:igloo within 300 of spawn
 ```
+
+### Any-of groups
+
+A group holds when any of its members does ([ADR 0082](../adr/0082-groups-lists-and-nested-anchors-in-queries.md)):
+
+```text
+# A village or an outpost near the spawn, and one of two kinds of flower biome if there's one.
+require any of {
+  #minecraft:village within 300 of spawn
+  minecraft:pillager_outpost within 300 of spawn
+}
+prefer any of {
+  biome minecraft:cherry_grove within 500 of spawn
+  biome minecraft:flower_forest within 500 of spawn
+} weight 3
+```
+
+A group is a statement, as a line is: a required group is one required constraint, and a preferred group adds its weight times its satisfaction. Its members are judged as constraints on their own ([Outcomes](#outcomes)), each in its own dimension, but add nothing themselves:
+
+- **Outcome**: its best member's. Met if any member is met, possibly met if none is met and one is possibly met, failed if every member failed.
+- **Satisfaction**, in each case: the highest of its members' satisfactions in that case. The best case's and the worst case's may be different members'.
+
+So a group is worth what its best member alone would be, and a second member that holds adds nothing: separate `prefer` lines are for wanting several things. Confirming narrows each member, so it narrows the highest of them too, and [confirmed mode](#confirmed-mode)'s rule holds for groups.
+
+Between a list and a group: a list is one count over every name (`2 a | b` holds with one of each), a group a choice between whole constraints (`2 a` or `2 b`). For a count of one they agree.
 
 ## Dimensions
 
@@ -325,7 +353,7 @@ Every division below rounds down.
 
 `confirm` (in `SearchOptions`, and an argument of `Session::evaluate`) decides structure starts with each seed's terrain, as [locate](locate.md#confirmed-mode) does. The query language doesn't change. Confirmed, a start is a candidate only behind a tied biome cell or a platform-dependent ring position; those and a platform-dependent spawn are what keeps a constraint possibly met.
 
-Terrain only removes candidates or makes them certain, so it only narrows each constraint: its confirmed best case is no better than its unconfirmed one, and its confirmed worst case no worse, in what holds and in satisfaction (cluster sizes included, since the largest group of a subset is no larger). The fast path relies on this. Confirmed, it first checks the required constraints unconfirmed, in their best case; a seed that fails there fails confirmed, and its terrain is never bound. The rest runs confirmed, and gives the same answer as the plain confirmed evaluation.
+Terrain only removes candidates or makes them certain, so it only narrows each constraint: its confirmed best case is no better than its unconfirmed one, and its confirmed worst case no worse, in what holds and in satisfaction (cluster sizes included, since the largest group of a subset is no larger). The fast path relies on this. Confirmed, it first checks the required statements unconfirmed, in their best case; a seed that fails there fails confirmed, and its terrain is never bound. The rest runs confirmed, and gives the same answer as the plain confirmed evaluation.
 
 ### Feature cost
 
@@ -335,11 +363,13 @@ Features are the costliest constraints, so they're checked last, after terrain, 
 
 Loot counts are checked after features, smallest place first, and decided the same way: every chunk of the place, or beside it, that a container structure's pieces or a container feature's tries reach is placed (`Session::containers_holding`; a dungeon only when its table could hold the item), once per evaluation for each item, and the fast path stops once at least N are found or one breaks `no`.
 
+**Groups** are checked at their costliest member's place, since failing one means judging every member, and their members cheapest first. The fast path keeps a required group as soon as one member is kept in the case the search keeps, and judges a preferred group's members until one reaches 1,000. The placement prefilter rejects a seed for a required group only when every member's own filter would: a group gets a filter only when all its members are in one dimension and each has one, so a biome member, which no lower bits decide, leaves the group unfiltered. A spot inside a group never drives the [walk](#seed-sources), which only the query's own required spots do.
+
 Pairs of tries aren't filtered before placing. After a dungeon's first try that the terrain doesn't rule out, the next tries' positions depend on what it drew, so a chunk that's kept could hold a pair anywhere in it: tries rule out only what ruling out chunks already does.
 
 ## Verdict and ranking
 
-A seed's **verdict** is failed if any required constraint failed, possibly met if any is possibly met and none failed, and met otherwise (including when there are no required constraints). A search reports a seed when its verdict is met, or possibly met outside certain mode.
+A seed's **verdict** is failed if any required statement (a constraint or a group) failed, possibly met if any is possibly met and none failed, and met otherwise (including when there are no required statements). A search reports a seed when its verdict is met, or possibly met outside certain mode.
 
 Reported seeds are ranked by score, highest first, then by their index in the seed source, lowest first. This is a total order. A search keeps the first `top` seeds in it.
 
@@ -406,8 +436,8 @@ Nothing in the semantics depends on floating point: positions, distances and sco
 ## Testing
 
 - **Language**: every example in this spec parses; canonical text parses back to the same query; malformed input gives an error with a line and column, never a panic.
-- **Evaluation**: hand-checked answers for each constraint form on fixture bundles, including candidates, tied cells, a platform-dependent spawn and certain mode.
-- **The fast path**: for every seed in test ranges, the placement prefilter never rejects a seed the plain evaluation reports, and the fast check's verdict and score equal the plain evaluation's, confirmed or not. Confirming must narrow every result, as above.
+- **Evaluation**: hand-checked answers for each constraint form on fixture bundles, including candidates, tied cells, a platform-dependent spawn and certain mode. Groups' outcomes and scores against their members', for every mix of outcomes, required and preferred, with the best and worst cases from different members; lists against the union of their names' starts and tied cells; chained anchors against a loop over each level's starts.
+- **The fast path**: for every seed in test ranges, the placement prefilter never rejects a seed the plain evaluation reports, and the fast check's verdict and score equal the plain evaluation's, confirmed or not, for queries with groups, lists and chained anchors too, on the fixture and, ignored, on the real 26.3 world and game. Confirming must narrow every result, as above.
 - **Dimensions**: on a fixture bundle with an Overworld and a Nether, inference, written dimensions and canonical text, every error above, a world's queries against a game's, and a `spawn` anchor in the Nether counting exactly the starts around the Overworld spawn divided by 8. The fast path and prefilter checks above run over queries that span both dimensions, with anchors converted both ways; an ignored test repeats them on the real 26.3 game, Nether and End queries included, confirmed or not.
 - **Determinism**: equal results for 1, 2 and 8 threads, and for a range run whole or in two parts.
 - **Features** (ignored, on the real bundle): `crates/spyglass/tests/feature_search.rs` checks a feature count's and a cluster's answers against `features_in`, the fast path against `evaluate` in both modes, a `find` query's feature targets against a plain loop that never counts a target around itself, and counts and targets in a biome against every chunk of the place placed and filtered by `Session::biome_at_block`, around seed 1's mushroom island. `crates/spyglass-biome/tests/search.rs` checks `ColumnScan` against every quart's lookup, on the fixture (ties included) and, ignored, on the real bundle. `crates/spyglass/tests/features.rs` runs the seed search for two dungeons near the spawn, in certain mode, and checks each pair against the game's decoration in the feature golden files ([oracle.md](oracle.md#feature-golden-files)).

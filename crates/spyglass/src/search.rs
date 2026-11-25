@@ -9,13 +9,13 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use spyglass_search::{
-    Anchor, Heights, Kind, LootItem, Named, Names, Place, Prefilter, Query, Region, RunOptions,
-    SPAWN_REACH, Target as FindTarget,
+    Anchor, Heights, Importance, Kind, LootItem, Named, Names, Place, Prefilter, Query, Region,
+    RunOptions, SPAWN_REACH, Target as FindTarget,
 };
 use spyglass_structure::PlacementKind;
 
 use evaluate::Sessions;
-pub use evaluate::{ConstraintResult, Evaluation, Feature, FoundSpot, Outcome};
+pub use evaluate::{ConstraintResult, Evaluation, Feature, FoundSpot, GroupResult, Outcome};
 pub use find::{FindMatch, FindOptions, FindOutcome, FindProgress, MAX_FIND_TARGETS};
 pub use spyglass_search::{
     Hit as RankedSeed, Progress as SearchProgress, SeedSource, Stop, Throttle as SearchThrottle,
@@ -37,10 +37,21 @@ pub struct SearchQuery {
     resolved: Vec<Resolved>,
     /// Necessary conditions on the seed's lower 48 bits, in each dimension that has any.
     prefilters: Vec<(Dimension, Prefilter)>,
-    /// Constraint indices, cheapest to check first.
-    order: Vec<usize>,
+    /// The statements, cheapest to check first.
+    order: Vec<Statement>,
+    /// Each any-of group's members, by constraint index, cheapest to check first.
+    members: Vec<Vec<usize>>,
     /// A `find` query's target, resolved.
     find: Option<Found>,
+}
+
+/// A query's statement: a constraint on its own line, or an any-of group (ADR 0082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Statement {
+    /// A constraint, by index; never a group's member.
+    One(usize),
+    /// A group, by index into `Query::groups`.
+    AnyOf(usize),
 }
 
 /// A `find` line's target, resolved: what's looked for, and the dimension it's in.
@@ -606,7 +617,29 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 scope.world(Dimension::Overworld)?.coordinate_scale() / world.coordinate_scale();
             (f64::from(SPAWN_REACH) * scale).ceil() as u32 + 2
         };
-        let prefilter = Prefilter::new(&world.sets, &subset, &named, reach);
+        // The required groups whose members are all here, by index into the subset.
+        let groups: Vec<Vec<usize>> = query
+            .groups()
+            .iter()
+            .filter(|g| g.importance == Importance::Required)
+            .filter(|g| {
+                g.members
+                    .clone()
+                    .all(|i| resolved[i].dimension == dimension)
+            })
+            .map(|g| {
+                g.members
+                    .clone()
+                    .map(|i| {
+                        in_dimension
+                            .iter()
+                            .position(|&j| j == i)
+                            .expect("a member in this dimension")
+                    })
+                    .collect()
+            })
+            .collect();
+        let prefilter = Prefilter::new(&world.sets, &subset, &named, &groups, reach);
         if !prefilter.is_empty() {
             prefilters.push((dimension, prefilter));
         }
@@ -614,14 +647,42 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
     let costs = (0..resolved.len())
         .map(|i| cost(scope, &constraints[i].kind, &resolved[i]))
         .collect::<Result<Vec<_>>>()?;
-    let mut order: Vec<usize> = (0..resolved.len()).collect();
-    order.sort_by_key(|&i| costs[i]);
+    // A group costs what its costliest member does, since failing it means judging them all;
+    // its members are judged cheapest first.
+    let mut members: Vec<Vec<usize>> = query
+        .groups()
+        .iter()
+        .map(|g| g.members.clone().collect())
+        .collect();
+    for m in &mut members {
+        m.sort_by_key(|&i| costs[i]);
+    }
+    let mut order: Vec<Statement> = Vec::new();
+    for (i, c) in constraints.iter().enumerate() {
+        match c.importance {
+            Importance::Member { group } => {
+                if query.groups()[group].members.start == i {
+                    order.push(Statement::AnyOf(group));
+                }
+            }
+            _ => order.push(Statement::One(i)),
+        }
+    }
+    order.sort_by_key(|&s| match s {
+        Statement::One(i) => costs[i],
+        Statement::AnyOf(g) => members[g]
+            .iter()
+            .map(|&i| costs[i])
+            .max()
+            .expect("a group has members"),
+    });
     Ok(SearchQuery {
         worlds,
         query,
         resolved,
         prefilters,
         order,
+        members,
         find,
     })
 }
@@ -1016,7 +1077,7 @@ mod tests {
     }
 
     /// Queries the prefilter has something to say about, and some it doesn't.
-    const QUERIES: [&str; 11] = [
+    const QUERIES: [&str; 14] = [
         "require 3 hut within 150 of 40,-30\nprefer 2 tower within 300 of 0,0",
         "require 2 tower within 150 of hut in -400,-400 to 0,0\nprefer no hut within 100 of -50,0",
         "require cluster 3 hut within 120 of each other in -300,-300 to 300,300",
@@ -1028,6 +1089,9 @@ mod tests {
         "require 3 hut | tower within 150 of 40,-30\nprefer tower | monument within 200 of hut | tower in -300,-300 to 0,0",
         "require 2 tower within 150 of hut within 200 of tower in -400,-400 to 0,0\nprefer hut within 100 of tower within 100 of hut within 100 of spawn",
         "require slime within 100 of hut within 150 of tower | hut within 300 of spawn",
+        "require any of {\n3 hut within 150 of 40,-30\n2 tower within 100 of -50,0\n}\nprefer any of {\n2 tower within 300 of 0,0\nhut within 100 of tower in -200,-200 to 0,0\n} weight 3",
+        "require any of {\ncluster 3 hut within 90 of one spot within 200 of 60,-40\nbiome plains covers 90% within 100 of spawn step 32\n}\nprefer 2 tower within 300 of 0,0",
+        "require any of {\nno hut within 100 of spawn\n4 hut within 100 of spawn\n}\nrequire any of {\n16 slime in -100,-100 to 100,100\nmonument within 300 of 0,0\n}",
     ];
 
     /// Terrain only narrows a result: the confirmed best case is no better than the
@@ -1136,6 +1200,45 @@ mod tests {
                 .collect::<Vec<_>>(),
             [Dimension::Overworld, Dimension::Nether]
         );
+    }
+
+    #[test]
+    fn a_group_is_prefiltered_only_when_every_member_is() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let tight = "require any of {\n3 tower within 60 of -50,0\n3 hut within 60 of 40,-30\n}";
+        let query = world.search_query(tight).unwrap();
+        assert_eq!(query.prefilters.len(), 1);
+        let rejected: Vec<i64> = (0..400).filter(|&s| !accepts(&world, &query, s)).collect();
+        assert!(
+            rejected.len() > 50,
+            "the group rejected only {}",
+            rejected.len()
+        );
+        // Each member's own filter rejects at least those seeds, so the group never rejects a
+        // seed one of them accepts.
+        for member in [
+            "require 3 tower within 60 of -50,0",
+            "require 3 hut within 60 of 40,-30",
+        ] {
+            let alone = world.search_query(member).unwrap();
+            assert!(rejected.iter().all(|&s| !accepts(&world, &alone, s)));
+        }
+        // A member without a filter, here a biome, means any seed may meet the group.
+        let query = world
+            .search_query(
+                "require any of {\n3 tower within 60 of -50,0\nbiome plains within 10 of 0,0\n}",
+            )
+            .unwrap();
+        assert!(query.prefilters.is_empty());
+        // A spot in a group doesn't walk.
+        let query = world
+            .search_query(
+                "require any of {\ncluster 3 hut within 90 of one spot within 200 of 60,-40\n\
+                 3 tower within 60 of -50,0\n}",
+            )
+            .unwrap();
+        assert!(query.prefilters.iter().all(|(_, p)| p.walk().is_none()));
     }
 
     #[test]
@@ -1377,7 +1480,7 @@ mod tests {
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors
     /// in the other dimension both ways, a tag picked by its written dimension, and constraints
     /// in each dimension side by side.
-    const GAME_QUERIES: [&str; 7] = [
+    const GAME_QUERIES: [&str; 8] = [
         "require 2 fort within 200 of spawn\nprefer tower within 300 of spawn",
         "require fort within 40 of tower within 400 of 0,0\nrequire 2 fort in 0,0 to 47,47",
         "require tower within 300 of fort in -50,-50 to 50,50\nprefer 2 hut within 300 of fort within 60 of 0,0",
@@ -1385,6 +1488,7 @@ mod tests {
         "require 3 slime in -64,-64 to 64,64\nrequire biome nether_wastes within 50 of spawn\nprefer no fort within 30 of 10,10",
         "require 3 fort within 50 of spawn\nrequire 2 hut within 200 of spawn\nprefer 2 fort within 30 of fort within 80 of spawn",
         "require fort within 40 of tower within 300 of fort within 100 of 0,0\nprefer hut within 300 of fort | tower within 40 of fort within 60 of 0,0",
+        "require any of {\n2 fort within 100 of spawn\noverworld 2 hut within 150 of spawn\n}\nprefer any of {\nnether 3 fort in 0,0 to 47,47\ntower within 100 of 0,0\n} weight 4",
     ];
 
     /// [`fast_path_agrees`] for a game: every query's prefilters in every dimension, and
@@ -1508,7 +1612,26 @@ mod tests {
                  require tower within 100 of 0,0",
             )
             .unwrap();
-        assert_eq!(query.order, [5, 3, 2, 4, 1, 0]);
+        let one = Statement::One;
+        assert_eq!(
+            query.order,
+            [one(5), one(3), one(2), one(4), one(1), one(0)]
+        );
+
+        // A group is placed at its costliest member, and its members are judged cheapest
+        // first.
+        let query = world
+            .search_query(
+                "require any of {\n\
+                 biome plains within 300 of 0,0\n\
+                 tower within 100 of 0,0\n\
+                 }\n\
+                 require biome plains within 30 of 0,0\n\
+                 require hut within 100 of spawn",
+            )
+            .unwrap();
+        assert_eq!(query.order, [one(3), one(2), Statement::AnyOf(0)]);
+        assert_eq!(query.members, [vec![1, 0]]);
     }
 
     #[test]
@@ -1524,6 +1647,9 @@ mod tests {
             "require 2 #minecraft:ocean_ruin within 200 of 0,0\nrequire 3 slime in -64,-64 to 64,64",
             "require minecraft:stronghold within 1500 of 0,0\nprefer minecraft:trial_chambers within 500 of 0,0",
             "require cluster 2 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0\nprefer cluster 3 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0",
+            "require any of {\n#minecraft:village within 300 of spawn\nminecraft:pillager_outpost within 300 of spawn\n}\nprefer any of {\nbiome minecraft:cherry_grove within 500 of spawn step 32\nbiome minecraft:jungle | minecraft:bamboo_jungle within 500 of spawn step 32\n} weight 3",
+            "require 2 minecraft:swamp_hut | minecraft:igloo within 1200 of 0,0\nprefer #minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of 0,0",
+            "require any of {\ncluster 2 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0\n3 #minecraft:ocean_ruin within 300 of 0,0\n}",
         ];
         let queries: Vec<SearchQuery> = queries
             .iter()
@@ -1577,6 +1703,8 @@ mod tests {
             "require minecraft:fortress within 150 of #minecraft:village within 1200 of spawn",
             "require 2 minecraft:nether_fossil within 100 of 0,0\nprefer biome minecraft:soul_sand_valley within 200 of spawn step 32",
             "require 3 minecraft:fortress in 0,0 to 600,600\nprefer minecraft:end_city within 2000 of 0,0",
+            "require any of {\nminecraft:fortress within 200 of spawn\nminecraft:bastion_remnant within 200 of spawn\n}\nprefer minecraft:fortress within 200 of #minecraft:village within 300 of minecraft:pillager_outpost within 1500 of spawn",
+            "prefer any of {\nminecraft:end_city within 1500 of 0,0\nnether minecraft:fortress | minecraft:bastion_remnant within 300 of 0,0\n} weight 2",
         ];
         let queries: Vec<SearchQuery> = queries
             .iter()

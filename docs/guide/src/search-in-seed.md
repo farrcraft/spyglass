@@ -32,7 +32,7 @@ Each feature found is listed with its height (a dungeon's is its spawner's). A f
 
 `within R` on the `find` line searches around `--from` (`0,0` by default), and `step` sets how far apart the grid's spots are.
 
-Biome tags such as `#minecraft:is_ocean`, and the terrain conditions `height A to B` and `flat D`, work here as in [seed searches](seed-search.md). Terrain conditions look at the ground as the game first shapes it, before structures and features change it.
+Groups (`require any of {`) and lists (`a | b`) work here as in [seed searches](seed-search.md#queries), and the `find` line's target can be a list too: `find minecraft:swamp_hut | minecraft:igloo within 2000`. Biome tags such as `#minecraft:is_ocean`, and the terrain conditions `height A to B` and `flat D`, work here as in [seed searches](seed-search.md). Terrain conditions look at the ground as the game first shapes it, before structures and features change it.
 
 ## Options
 

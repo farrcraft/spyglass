@@ -3,11 +3,11 @@
 use spyglass_data::dimension::Dimension;
 
 use crate::query::{
-    Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
-    Heights, Importance, Kind, LootItem, MAX_ANCHORS, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL,
-    MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES, MAX_HEIGHT,
-    MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS, Names, Place,
-    Region, Sampling, StructureAnchor, Target, keyword,
+    Anchor, AnyOf, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP,
+    Find, GROUP_MEMBERS, Heights, Importance, Kind, LootItem, MAX_ANCHORS, MAX_COORDINATE,
+    MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES,
+    MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS,
+    Names, Place, Region, Sampling, StructureAnchor, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -23,8 +23,9 @@ pub struct ParseError {
 }
 
 /// The query language's words, which a bare id can't be (`minecraft:end` can).
-const KEYWORDS: [&str; 35] = [
+const KEYWORDS: [&str; 36] = [
     "find",
+    "any",
     "flower",
     "field",
     "chance",
@@ -71,9 +72,10 @@ struct Token<'a> {
 }
 
 /// Splits a line into tokens, dropping its comment. A `#` at the start of a word starts a
-/// comment when it's the line's first word or a word on its own; otherwise it's a tag, as in
-/// `#minecraft:village`.
-fn tokens(line: &str) -> Vec<Token<'_>> {
+/// comment when it's a word on its own, or the line's first word outside a group; otherwise
+/// it's a tag, as in `#minecraft:village`. Inside a group a member may start with a tag, so
+/// there only a `#` on its own starts a comment.
+fn tokens(line: &str, in_group: bool) -> Vec<Token<'_>> {
     let mut out = Vec::new();
     let mut start: Option<(usize, usize)> = None; // byte offset and column of the current token
     let mut chars = line.char_indices().enumerate().peekable();
@@ -93,7 +95,7 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
             let next_blank = chars
                 .peek()
                 .is_none_or(|&(_, (_, n))| n == ' ' || n == '\t');
-            if out.is_empty() || next_blank {
+            if (out.is_empty() && !in_group) || next_blank {
                 return out;
             }
         }
@@ -110,22 +112,40 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
     out
 }
 
-/// A parsed query: its `find` line and its constraints, each with its line.
+/// A parsed query: its `find` line, its constraints, each with its line, and its groups.
 pub(crate) struct ParsedQuery {
     /// The `find` line's number and what it asks for, if there is one.
     pub find: Option<(usize, Find)>,
-    /// Each constraint with its line's number, in order.
+    /// Each constraint with its line's number, in order, groups' members included.
     pub constraints: Vec<(usize, Constraint)>,
+    /// The any-of groups, in order.
+    pub groups: Vec<AnyOf>,
 }
 
-/// Parses a whole query: an optional `find` line before its constraints.
+/// A group whose `}` hasn't been read yet.
+struct OpenGroup {
+    /// Whether it's `require any of {`.
+    required: bool,
+    /// The `{`'s line, from 1.
+    line: usize,
+    /// The `{`'s column, where an unclosed group's error points.
+    column: usize,
+    /// Its first member's index among the constraints.
+    first: usize,
+}
+
+/// Parses a whole query: an optional `find` line before its constraints. A line
+/// `require any of {` or `prefer any of {` opens a group, whose members follow one per line
+/// until a `}` line (ADR 0082).
 pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
     let mut out = ParsedQuery {
         find: None,
         constraints: Vec::new(),
+        groups: Vec::new(),
     };
+    let mut open: Option<OpenGroup> = None;
     for (i, line) in text.lines().enumerate() {
-        let tokens = tokens(line);
+        let tokens = tokens(line, open.is_some());
         if tokens.is_empty() {
             continue;
         }
@@ -138,6 +158,38 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
                 .map_or(1, |t| t.column + t.text.chars().count()),
             here: out.find.is_some(),
         };
+        if let Some(group) = &open {
+            if parser.peek_is("}") {
+                let members = group.first..out.constraints.len();
+                if members.len() < *GROUP_MEMBERS.start() {
+                    return Err(parser.error(format!(
+                        "a group has at least {} members",
+                        GROUP_MEMBERS.start()
+                    )));
+                }
+                parser.next += 1;
+                let importance = parser.group_weight(group.required)?;
+                out.groups.push(AnyOf {
+                    importance,
+                    members,
+                    lines: [group.line, i + 1],
+                });
+                open = None;
+                continue;
+            }
+            if out.constraints.len() - group.first == *GROUP_MEMBERS.end() {
+                return Err(parser.error(format!(
+                    "a group has at most {} members",
+                    GROUP_MEMBERS.end()
+                )));
+            }
+            let member = parser.member(out.groups.len())?;
+            out.constraints.push((i + 1, member));
+            continue;
+        }
+        if parser.peek_is("}") {
+            return Err(parser.error("`}` closes a group, and none is open"));
+        }
         if parser.peek_is("find") {
             if out.find.is_some() {
                 return Err(parser.error("a query has at most one `find` line"));
@@ -146,9 +198,23 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
                 return Err(parser.error("the `find` line comes before every constraint"));
             }
             out.find = Some((i + 1, parser.find()?));
+        } else if let Some((required, column)) = parser.group_start()? {
+            open = Some(OpenGroup {
+                required,
+                line: i + 1,
+                column,
+                first: out.constraints.len(),
+            });
         } else {
             out.constraints.push((i + 1, parser.constraint()?));
         }
+    }
+    if let Some(group) = open {
+        return Err(ParseError {
+            line: group.line,
+            column: group.column,
+            message: "this group isn't closed: end it with `}` on a line of its own".to_string(),
+        });
     }
     if out.find.is_none() && out.constraints.is_empty() {
         return Err(ParseError {
@@ -298,6 +364,96 @@ impl<'a> Parser<'_, 'a> {
             place,
             sampling,
             apart,
+        })
+    }
+
+    /// `require any of {` or `prefer any of {`, the whole line: whether it's required, and the
+    /// `{`'s column. `None`, reading nothing, for any other line.
+    fn group_start(&mut self) -> Parsed<Option<(bool, usize)>> {
+        let required = match self.peek().map(|t| t.text) {
+            Some("require") => true,
+            Some("prefer") => false,
+            _ => return Ok(None),
+        };
+        if self
+            .tokens
+            .get(self.next + 1)
+            .is_none_or(|t| t.text != "any")
+        {
+            return Ok(None);
+        }
+        self.next += 1;
+        if self
+            .tokens
+            .get(self.next + 1)
+            .is_none_or(|t| t.text != "of")
+        {
+            return Err(
+                self.error("`any` starts a group, `any of {`; write `minecraft:any` for an id")
+            );
+        }
+        self.next += 2;
+        let brace = self.take("`{`")?;
+        if brace.text != "{" {
+            return Err(self.error_at(brace, format!("expected `{{`, found `{}`", brace.text)));
+        }
+        if self.peek().is_some() {
+            return Err(self.error("a group's members go on the lines after its `{`"));
+        }
+        Ok(Some((required, brace.column)))
+    }
+
+    /// What follows a group's `}`: `weight N` on a preferred group, then the end of the line.
+    fn group_weight(&mut self, required: bool) -> Parsed<Importance> {
+        let importance = if self.peek_is("weight") {
+            if required {
+                return Err(self.error("only preferred groups have a weight"));
+            }
+            self.next += 1;
+            Importance::Preferred {
+                weight: self.number("a weight", 1, 1000)?,
+            }
+        } else if required {
+            Importance::Required
+        } else {
+            Importance::Preferred { weight: 1 }
+        };
+        if self.peek().is_some() {
+            return Err(self.expected("the end of the line"));
+        }
+        Ok(importance)
+    }
+
+    /// A group's member: `[dimension] constraint`, with no `require`, `prefer` or `weight`.
+    fn member(&mut self, group: usize) -> Parsed<Constraint> {
+        match self.peek().map(|t| t.text) {
+            Some("require" | "prefer") => {
+                return Err(self
+                    .error("a group's members have no `require` or `prefer`: the group has one"));
+            }
+            Some("find") => {
+                return Err(self.error("the `find` line comes before every constraint"));
+            }
+            Some("any") => return Err(self.error("groups don't nest")),
+            _ => {}
+        }
+        let dimension = Dimension::ALL
+            .into_iter()
+            .find(|&d| self.peek_is(keyword(d)));
+        if dimension.is_some() {
+            self.next += 1;
+        }
+        let kind = self.kind()?;
+        if self.peek_is("weight") {
+            return Err(self.error("a group's members have no weight: write it after the `}`"));
+        }
+        if self.peek().is_some() {
+            return Err(self.expected("the end of the line"));
+        }
+        Ok(Constraint {
+            importance: Importance::Member { group },
+            dimension,
+            kind,
         })
     }
 
@@ -966,10 +1122,13 @@ mod tests {
 
     #[test]
     fn comments_and_tags() {
-        let t: Vec<_> = tokens("require #minecraft:village within 1 of spawn # a comment")
-            .iter()
-            .map(|t| (t.text, t.column))
-            .collect();
+        let t: Vec<_> = tokens(
+            "require #minecraft:village within 1 of spawn # a comment",
+            false,
+        )
+        .iter()
+        .map(|t| (t.text, t.column))
+        .collect();
         assert_eq!(
             t,
             [
@@ -981,12 +1140,12 @@ mod tests {
                 ("spawn", 40)
             ]
         );
-        assert!(tokens("  #comment").is_empty());
-        assert!(tokens("#").is_empty());
-        assert_eq!(tokens("a #").len(), 1);
-        assert_eq!(tokens("a\t#\tb").len(), 1);
+        assert!(tokens("  #comment", false).is_empty());
+        assert!(tokens("#", false).is_empty());
+        assert_eq!(tokens("a #", false).len(), 1);
+        assert_eq!(tokens("a\t#\tb", false).len(), 1);
         // Columns count characters, not bytes.
-        assert_eq!(tokens("é b")[1].column, 3);
+        assert_eq!(tokens("é b", false)[1].column, 3);
     }
 
     #[test]
@@ -1871,6 +2030,172 @@ mod tests {
     }
 
     #[test]
+    fn any_of_groups() {
+        let text = "require 2 igloo within 50 of spawn\n\
+                    require any of {\n\
+                    \x20 # either is fine\n\
+                    \x20 #minecraft:village within 300 of spawn\n\
+                    \n\
+                    \x20 nether minecraft:fortress within 100 of spawn\n\
+                    }\n\
+                    prefer any of {\n\
+                    biome cherry_grove within 500 of spawn\n\
+                    biome flower_forest within 500 of spawn\n\
+                    biome meadow within 500 of spawn\n\
+                    } weight 3\n\
+                    prefer any of {\n\
+                    \x20 igloo within 1 of 0,0\n\
+                    \x20 igloo within 2 of 0,0\n\
+                    }\n";
+        let query = Query::parse(text).unwrap();
+        let importances: Vec<Importance> =
+            query.constraints().iter().map(|c| c.importance).collect();
+        assert_eq!(
+            importances,
+            [
+                Importance::Required,
+                Importance::Member { group: 0 },
+                Importance::Member { group: 0 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 2 },
+                Importance::Member { group: 2 },
+            ]
+        );
+        assert_eq!(query.lines(), [1, 4, 6, 9, 10, 11, 14, 15]);
+        assert_eq!(
+            query.groups(),
+            [
+                AnyOf {
+                    importance: Importance::Required,
+                    members: 1..3,
+                    lines: [2, 7],
+                },
+                AnyOf {
+                    importance: Importance::Preferred { weight: 3 },
+                    members: 3..6,
+                    lines: [8, 12],
+                },
+                AnyOf {
+                    importance: Importance::Preferred { weight: 1 },
+                    members: 6..8,
+                    lines: [13, 16],
+                },
+            ]
+        );
+        assert_eq!(query.constraints()[2].dimension, Some(Dimension::Nether));
+        let canonical = "require 2 minecraft:igloo within 50 of spawn\n\
+                         require any of {\n\
+                         \x20 #minecraft:village within 300 of spawn\n\
+                         \x20 nether minecraft:fortress within 100 of spawn\n\
+                         }\n\
+                         prefer any of {\n\
+                         \x20 biome minecraft:cherry_grove within 500 of spawn\n\
+                         \x20 biome minecraft:flower_forest within 500 of spawn\n\
+                         \x20 biome minecraft:meadow within 500 of spawn\n\
+                         } weight 3\n\
+                         prefer any of {\n\
+                         \x20 minecraft:igloo within 1 of 0,0\n\
+                         \x20 minecraft:igloo within 2 of 0,0\n\
+                         }\n";
+        assert_eq!(query.to_string(), canonical);
+        let again = Query::parse(canonical).unwrap();
+        assert_eq!(again.to_string(), canonical);
+        assert_eq!(again.constraints(), query.constraints());
+        assert_eq!(again.groups().len(), 3);
+
+        // A `find` query's members can be around `here`.
+        let query = Query::parse(
+            "find igloo within 500\nrequire any of {\nigloo within 50 of here\nbiome snowy_plains within 0 of here\n}",
+        )
+        .unwrap();
+        assert_eq!(query.groups()[0].members, 0..2);
+    }
+
+    #[test]
+    fn group_errors_have_positions() {
+        let members = "igloo within 1 of 0,0\nigloo within 2 of 0,0\n";
+        let cases = [
+            (
+                "require any of {\nigloo within 1 of 0,0\n}".to_string(),
+                (3, 1),
+            ),
+            ("require any of {".to_string(), (1, 16)),
+            (format!("require any of {{\n{members}"), (1, 16)),
+            ("require any {".to_string(), (1, 9)),
+            ("require any of [".to_string(), (1, 16)),
+            (
+                "require any of { igloo within 1 of 0,0".to_string(),
+                (1, 18),
+            ),
+            ("require nether any of {".to_string(), (1, 16)),
+            (format!("require any of {{\n{members}}} weight 2"), (4, 3)),
+            (format!("prefer any of {{\n{members}}} weight 0"), (4, 10)),
+            (format!("prefer any of {{\n{members}}} extra"), (4, 3)),
+            (format!("require any of {{\nrequire {members}}}"), (2, 1)),
+            (
+                format!("require any of {{\n{members}prefer igloo within 3 of 0,0\n}}"),
+                (4, 1),
+            ),
+            (
+                format!("require any of {{\nigloo within 1 of 0,0 weight 2\n{members}}}"),
+                (2, 23),
+            ),
+            (
+                format!("require any of {{\nrequire any of {{\n{members}}}\n}}"),
+                (2, 1),
+            ),
+            (format!("require any of {{\nany of {{\n{members}}}"), (2, 1)),
+            (
+                format!("require any of {{\n{members}find igloo within 9\n}}"),
+                (4, 1),
+            ),
+            ("}".to_string(), (1, 1)),
+            ("require igloo within 1 of 0,0\n}".to_string(), (2, 1)),
+            (
+                format!(
+                    "require any of {{\n{}}}",
+                    "igloo within 1 of 0,0\n".repeat(17)
+                ),
+                (18, 1),
+            ),
+        ];
+        for (text, at) in cases {
+            let e = error(&text);
+            assert_eq!((e.line, e.column), at, "{text:?}: {e}");
+        }
+        let message = |text: &str| error(text).message;
+        assert_eq!(
+            message("require any of {\nigloo within 1 of 0,0\n}"),
+            "a group has at least 2 members"
+        );
+        assert_eq!(
+            message("require any of {\nigloo within 1 of 0,0\n"),
+            "this group isn't closed: end it with `}` on a line of its own"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\n{members}}} weight 2")),
+            "only preferred groups have a weight"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\nprefer {members}}}")),
+            "a group's members have no `require` or `prefer`: the group has one"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\n{members}any of {{\n}}")),
+            "groups don't nest"
+        );
+        assert_eq!(message("}"), "`}` closes a group, and none is open");
+        // `any` is a keyword now: an id spelled so needs its namespace.
+        assert_eq!(error("require any within 5 of spawn").column, 9);
+        parse("require minecraft:any within 5 of spawn");
+        // Every group is its members and its own two lines; the mutation test covers the rest.
+        let ok = format!("require any of {{\n{members}}}\nprefer any of {{\n{members}}} weight 9");
+        assert_eq!(Query::parse(&ok).unwrap().groups().len(), 2);
+    }
+
+    #[test]
     fn mutated_queries_never_panic() {
         // Valid lines with tokens deleted, repeated or replaced, by a fixed xorshift sequence.
         let lines: Vec<String> = spec_examples()
@@ -1917,6 +2242,9 @@ mod tests {
             "-",
             "find",
             "|",
+            "any",
+            "{",
+            "}",
             "here",
             "apart",
             "point",

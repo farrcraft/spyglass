@@ -168,15 +168,15 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 - [x] Nested anchors: chain resolution with a dimension per level, conversion, End-link errors.
 - [x] Nested anchors: evaluation with chain certainty, and hand-checked counts on the fixture, including a start that would be its own anchor two levels up.
 - [x] Nested anchors: the prefilter's nested `Within::Near` and its same-dimension rule.
-- [ ] Groups: `Importance::Member`, `Query::groups()`, parsing, canonical text, every error above.
-- [ ] Groups: `GroupResult`, verdict and score in `evaluate_at`, and hand-made cases covering every outcome mix, required and preferred, with best and worst from different members (exit criterion 3).
-- [ ] Groups: statement order and cost keys, and `check_with` for required and preferred groups.
-- [ ] Groups: `Filter::Any`, built only when every member filters in one dimension; walk only from top-level spots.
-- [ ] Fast-path tests: the fixture's prefilter and fast-path agreement tests get queries with groups, lists and nested anchors, confirmed or not (exit criterion 2).
-- [ ] The ignored 26.3 test across dimensions gets the same forms, with an anchor chain that crosses into the Nether, and is registered in `cargo xtask oracle-test`.
-- [ ] CLI: text output and `--json` (`group`, `groups`), for `search` and `find`.
-- [ ] Viewer: results with group headers, nested anchors' overlays, a new preset.
-- [ ] Spec, guide and changelog (below).
+- [x] Groups: `Importance::Member`, `Query::groups()`, parsing, canonical text, every error above.
+- [x] Groups: `GroupResult`, verdict and score in `evaluate_at`, and hand-made cases covering every outcome mix, required and preferred, with best and worst from different members (exit criterion 3).
+- [x] Groups: statement order and cost keys, and `check_with` for required and preferred groups.
+- [x] Groups: `Filter::Any`, built only when every member filters in one dimension; walk only from top-level spots.
+- [x] Fast-path tests: the fixture's prefilter and fast-path agreement tests get queries with groups, lists and nested anchors, confirmed or not (exit criterion 2).
+- [x] The ignored 26.3 test across dimensions gets the same forms, with an anchor chain that crosses into the Nether, and is registered in `cargo xtask oracle-test`.
+- [x] CLI: text output and `--json` (`group`, `groups`), for `search` and `find`.
+- [x] Viewer: results with group headers, nested anchors' overlays, a new preset.
+- [x] Spec, guide and changelog (below).
 - [ ] `cargo xtask bench`: queries without the new forms take no longer.
 
 ## Verification
@@ -188,8 +188,8 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
 
 ## Durable outputs
 
-- [ ] ADR 0082, accepted, linked from ADR 0020's "See also".
-- [ ] `docs/specs/search.md`:
+- [x] ADR 0082, accepted, linked from ADR 0020's "See also".
+- [x] `docs/specs/search.md`:
   - tokens (`any`, `{`, `}`, `|`) and the grammar;
   - limits: members, depth, lookup bounds;
   - canonical form;
@@ -198,11 +198,15 @@ This is the answer to ADR 0020's "what does a preferred `or` earn?". A group is 
   - cost order, the prefilter and the fast path for groups;
   - the JSON fields;
   - testing.
-- [ ] `docs/guide/src/seed-search.md` and `search-in-seed.md`: the three forms with examples.
-- [ ] `CHANGELOG.md`: the forms, `Names`, `Importance::Member`, `Evaluation::groups`, and the JSON fields.
+- [x] `docs/guide/src/seed-search.md` and `search-in-seed.md`: the three forms with examples.
+- [x] `CHANGELOG.md`: the forms, `Names`, `Importance::Member`, `Evaluation::groups`, and the JSON fields.
 
 ## Notes
 
+- 2026-11-25: groups done. The group type is `AnyOf`, since `Group` was already the seed walk's. Three things came up:
+  - A member that starts with a tag (`#minecraft:village …`) read as a comment, since a `#` starting a line opens one, and a group would have lost it silently. Inside a group only a `#` followed by a blank starts a comment now; the spec says so.
+  - The CLI and the viewer paired the canonical text's lines with constraints one to one, which group lines break. `Query::text_lines` labels each line (find, constraint, group start, group end), and the front ends use it.
+  - The viewer's preset test (`presets_agree_with_the_library_on_real_data`) read a bundle but wasn't in `cargo xtask oracle-test`'s list; it is now, with a group preset.
 - 2026-11-25: nested anchors done, as a flat chain: `Region::NearStructure { anchors: Vec<StructureAnchor>, place }`, outermost first, in place of a recursive `Box<Region>`. Every user of a region wants its innermost place or walks the chain in order, which a list makes plain, and the prefilter's `Within::Near` holds the same list. A start is kept only from being its own anchor, the next level's: a chain through a village may come back to the village counted. Ruling that out means searching paths of distinct starts rather than one level at a time, for a case a count says better (`2 #minecraft:village …`); the spec gives the example.
 - 2026-11-25: lists done. They resolve with the existing `StructureQuery::with` and a biome union in `search.rs`, so no new public `union` methods were needed. Testing them showed that a biome sample's feature was marked certain only when its cell wasn't tied, while its outcome already counted a tied cell whose candidates all match as certain; fixed, which also corrects tags.
 - 2026-11-22: drafted. The flat constraint list with an `Importance::Member` variant was chosen over a tree of statements. Every front end zips `constraints()` with `Evaluation::constraints`, and a variant makes the compiler find each place that assumed "not preferred" means required.

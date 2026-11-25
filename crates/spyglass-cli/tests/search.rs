@@ -151,6 +151,69 @@ fn confirmed_searches_are_the_library_s() {
 }
 
 #[test]
+fn groups_show_with_their_members() {
+    let fixture = fixtures::structured_overworld(false);
+    let query = "require any of {\n\
+                 2 tower within 400 of -200,0\n\
+                 3 hut within 300 of -100,0\n\
+                 }\n\
+                 prefer any of {\n\
+                 slime within 64 of spawn\n\
+                 tower | hut within 200 of 0,0\n\
+                 } weight 4";
+    let args = ["-q", query, "--range", "0..199", "--top", "3"];
+    let text = ok(&spyglass(&fixture.path(), &args));
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.trim_start().starts_with("1. seed "))
+        .expect(&text);
+    // The group's line has its outcome; its members are indented under it; `}` has none.
+    let words: Vec<&str> = lines[at + 1..at + 9]
+        .iter()
+        .map(|l| l.split_whitespace().next().unwrap_or(""))
+        .collect();
+    assert_eq!(words[3], "}", "{text}");
+    assert_eq!(words[7], "}", "{text}");
+    assert!(lines[at + 1].contains(" require any of {"), "{text}");
+    assert!(
+        lines[at + 2].contains("   2 minecraft:tower within 400 of -200,0"),
+        "{text}"
+    );
+    assert!(lines[at + 8].trim() == "} weight 4", "{text}");
+
+    let mut json_args = args.to_vec();
+    json_args.push("--json");
+    let json: Value = serde_json::from_str(&ok(&spyglass(&fixture.path(), &json_args))).unwrap();
+    let world = World::open(fixture.path()).unwrap();
+    let resolved = world.search_query(query).unwrap();
+    assert_eq!(json["query"], resolved.to_string());
+    let hits = json["hits"].as_array().unwrap();
+    assert!(!hits.is_empty());
+    for hit in hits {
+        let constraints = hit["constraints"].as_array().unwrap();
+        let groups = hit["groups"].as_array().unwrap();
+        assert_eq!(constraints.len(), 4);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(
+            constraints[3]["constraint"],
+            "minecraft:tower | minecraft:hut within 200 of 0,0"
+        );
+        let group_of: Vec<&Value> = constraints.iter().map(|c| &c["group"]).collect();
+        assert_eq!(group_of, [&Value::from(0), &0.into(), &1.into(), &1.into()]);
+        assert_eq!(constraints[0]["required"], true);
+        assert_eq!(constraints[2]["required"], false);
+        assert_eq!(groups[0]["required"], true);
+        assert_eq!(groups[0]["weight"], Value::Null);
+        assert_eq!(groups[1]["weight"], 4);
+        assert_eq!(groups[1]["members"], serde_json::json!([2, 3]));
+        let best = |i: usize| constraints[i]["best"].as_u64().unwrap();
+        assert_eq!(groups[1]["best"].as_u64().unwrap(), best(2).max(best(3)));
+        assert_eq!(hit["score"].as_u64().unwrap(), 4 * best(2).max(best(3)));
+    }
+}
+
+#[test]
 fn text_output_and_errors() {
     let fixture = fixtures::structured_overworld(false);
     let text = ok(&spyglass(

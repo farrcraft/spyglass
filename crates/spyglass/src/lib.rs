@@ -85,8 +85,8 @@ pub use save_portals::{PortalFlag, PortalNote, SavePortal, SavePortalLink, SaveP
 pub use saved::{GeneratedChunk, SaveChunks, SaveUsage};
 pub use search::{
     ConstraintResult, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
-    FoundSpot, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome,
-    SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
+    FoundSpot, GroupResult, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions,
+    SearchOutcome, SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
 };
 pub use spyglass_data::build;
 pub(crate) use stopping::Halt;
@@ -116,8 +116,9 @@ pub use spyglass_world::{SaveSource, open_pack};
 /// A search query's syntax tree, from [`SearchQuery::query`] (`docs/specs/search.md`).
 pub mod query {
     pub use spyglass_search::{
-        Anchor, Constraint, Count, DEFAULT_STEP, DEFAULT_Y, Importance, Kind as ConstraintKind,
-        MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Names, Place, Query, Region, Sampling,
+        Anchor, AnyOf, Constraint, Count, DEFAULT_STEP, DEFAULT_Y, Importance,
+        Kind as ConstraintKind, MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Names, Place, Query,
+        Region, Sampling, StructureAnchor, TextLine,
     };
 }
 

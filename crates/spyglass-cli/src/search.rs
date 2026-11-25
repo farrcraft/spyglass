@@ -5,9 +5,10 @@ use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use spyglass::query::{Importance, TextLine};
 use spyglass::{
-    Feature, Game, Outcome, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
-    SearchThrottle, SeedSource, Stop,
+    ConstraintResult, Evaluation, Feature, Game, Outcome, SearchOptions, SearchOutcome,
+    SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
 };
 
 use crate::args::Search;
@@ -119,6 +120,104 @@ fn status(progress: &SearchProgress) -> String {
     )
 }
 
+/// A line of a hit's answer: a constraint's or a group's line of the canonical text, after
+/// any `find` line, with the outcome shown beside it and, for a constraint, its result.
+pub(crate) struct AnswerLine<'a> {
+    pub outcome: Option<Outcome>,
+    pub text: String,
+    pub result: Option<&'a ConstraintResult>,
+}
+
+/// The lines of `evaluation`'s answer to `query`: each constraint with its outcome, a group's
+/// `{` line with the group's, its `}` line with none.
+pub(crate) fn answer_lines<'a>(
+    query: &SearchQuery,
+    evaluation: &'a Evaluation,
+) -> Vec<AnswerLine<'a>> {
+    query
+        .query()
+        .text_lines()
+        .into_iter()
+        .filter_map(|(what, text)| {
+            let (outcome, result) = match what {
+                TextLine::Find => return None,
+                TextLine::Constraint(i) => {
+                    let result = &evaluation.constraints[i];
+                    (Some(result.outcome), Some(result))
+                }
+                TextLine::GroupStart(g) => (Some(evaluation.groups[g].outcome), None),
+                TextLine::GroupEnd(_) => (None, None),
+            };
+            Some(AnswerLine {
+                outcome,
+                text,
+                result,
+            })
+        })
+        .collect()
+}
+
+/// Each constraint's own canonical line, a group's member without its indent.
+pub(crate) fn constraint_texts(query: &SearchQuery) -> Vec<String> {
+    let mut texts = vec![String::new(); query.query().constraints().len()];
+    for (what, text) in query.query().text_lines() {
+        if let TextLine::Constraint(i) = what {
+            texts[i] = text.trim_start().to_string();
+        }
+    }
+    texts
+}
+
+/// `evaluation`'s constraints and groups as `--json` gives them, with each constraint's text
+/// from [`constraint_texts`].
+pub(crate) fn json_answers<'a>(
+    query: &SearchQuery,
+    evaluation: &'a Evaluation,
+    texts: &'a [String],
+) -> (Vec<json::ConstraintAnswer<'a>>, Vec<json::GroupAnswer>) {
+    let groups = query.query().groups();
+    let constraints = texts
+        .iter()
+        .zip(query.query().constraints())
+        .zip(&evaluation.constraints)
+        .map(|((text, c), r)| {
+            let (required, group) = match c.importance {
+                Importance::Member { group } => (
+                    groups[group].importance == Importance::Required,
+                    Some(group),
+                ),
+                importance => (importance == Importance::Required, None),
+            };
+            json::ConstraintAnswer {
+                constraint: text,
+                dimension: r.dimension.id(),
+                required,
+                group,
+                outcome: outcome_word(r.outcome),
+                best: r.best,
+                worst: r.worst,
+                features: r.features.iter().map(feature_json).collect(),
+            }
+        })
+        .collect();
+    let group_answers = groups
+        .iter()
+        .zip(&evaluation.groups)
+        .map(|(g, r)| json::GroupAnswer {
+            required: g.importance == Importance::Required,
+            weight: match g.importance {
+                Importance::Preferred { weight } => Some(weight),
+                _ => None,
+            },
+            outcome: outcome_word(r.outcome),
+            best: r.best,
+            worst: r.worst,
+            members: g.members.clone().collect(),
+        })
+        .collect();
+    (constraints, group_answers)
+}
+
 pub(crate) fn outcome_word(o: Outcome) -> &'static str {
     match o {
         Outcome::Met => "met",
@@ -150,7 +249,6 @@ fn print_text(game: &Game, query: &SearchQuery, options: &SearchOptions, outcome
     for line in query.to_string().lines() {
         out!("  {line}");
     }
-    let lines: Vec<String> = query.to_string().lines().map(str::to_string).collect();
     for (rank, hit) in outcome.hits.iter().enumerate() {
         out!();
         out!(
@@ -160,7 +258,17 @@ fn print_text(game: &Game, query: &SearchQuery, options: &SearchOptions, outcome
             hit.score,
             outcome_word(hit.evaluation.verdict)
         );
-        for (line, result) in lines.iter().zip(&hit.evaluation.constraints) {
+        for AnswerLine {
+            outcome,
+            text: line,
+            result,
+        } in answer_lines(query, &hit.evaluation)
+        {
+            let word = outcome.map_or("", outcome_word);
+            let Some(result) = result else {
+                out!("       {word:<8} {line}");
+                continue;
+            };
             let found = match result.features.first() {
                 None => String::new(),
                 Some(Feature::Spot(spot)) => {
@@ -180,7 +288,7 @@ fn print_text(game: &Game, query: &SearchQuery, options: &SearchOptions, outcome
                     format!(" ({} found, first at {x} {z})", result.features.len())
                 }
             };
-            out!("       {:<8} {line}{found}", outcome_word(result.outcome));
+            out!("       {word:<8} {line}{found}");
         }
     }
     match progress.next {
@@ -197,7 +305,7 @@ fn print_json(
 ) -> Result<()> {
     let progress = &outcome.progress;
     let canonical = query.to_string();
-    let lines: Vec<&str> = canonical.lines().collect();
+    let texts = constraint_texts(query);
     let source = match &options.source {
         SeedSource::All => json::Source::All,
         SeedSource::Range { first, last } => json::Source::Range {
@@ -209,25 +317,16 @@ fn print_json(
     let hits = outcome
         .hits
         .iter()
-        .map(|h| json::SearchHit {
-            index: h.index,
-            seed: h.seed,
-            score: h.score,
-            verdict: outcome_word(h.evaluation.verdict),
-            constraints: lines
-                .iter()
-                .zip(query.query().constraints())
-                .zip(&h.evaluation.constraints)
-                .map(|((line, c), r)| json::ConstraintAnswer {
-                    constraint: line,
-                    dimension: r.dimension.id(),
-                    required: c.importance == spyglass::query::Importance::Required,
-                    outcome: outcome_word(r.outcome),
-                    best: r.best,
-                    worst: r.worst,
-                    features: r.features.iter().map(feature_json).collect(),
-                })
-                .collect(),
+        .map(|h| {
+            let (constraints, groups) = json_answers(query, &h.evaluation, &texts);
+            json::SearchHit {
+                index: h.index,
+                seed: h.seed,
+                score: h.score,
+                verdict: outcome_word(h.evaluation.verdict),
+                constraints,
+                groups,
+            }
         })
         .collect();
     json::print(&json::SearchAnswer {

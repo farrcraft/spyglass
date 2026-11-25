@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query};
+use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query, TextLine};
 use spyglass::{
     Dimension, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
     FoundContainer, Game, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
@@ -82,6 +82,15 @@ pub const PRESETS: &[(&str, &str)] = &[
          require biome minecraft:plains within 0 of here\n\
          require biome minecraft:cherry_grove within 200 of here\n\
          require biome #minecraft:is_ocean within 300 of here",
+    ),
+    (
+        "Village by the sea or the flowers",
+        "# A village with the sea, or a cherry grove or flower forest, close by.\n\
+         find #minecraft:village within 4096\n\
+         require any of {\n\
+         \x20 biome #minecraft:is_ocean within 200 of here\n\
+         \x20 biome minecraft:cherry_grove | minecraft:flower_forest within 300 of here\n\
+         }",
     ),
 ];
 
@@ -394,12 +403,27 @@ fn container_name(container: &FoundContainer) -> String {
 
 /// A query's constraint lines in canonical text: without a `find` line.
 pub fn constraint_lines(query: &SearchQuery) -> Vec<String> {
-    let skip = usize::from(query.query().find().is_some());
+    let query = query.query();
+    let constraints = query.constraints();
     query
-        .to_string()
-        .lines()
-        .skip(skip)
-        .map(str::to_string)
+        .text_lines()
+        .into_iter()
+        .filter_map(|(what, line)| {
+            let TextLine::Constraint(i) = what else {
+                return None;
+            };
+            // A group's member, on its own line here, says which group it's in.
+            Some(match constraints[i].importance {
+                Importance::Member { group } => {
+                    let word = match query.groups()[group].importance {
+                        Importance::Required => "require",
+                        _ => "prefer",
+                    };
+                    format!("{word} any of: {}", line.trim_start())
+                }
+                _ => line,
+            })
+        })
         .collect()
 }
 
@@ -576,14 +600,23 @@ pub fn focus(query: &Query, spawn: [i32; 2]) -> [i32; 2] {
     areas(query, spawn).first().map_or(spawn, |a| a.centre())
 }
 
-/// How many of a query's constraints are required, and how many preferred.
+/// How many of a query's statements are required, and how many preferred: a constraint on its
+/// own line, or an any-of group, which counts as one.
 pub fn counts(query: &Query) -> (usize, usize) {
-    let required = query
+    let importances = query
         .constraints()
         .iter()
-        .filter(|c| c.importance == Importance::Required)
-        .count();
-    (required, query.constraints().len() - required)
+        .map(|c| c.importance)
+        .filter(|i| !matches!(i, Importance::Member { .. }))
+        .chain(query.groups().iter().map(|g| g.importance));
+    let (mut required, mut preferred) = (0, 0);
+    for importance in importances {
+        match importance {
+            Importance::Required => required += 1,
+            _ => preferred += 1,
+        }
+    }
+    (required, preferred)
 }
 
 #[cfg(test)]

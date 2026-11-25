@@ -256,17 +256,20 @@ The best seeds for a query ([search.md](search.md)). A search is over many seeds
 | `hits`            | array       | The best seeds, best first: by `score`, then by `index`.                                                 |
 | `partial`         | bool        | Whether a second Ctrl-C cut evaluating the best seeds short: then `hits` has only the best of them.      |
 
-Each hit has `index`, `seed`, `score`, `verdict` (`met` or `possibly`) and `constraints`, one per line of the query, each with:
+Each hit has `index`, `seed`, `score`, `verdict` (`met` or `possibly`), `constraints`, one per constraint of the query, a group's members included, and `groups`, one per any-of group ([search.md](search.md#any-of-groups)). Each constraint has:
 
-| Field        | Type   | Meaning                                                                                                         |
-| ------------ | ------ | --------------------------------------------------------------------------------------------------------------- |
-| `constraint` | string | The constraint's canonical line.                                                                                |
-| `dimension`  | string | The dimension it counts in ([search.md](search.md#dimensions)); its features' positions are in its coordinates. |
-| `required`   | bool   | Whether it's `require`.                                                                                         |
-| `outcome`    | string | `met`, `possibly` or `failed`.                                                                                  |
-| `best`       | int    | Its satisfaction in the best case, 0 to 1000.                                                                   |
-| `worst`      | int    | Its satisfaction in the worst case.                                                                             |
-| `features`   | array  | What it matched. Each has a `kind` and that kind's fields, as below. Empty for `covers`.                        |
+| Field        | Type        | Meaning                                                                                                         |
+| ------------ | ----------- | --------------------------------------------------------------------------------------------------------------- |
+| `constraint` | string      | The constraint's canonical line; a group's member without its indent.                                           |
+| `dimension`  | string      | The dimension it counts in ([search.md](search.md#dimensions)); its features' positions are in its coordinates. |
+| `required`   | bool        | Whether it's `require`, or a member of a required group.                                                        |
+| `group`      | int or null | The index in `groups` of the group it's a member of; null for a constraint on its own line.                     |
+| `outcome`    | string      | `met`, `possibly` or `failed`.                                                                                  |
+| `best`       | int         | Its satisfaction in the best case, 0 to 1000.                                                                   |
+| `worst`      | int         | Its satisfaction in the worst case.                                                                             |
+| `features`   | array       | What it matched. Each has a `kind` and that kind's fields, as below. Empty for `covers`.                        |
+
+Each group has `required`, `weight` (null for a required group), `outcome`, `best` and `worst` (its best member's, and the highest of its members' in each case) and `members`, its constraints' indices in `constraints`.
 
 Feature kinds; more may be added within format 1:
 

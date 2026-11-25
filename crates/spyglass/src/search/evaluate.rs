@@ -13,7 +13,7 @@ use spyglass_search::{
 use spyglass_structure::{BoundingBox, SPAWNING_REACH, SpawningSpace};
 
 use super::in_biome::BiomeChunks;
-use super::{Resolved, SearchQuery, Target, convert, spawn_anchored};
+use super::{Resolved, SearchQuery, Statement, Target, convert, spawn_anchored};
 use crate::Halt;
 use crate::features::Placings;
 use crate::loot::LootPlacings;
@@ -45,8 +45,43 @@ pub struct Evaluation {
     pub best_score: u64,
     /// The score in the worst case: what a search in certain mode ranks by.
     pub worst_score: u64,
-    /// Each constraint's result, in the query's order.
+    /// Each constraint's result, in the query's order, groups' members included.
     pub constraints: Vec<ConstraintResult>,
+    /// Each any-of group's result, in the query's order (`SearchQuery::query`'s `groups`).
+    pub groups: Vec<GroupResult>,
+}
+
+/// An any-of group's result: its best member's (ADR 0082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GroupResult {
+    /// Met if any member is met, possibly met if none is but one is possibly met, failed if
+    /// every member failed.
+    pub outcome: Outcome,
+    /// The highest of its members' satisfactions in the best case, 0 to 1,000.
+    pub best: u32,
+    /// The highest in the worst case, which may be another member's.
+    pub worst: u32,
+}
+
+impl GroupResult {
+    /// The group's result from its members'.
+    fn of(members: &[ConstraintResult]) -> GroupResult {
+        let rank = |o: Outcome| match o {
+            Outcome::Met => 2,
+            Outcome::PossiblyMet => 1,
+            Outcome::Failed => 0,
+        };
+        GroupResult {
+            outcome: members
+                .iter()
+                .map(|m| m.outcome)
+                .max_by_key(|&o| rank(o))
+                .unwrap_or(Outcome::Failed),
+            best: members.iter().map(|m| m.best).max().unwrap_or(0),
+            worst: members.iter().map(|m| m.worst).max().unwrap_or(0),
+        }
+    }
 }
 
 impl Evaluation {
@@ -375,21 +410,49 @@ pub(crate) fn evaluate_at<'w>(
         .zip(&query.resolved)
         .map(|(c, resolved)| judge.constraint(&c.kind, resolved))
         .collect::<Result<_>>()?;
+    let groups: Vec<GroupResult> = query
+        .query
+        .groups()
+        .iter()
+        .map(|g| GroupResult::of(&constraints[g.members.clone()]))
+        .collect();
+    // Each statement: a constraint on its own, or a group, which counts as one.
+    let statements = query.order.iter().map(|&s| match s {
+        Statement::One(i) => {
+            let r = &constraints[i];
+            (
+                query.query.constraints()[i].importance,
+                r.outcome,
+                r.best,
+                r.worst,
+            )
+        }
+        Statement::AnyOf(g) => {
+            let r = &groups[g];
+            (
+                query.query.groups()[g].importance,
+                r.outcome,
+                r.best,
+                r.worst,
+            )
+        }
+    });
     let mut verdict = Outcome::Met;
     let (mut best_score, mut worst_score) = (0, 0);
-    for (c, result) in query.query.constraints().iter().zip(&constraints) {
-        match c.importance {
+    for (importance, outcome, best, worst) in statements {
+        match importance {
             Importance::Required => {
-                verdict = match (verdict, result.outcome) {
+                verdict = match (verdict, outcome) {
                     (_, Outcome::Failed) | (Outcome::Failed, _) => Outcome::Failed,
                     (_, Outcome::PossiblyMet) | (Outcome::PossiblyMet, _) => Outcome::PossiblyMet,
                     (Outcome::Met, Outcome::Met) => Outcome::Met,
                 }
             }
             Importance::Preferred { weight } => {
-                best_score += u64::from(weight) * u64::from(result.best);
-                worst_score += u64::from(weight) * u64::from(result.worst);
+                best_score += u64::from(weight) * u64::from(best);
+                worst_score += u64::from(weight) * u64::from(worst);
             }
+            Importance::Member { .. } => unreachable!("a statement is never a member"),
         }
     }
     Ok(Evaluation {
@@ -397,6 +460,7 @@ pub(crate) fn evaluate_at<'w>(
         best_score,
         worst_score,
         constraints,
+        groups,
     })
 }
 
@@ -438,9 +502,9 @@ pub(crate) fn check_at<'w>(
 }
 
 /// [`check_at`] in one pass.
-fn check_with<'w>(
+fn check_with<'w, 'q>(
     sessions: &dyn Sessions<'w>,
-    query: &SearchQuery,
+    query: &'q SearchQuery,
     certain: bool,
     threshold: u64,
     confirm: bool,
@@ -448,36 +512,66 @@ fn check_with<'w>(
 ) -> Result<Checked> {
     let judge = Judge::new(sessions, confirm, here);
     let constraints = query.query.constraints();
-    for &i in &query.order {
-        if constraints[i].importance != Importance::Required {
+    let groups = query.query.groups();
+    // A statement's members: the constraint itself, or a group's, cheapest first.
+    let members = |s: &'q Statement| -> &'q [usize] {
+        match s {
+            Statement::One(i) => std::slice::from_ref(i),
+            Statement::AnyOf(g) => &query.members[*g],
+        }
+    };
+    let importance = |s: Statement| match s {
+        Statement::One(i) => constraints[i].importance,
+        Statement::AnyOf(g) => groups[g].importance,
+    };
+    // A required group is kept as soon as one member is, and fails only when all do.
+    for s in &query.order {
+        if importance(*s) != Importance::Required {
             continue;
         }
-        if !judge.kept(&constraints[i].kind, &query.resolved[i], certain)? {
+        let mut kept = false;
+        for &i in members(s) {
+            if judge.kept(&constraints[i].kind, &query.resolved[i], certain)? {
+                kept = true;
+                break;
+            }
+        }
+        if !kept {
             return Ok(Checked::Failed);
         }
     }
-    let weight = |i: usize| match constraints[i].importance {
+    let weight = |s: Statement| match importance(s) {
         Importance::Preferred { weight } => Some(u64::from(weight)),
-        Importance::Required => None,
+        Importance::Required | Importance::Member { .. } => None,
     };
-    // `remaining` is the most the preferred constraints not yet judged could add (each at
+    // `remaining` is the most the preferred statements not yet judged could add (each at
     // most 1,000 times its weight): once the score can't reach the threshold even with all of
     // it, the rest needn't be judged.
-    let mut remaining: u64 = (0..constraints.len())
-        .filter_map(weight)
+    let mut remaining: u64 = query
+        .order
+        .iter()
+        .filter_map(|&s| weight(s))
         .map(|w| w * 1000)
         .sum();
     let mut score = 0;
-    for &i in &query.order {
-        let Some(constraint_weight) = weight(i) else {
+    for s in &query.order {
+        let Some(statement_weight) = weight(*s) else {
             continue;
         };
         if score + remaining < threshold {
             return Ok(Checked::Below);
         }
-        let result = judge.constraint(&constraints[i].kind, &query.resolved[i])?;
-        remaining -= constraint_weight * 1000;
-        score += constraint_weight * u64::from(if certain { result.worst } else { result.best });
+        // A group scores as its best member, so it stops at one worth 1,000.
+        let mut satisfaction = 0;
+        for &i in members(s) {
+            let result = judge.constraint(&constraints[i].kind, &query.resolved[i])?;
+            satisfaction = satisfaction.max(if certain { result.worst } else { result.best });
+            if satisfaction == 1000 {
+                break;
+            }
+        }
+        remaining -= statement_weight * 1000;
+        score += statement_weight * u64::from(satisfaction);
     }
     Ok(if score >= threshold {
         Checked::Scored(score)

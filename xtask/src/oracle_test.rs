@@ -377,6 +377,11 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     ),
     (
         "spyglass",
+        "presets_agree_with_the_library_on_real_data",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
         "features_in_are_the_game_s",
         &[Input::Features, Input::Bundle],
     ),

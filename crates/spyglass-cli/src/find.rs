@@ -13,7 +13,7 @@ use spyglass::{
 
 use crate::args::{Find, FindOrigin};
 use crate::json::{self, Xz};
-use crate::search::{feature_json, outcome_word};
+use crate::search::{AnswerLine, answer_lines, constraint_texts, json_answers, outcome_word};
 
 pub fn run(args: &Find) -> Result<()> {
     let (game, seed, report) = match (&args.world, &args.seed) {
@@ -119,15 +119,6 @@ fn status(progress: &FindProgress) -> String {
 }
 
 /// The query's constraint lines: its canonical text without the `find` line.
-fn constraint_lines(query: &SearchQuery) -> Vec<String> {
-    query
-        .to_string()
-        .lines()
-        .skip(1)
-        .map(str::to_string)
-        .collect()
-}
-
 fn print_text(
     game: &Game,
     seed: i64,
@@ -153,7 +144,6 @@ fn print_text(
     for line in query.to_string().lines() {
         out!("  {line}");
     }
-    let lines = constraint_lines(query);
     for (rank, found_match) in outcome.matches.iter().enumerate() {
         let what = match &found_match.target {
             Some(Feature::Structure(s)) => s.structures.join(" or "),
@@ -173,7 +163,17 @@ fn print_text(
             found_match.score,
             outcome_word(found_match.evaluation.verdict),
         );
-        for (line, result) in lines.iter().zip(&found_match.evaluation.constraints) {
+        for AnswerLine {
+            outcome,
+            text: line,
+            result,
+        } in answer_lines(query, &found_match.evaluation)
+        {
+            let word = outcome.map_or("", outcome_word);
+            let Some(result) = result else {
+                out!("       {word:<8} {line}");
+                continue;
+            };
             let found = match result.features.first() {
                 None => String::new(),
                 Some(f) => {
@@ -181,7 +181,7 @@ fn print_text(
                     format!(" ({} found, first at {x} {z})", result.features.len())
                 }
             };
-            out!("       {:<8} {line}{found}", outcome_word(result.outcome));
+            out!("       {word:<8} {line}{found}");
         }
     }
     if !outcome.complete {
@@ -199,33 +199,24 @@ fn print_json(
     outcome: &FindOutcome,
 ) -> Result<()> {
     let canonical = query.to_string();
-    let lines = constraint_lines(query);
+    let texts = constraint_texts(query);
     let matches = outcome
         .matches
         .iter()
-        .map(|m| json::FindMatch {
-            position: Xz {
-                x: m.position[0],
-                z: m.position[1],
-            },
-            distance: m.distance,
-            target: m.target.as_ref().map(feature_json),
-            score: m.score,
-            verdict: outcome_word(m.evaluation.verdict),
-            constraints: lines
-                .iter()
-                .zip(query.query().constraints())
-                .zip(&m.evaluation.constraints)
-                .map(|((line, c), r)| json::ConstraintAnswer {
-                    constraint: line,
-                    dimension: r.dimension.id(),
-                    required: c.importance == spyglass::query::Importance::Required,
-                    outcome: outcome_word(r.outcome),
-                    best: r.best,
-                    worst: r.worst,
-                    features: r.features.iter().map(feature_json).collect(),
-                })
-                .collect(),
+        .map(|m| {
+            let (constraints, groups) = json_answers(query, &m.evaluation, &texts);
+            json::FindMatch {
+                position: Xz {
+                    x: m.position[0],
+                    z: m.position[1],
+                },
+                distance: m.distance,
+                target: m.target.as_ref().map(crate::search::feature_json),
+                score: m.score,
+                verdict: outcome_word(m.evaluation.verdict),
+                constraints,
+                groups,
+            }
         })
         .collect();
     let progress = &outcome.progress;

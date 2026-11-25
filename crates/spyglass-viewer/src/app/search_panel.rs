@@ -429,16 +429,15 @@ impl App {
             }
         }
         self.select();
-        let text = query.to_string();
-        let constraints = text
-            .lines()
+        let constraints = search::constraint_lines(&query)
+            .into_iter()
             .zip(&evaluation.constraints)
             .zip(query.query().constraints())
             .map(|((line, result), constraint)| {
                 let spawn = spawn_in(result.dimension);
                 let area = search::area_of(constraint, spawn, spawn);
                 OpenedConstraint {
-                    line: line.to_string(),
+                    line,
                     outcome: result.outcome,
                     dimension: result.dimension,
                     area,

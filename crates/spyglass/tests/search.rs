@@ -458,6 +458,69 @@ fn biomes_on_the_gradient() {
 }
 
 #[test]
+fn a_group_is_its_best_member() {
+    // On seed 5 with ties: forest at -100,0 is only possible (1,000 best, 0 worst), desert at
+    // 100,0 certain, plains at 100,0 failed, and the nearest desert sample to -150,0 is 160
+    // away and certain.
+    let fixture = fixtures::structured_overworld(true);
+    let world = World::open(fixture.path()).unwrap();
+    let session = world.session(5).unwrap();
+    let (forest, desert, plains, far_desert) = (
+        "biome forest within 0 of -100,0",
+        "biome desert within 0 of 100,0",
+        "biome plains within 0 of 100,0",
+        "biome desert within 300 of -150,0",
+    );
+    let text = format!(
+        "require any of {{\n{forest}\n{desert}\n}}\n\
+         require any of {{\n{forest}\n{plains}\n}}\n\
+         prefer any of {{\n{forest}\n{far_desert}\n}} weight 2\n\
+         prefer {far_desert}\n\
+         prefer any of {{\n{plains}\nbiome plains within 0 of 101,0\n}} weight 5"
+    );
+    let query = world.search_query(&text).unwrap();
+    let e = session.evaluate(&query, false).unwrap();
+    let c = &e.constraints;
+    let pair = |i: usize| (c[i].outcome, c[i].best, c[i].worst);
+    let near = points(160, 300) as u32;
+    assert_eq!(pair(0), (Outcome::PossiblyMet, 1000, 0));
+    assert_eq!(pair(1), (Outcome::Met, 1000, 1000));
+    assert_eq!(pair(3), (Outcome::Failed, 0, 0));
+    assert_eq!(pair(5), (Outcome::Met, near, near));
+    let groups: Vec<(Outcome, u32, u32)> = e
+        .groups
+        .iter()
+        .map(|g| (g.outcome, g.best, g.worst))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            (Outcome::Met, 1000, 1000),
+            (Outcome::PossiblyMet, 1000, 0),
+            // The best case from the forest, the worst from the desert.
+            (Outcome::Met, 1000, near),
+            (Outcome::Failed, 0, 0),
+        ]
+    );
+    // Required: met and possibly met. Members add nothing on their own; the lone desert line
+    // adds its own.
+    assert_eq!(e.verdict, Outcome::PossiblyMet);
+    assert_eq!(e.best_score, 2 * 1000 + u64::from(near));
+    assert_eq!(e.worst_score, 2 * u64::from(near) + u64::from(near));
+
+    // A required group whose members all fail fails the seed.
+    let query = world
+        .search_query(&format!(
+            "require any of {{\n{plains}\nbiome plains within 0 of 101,0\n}}"
+        ))
+        .unwrap();
+    assert_eq!(
+        session.evaluate(&query, false).unwrap().verdict,
+        Outcome::Failed
+    );
+}
+
+#[test]
 fn tied_cells_are_possible_matches() {
     let fixture = fixtures::structured_overworld(true);
     let world = World::open(fixture.path()).unwrap();

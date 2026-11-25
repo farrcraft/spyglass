@@ -43,3 +43,4 @@ The grammar and the meaning of each constraint are in [specs/search.md](../specs
 ## See also
 
 - [ADR 0024](0024-dimensions-in-the-search-language.md): dimensions in the language, with inference revised by [ADR 0025](0025-inferring-dimensions-in-search-queries.md).
+- [ADR 0082](0082-groups-lists-and-nested-anchors-in-queries.md): any-of groups, lists of targets and nested anchors.

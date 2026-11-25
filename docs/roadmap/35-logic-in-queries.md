@@ -1,8 +1,8 @@
 # 35. Logic in queries
 
-- Status: Planned
+- Status: In progress
 - Depends on: [06](completed/06-seed-search.md), [16](completed/16-search-within-a-seed.md)
-- Plans: none yet
+- Plans: [m35-logic-in-queries](../plans/m35-logic-in-queries.md)
 
 ## Goal
 

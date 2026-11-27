@@ -76,7 +76,7 @@ pub struct Export {
 }
 
 /// `text` as one shell argument: quoted if it has spaces or quotes.
-fn quote(text: &str) -> String {
+pub fn quote(text: &str) -> String {
     if !text.is_empty() && !text.contains([' ', '"', '\'', '#', '&', ';', '|', '$']) {
         text.to_string()
     } else {

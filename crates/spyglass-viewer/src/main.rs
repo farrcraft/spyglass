@@ -16,6 +16,7 @@ mod locate;
 mod markers;
 mod search;
 mod share;
+mod stats;
 mod style;
 mod tiles;
 mod timing;

@@ -15,7 +15,7 @@
 #   viewer.ps1 stop
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('start', 'shot', 'click', 'rclick', 'move', 'wheel', 'key', 'stop')]
+    [ValidateSet('start', 'shot', 'click', 'rclick', 'move', 'drag', 'wheel', 'key', 'stop')]
     [string]$Action,
     [string]$Out,
     [string]$Seed = '12345',
@@ -26,6 +26,9 @@ param(
     [double]$CentreZ = 0,
     [int]$X = 0,
     [int]$Y = 0,
+    [int]$ToX = 0,
+    [int]$ToY = 0,
+    [switch]$Shift,
     [int]$Scale = 4,
     [switch]$Surface,
     [switch]$Relief,
@@ -135,6 +138,21 @@ switch ($Action) {
         Focus | Out-Null
         [ViewerInput]::SetCursorPos($X, $Y) | Out-Null
         Start-Sleep -Milliseconds 400
+    }
+    'drag' {
+        # A left drag from (X, Y) to (ToX, ToY) in steps, with Shift held if asked.
+        Focus | Out-Null
+        [ViewerInput]::SetCursorPos($X, $Y) | Out-Null
+        Start-Sleep -Milliseconds 150
+        if ($Shift) { [ViewerInput]::keybd_event(0x10, 0, 0, [IntPtr]::Zero) }
+        [ViewerInput]::mouse_event(2, 0, 0, 0, 0)
+        for ($i = 1; $i -le 10; $i++) {
+            [ViewerInput]::SetCursorPos($X + ($ToX - $X) * $i / 10, $Y + ($ToY - $Y) * $i / 10) | Out-Null
+            Start-Sleep -Milliseconds 40
+        }
+        [ViewerInput]::mouse_event(4, 0, 0, 0, 0)
+        if ($Shift) { [ViewerInput]::keybd_event(0x10, 0, 2, [IntPtr]::Zero) }
+        Start-Sleep -Milliseconds 300
     }
     'wheel' {
         Focus | Out-Null

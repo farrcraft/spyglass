@@ -90,10 +90,6 @@ impl<'b> Region<'b> {
                     Heightmap::OceanFloorWg,
                 ]
                 .map(|h| 1u8 << h as u8);
-                #[expect(
-                    clippy::needless_range_loop,
-                    reason = "the column index addresses ten maps"
-                )]
                 for i in 0..256 {
                     let (x, z) = (i as i32 % 16, i as i32 / 16);
                     // Down the column once, each heightmap taking the first block it counts.

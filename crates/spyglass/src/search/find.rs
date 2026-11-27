@@ -9,11 +9,12 @@ use spyglass_search::{
 };
 
 use super::evaluate::{
-    Area, Here, Sessions, block_sample, check_at, evaluate_at, lookup, sample, starts_in,
+    Here, Sessions, block_sample, check_at, evaluate_at, lookup, sample, starts_in,
 };
 use super::in_biome::BiomeChunks;
 use super::{Looked, SearchQuery, SearchThrottle, Stop, convert};
 use crate::Halt;
+use crate::area::Area;
 use crate::features::Placings;
 use crate::loot::LootPlacings;
 use crate::{

@@ -26,6 +26,7 @@
 //! terrain (unless it's confirmed, which computes it), and some results depend on the platform
 //! the game runs on; each result type says which applies. See `docs/specs/locate.md`.
 
+mod area;
 mod blocks;
 mod features;
 mod flowers;
@@ -38,6 +39,7 @@ mod save;
 mod save_portals;
 mod saved;
 mod search;
+mod stats;
 mod stopping;
 
 use std::path::{Path, PathBuf};
@@ -89,6 +91,11 @@ pub use search::{
     SearchOutcome, SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
 };
 pub use spyglass_data::build;
+pub use stats::{
+    AreaRequest, AreaStatistics, BiomeHeight, BiomePatch, BiomePatches, BiomeShare,
+    DEFAULT_AREA_STEP, FeatureCount, MAX_AREA_RADIUS, MAX_AREA_SAMPLES, MAX_AREA_SIDE,
+    MAX_AREA_STEP, MAX_SURFACE_SAMPLES, StatsArea, StructureCount,
+};
 pub(crate) use stopping::Halt;
 pub use stopping::Stopping;
 
@@ -239,6 +246,10 @@ pub enum Error {
     /// A map area or layers that can't be drawn: the message says why.
     #[error("{0}")]
     InvalidMap(String),
+    /// An area that statistics can't be taken over, or a step or height it can't be sampled
+    /// at: the message says why.
+    #[error("{0}")]
+    InvalidArea(String),
     /// A portal the game can't have, such as one wider than 21 blocks: the message says why.
     #[error("{0}")]
     InvalidPortal(String),

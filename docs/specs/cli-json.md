@@ -1,6 +1,6 @@
 # CLI JSON output
 
-Status: stable, format 1. Covers `spyglass locate`, `spyglass loot`, `spyglass heights`, `spyglass blocks`, `spyglass flower`, `spyglass portal`, `spyglass render`, `spyglass search`, `spyglass find` and `spyglass world` with `--json`.
+Status: stable, format 1. Covers `spyglass locate`, `spyglass loot`, `spyglass heights`, `spyglass blocks`, `spyglass flower`, `spyglass portal`, `spyglass render`, `spyglass search`, `spyglass find`, `spyglass stats` and `spyglass world` with `--json`.
 
 Scripts depend on this format, so it's versioned. Within a format version, fields are only ever added. Removing or changing the meaning of a field bumps `format`. The CLI writes the JSON from the library's results ([ADR 0014](../adr/0014-public-api-world-and-session.md)); the library types themselves aren't the format.
 
@@ -301,6 +301,33 @@ Places in one seed or save that fit a `find` query ([search.md](search.md#search
 | `matches`         | array    | Nearest first.                                                                                       |
 
 Each match has `position` (`{x, z}`), `distance` (from the place's centre, rounded down), `target` (the structure start, feature, container or biome sample, as in `search`, or null for a point), `score`, `verdict`, and `constraints`, as a `search` hit's, without the `find` line.
+
+## `stats`
+
+What's in an area, for one seed or many ([area-statistics.md](area-statistics.md)). Its object has no `seed`: it starts with `format`, `command` (`stats`), `version` and `dimension`, then `world` and `warnings` as for the other commands, then:
+
+| Field          | Type   | Meaning                                                                                                        |
+| -------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `area`         | object | `kind` `box`, with `min` and `max` (`[x, z]`, both included, in order), or `disc`, with `centre` and `radius`. |
+| `step`         | int    | The step used: `--step`, or the one chosen.                                                                    |
+| `biome_height` | object | `kind` `y`, with `y`; or `kind` `surface`.                                                                     |
+| `samples`      | int    | How many samples the grid has, the same for every seed.                                                        |
+| `seeds`        | array  | Each seed's statistics, in the order given (`--seed`s, then `--seeds`' lines).                                 |
+
+Each seed's:
+
+| Field          | Type          | Meaning                                                                                                                                               |
+| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seed`         | int           | The seed.                                                                                                                                             |
+| `biomes`       | array         | `{biome, samples, certain, possible}` for each biome with a sample or a tied candidate, most samples first.                                           |
+| `structures`   | array         | `{structure, count, certain, starts}` for each structure with a start in the area, in the bundle's order.                                             |
+| `features`     | array         | `{feature, count, found}` for each `--features` id, in the order given; each found `{feature, position, certain, likely}`.                            |
+| `slime_chunks` | array or null | With `--slime`, the slime chunks (`[x, z]` in chunks) whose center is in the area; otherwise null.                                                    |
+| `patches`      | array         | `{biome, patches}` for each `--patches` biome, in the order given; each patch `{samples, blocks, certain, centre, min, max, at_edge}`, largest first. |
+
+Each start is `{position, chunk, set, structures, certain, source}`, as a `locate structure` hit's fields of those names, except `certain`: whether it's certainly the structure it's listed under.
+
+`spyglass search --seeds-only` prints the best seeds as text, one per line, best first, for `stats --seeds` to read; it has no JSON form.
 
 ## `world info`
 

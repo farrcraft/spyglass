@@ -88,6 +88,11 @@ pub fn run(args: &Search) -> Result<()> {
     }
     if args.json {
         print_json(&game, &query, &options, &outcome)
+    } else if args.seeds_only {
+        for hit in &outcome.hits {
+            out!("{}", hit.seed);
+        }
+        Ok(())
     } else {
         print_text(&game, &query, &options, &outcome);
         Ok(())
@@ -96,7 +101,7 @@ pub fn run(args: &Search) -> Result<()> {
 
 /// Seeds from a file: one per line, numbers or text as `--seed` takes them; blank lines are
 /// skipped.
-fn read_seeds(path: &std::path::Path) -> Result<Vec<i64>> {
+pub(crate) fn read_seeds(path: &std::path::Path) -> Result<Vec<i64>> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     text.lines()

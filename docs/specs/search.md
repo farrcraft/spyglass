@@ -327,7 +327,7 @@ Biomes are sampled at height `y` (default 64, as [render.md](render.md)) on a gr
 - `within R of A`: the points `A + step·(i, j)` for integers `i`, `j`, inside the disc.
 - `in X1,Z1 to X2,Z2`: the points `(min X + step·i, min Z + step·j)` inside the box.
 
-Each sample is the biome of the quart containing block `(x, y, z)`, as `Session::biome_at`. A small biome between grid points can be missed; a smaller `step` costs more samples.
+Each sample is the biome of the quart containing block `(x, y, z)`, as `Session::biome_at`. A small biome between grid points can be missed; a smaller `step` costs more samples. Area statistics sample a place on the same grid, from the same code ([area-statistics.md](area-statistics.md#the-grid), [ADR 0083](../adr/0083-area-statistics-on-a-fixed-grid.md)).
 
 ## Scores
 

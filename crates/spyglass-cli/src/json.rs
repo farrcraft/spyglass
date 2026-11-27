@@ -1286,3 +1286,197 @@ pub fn flag(flag: &spyglass::PortalFlag) -> FlagJson {
         },
     }
 }
+
+/// `stats`: the area and sampling, then each seed's statistics in the order given.
+#[derive(Serialize)]
+pub struct StatsAnswer<'a> {
+    pub format: u32,
+    pub command: &'a str,
+    pub version: &'a str,
+    pub dimension: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub world: Option<WorldRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<Warning>>,
+    pub area: StatsArea,
+    pub step: u32,
+    pub biome_height: BiomeHeight,
+    pub samples: u64,
+    pub seeds: Vec<SeedStats<'a>>,
+}
+
+/// A box (`min`, `max`) or a disc (`centre`, `radius`).
+#[derive(Serialize)]
+pub struct StatsArea {
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<[i32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<[i32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub centre: Option<[i32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<u32>,
+}
+
+/// `{"kind": "y", "y": 64}` or `{"kind": "surface"}`.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BiomeHeight {
+    #[serde(rename = "y")]
+    At {
+        y: i32,
+    },
+    Surface,
+}
+
+#[derive(Serialize)]
+pub struct SeedStats<'a> {
+    pub seed: i64,
+    pub biomes: Vec<BiomeShare<'a>>,
+    pub structures: Vec<StructureCount<'a>>,
+    pub features: Vec<FeatureCount<'a>>,
+    pub slime_chunks: Option<&'a [[i32; 2]]>,
+    pub patches: Vec<PatchList<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct BiomeShare<'a> {
+    pub biome: &'a str,
+    pub samples: u64,
+    pub certain: u64,
+    pub possible: u64,
+}
+
+#[derive(Serialize)]
+pub struct StructureCount<'a> {
+    pub structure: &'a str,
+    pub count: usize,
+    pub certain: usize,
+    pub starts: Vec<AreaStart<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct AreaStart<'a> {
+    pub position: Xz,
+    pub chunk: [i32; 2],
+    pub set: &'a str,
+    pub structures: &'a [String],
+    /// Whether it's certainly this structure.
+    pub certain: bool,
+    /// `save` where the start is the save's own (ADR 0071), else `seed`.
+    pub source: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct FeatureCount<'a> {
+    pub feature: &'a str,
+    pub count: usize,
+    pub found: Vec<AreaFeature<'a>>,
+}
+
+#[derive(Serialize)]
+pub struct AreaFeature<'a> {
+    pub feature: &'a str,
+    pub position: [i32; 3],
+    pub certain: bool,
+    pub likely: bool,
+}
+
+#[derive(Serialize)]
+pub struct PatchList<'a> {
+    pub biome: &'a str,
+    pub patches: Vec<Patch>,
+}
+
+#[derive(Serialize)]
+pub struct Patch {
+    pub samples: u64,
+    pub blocks: u64,
+    pub certain: u64,
+    pub centre: [i32; 2],
+    pub min: [i32; 2],
+    pub max: [i32; 2],
+    pub at_edge: bool,
+}
+
+impl<'a> From<&'a spyglass::AreaStatistics> for SeedStats<'a> {
+    fn from(stats: &'a spyglass::AreaStatistics) -> SeedStats<'a> {
+        SeedStats {
+            seed: stats.seed,
+            biomes: stats
+                .biomes
+                .iter()
+                .map(|b| BiomeShare {
+                    biome: &b.biome,
+                    samples: b.samples,
+                    certain: b.certain,
+                    possible: b.possible,
+                })
+                .collect(),
+            structures: stats
+                .structures
+                .iter()
+                .map(|c| StructureCount {
+                    structure: &c.structure,
+                    count: c.starts.len(),
+                    certain: c.certain,
+                    starts: c
+                        .starts
+                        .iter()
+                        .map(|s| AreaStart {
+                            position: Xz {
+                                x: s.position[0],
+                                z: s.position[2],
+                            },
+                            chunk: s.chunk,
+                            set: &s.set,
+                            structures: &s.structures,
+                            certain: s.starting() == Some(c.structure.as_str()),
+                            source: if s.from_save { "save" } else { "seed" },
+                        })
+                        .collect(),
+                })
+                .collect(),
+            features: stats
+                .features
+                .iter()
+                .map(|f| FeatureCount {
+                    feature: &f.feature,
+                    count: f.found.len(),
+                    found: f
+                        .found
+                        .iter()
+                        .map(|found| AreaFeature {
+                            feature: &found.feature,
+                            position: found.position,
+                            certain: found.certain,
+                            likely: found.likely,
+                        })
+                        .collect(),
+                })
+                .collect(),
+            slime_chunks: stats.slime_chunks.as_deref(),
+            patches: stats
+                .patches
+                .iter()
+                .map(|list| PatchList {
+                    biome: &list.biome,
+                    patches: list
+                        .patches
+                        .iter()
+                        .map(|p| Patch {
+                            samples: p.samples,
+                            blocks: p.blocks,
+                            certain: p.certain,
+                            centre: p.centre,
+                            min: p.min,
+                            max: p.max,
+                            at_edge: p.at_edge,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}

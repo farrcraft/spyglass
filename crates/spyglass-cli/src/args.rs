@@ -60,6 +60,9 @@ pub enum Command {
         #[command(subcommand)]
         what: Flower,
     },
+    /// What's in an area: each biome's share, structures by type, and features, slime chunks
+    /// and biome patches if asked, for one seed or side by side for many.
+    Stats(Stats),
     /// Where Nether portals lead: the portal a trip lands at, from a portal you give or from
     /// every portal in a world save. Needs no seed.
     Portal {
@@ -292,6 +295,90 @@ pub struct Features {
     pub common: Common,
 }
 
+/// `spyglass stats` (`docs/specs/area-statistics.md`).
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("area").required(true).args(["min", "centre"])))]
+#[command(group(clap::ArgGroup::new("seeds_from").required(true).args(["seed", "seeds", "world"]).multiple(true)))]
+pub struct Stats {
+    /// A box's corner, `x,z` in blocks, with `--max`: every block between them, both included.
+    #[arg(long, allow_hyphen_values = true, value_parser = xz, requires = "max")]
+    pub min: Option<[i32; 2]>,
+    /// The box's other corner, `x,z`.
+    #[arg(long, allow_hyphen_values = true, value_parser = xz, requires = "min")]
+    pub max: Option<[i32; 2]>,
+    /// A disc's center, `x,z`, with `--radius`.
+    #[arg(long, visible_alias = "center", allow_hyphen_values = true, value_parser = xz, requires = "radius", conflicts_with = "min")]
+    pub centre: Option<[i32; 2]>,
+    /// The disc's radius in blocks, up to 32,767.
+    #[arg(long, requires = "centre")]
+    pub radius: Option<u32>,
+    /// The grid's spacing in blocks, 1 to 4,096. Without it, 16, doubled until the grid fits:
+    /// 1,048,576 samples, or 16,384 with `--surface`.
+    #[arg(long)]
+    pub step: Option<u32>,
+    /// The height biomes are sampled at, as the map draws them; 64 by default.
+    #[arg(long, allow_hyphen_values = true, conflicts_with = "surface")]
+    pub y: Option<i32>,
+    /// Sample biomes at the surface of each column instead, as the map's surface biomes. Each
+    /// sample needs its column's height, which is slow.
+    #[arg(long)]
+    pub surface: bool,
+    /// Structures to count: ids or `#tags`, separated by commas. Every structure the dimension
+    /// generates by default.
+    #[arg(long, value_delimiter = ',')]
+    pub structures: Vec<String>,
+    /// Decide structure starts with each seed's terrain, as the game does. Slower.
+    #[arg(long)]
+    pub confirm: bool,
+    /// Features to count: placed or configured feature ids, separated by commas. Each chunk
+    /// they could be in is placed, which takes a while.
+    #[arg(long, value_delimiter = ',')]
+    pub features: Vec<String>,
+    /// Count slime chunks (the Overworld only): those whose center block is in the area.
+    #[arg(long)]
+    pub slime: bool,
+    /// Biomes whose patches to find, ids or `#tags`, separated by commas: each patch's size
+    /// and center.
+    #[arg(long, value_delimiter = ',')]
+    pub patches: Vec<String>,
+    /// A world seed: a number, or text hashed as the world-creation screen does. Repeatable.
+    #[arg(long, allow_hyphen_values = true)]
+    pub seed: Vec<String>,
+    /// Seeds from a file, one per line, numbers or text as `--seed` takes them, such as
+    /// `spyglass search --seeds-only` prints.
+    #[arg(long)]
+    pub seeds: Option<PathBuf>,
+    /// A world save instead of a seed: its folder, or its folder name in a launcher's saves.
+    #[arg(long, conflicts_with_all = ["seed", "seeds", "bundle", "game_version", "packs"])]
+    pub world: Option<String>,
+    /// The dimension: `overworld`, `nether` or `end`. The Overworld by default.
+    #[arg(long, value_parser = dimension)]
+    pub dimension: Option<Dimension>,
+    /// Game version of the bundle to use, from `--bundles`. Defaults to the newest release there;
+    /// snapshots are used only when named.
+    #[arg(long)]
+    pub game_version: Option<String>,
+    /// A bundle directory to use instead of choosing one from `--bundles`.
+    #[arg(long, conflicts_with = "game_version")]
+    pub bundle: Option<PathBuf>,
+    /// Where bundles are, one directory per version. `SPYGLASS_BUNDLES` sets the default.
+    #[arg(long, default_value_os_t = spyglass::default_bundles_dir())]
+    pub bundles: PathBuf,
+    /// A data pack, a folder or zip, to apply over the bundle as a world that enables it does.
+    /// Repeatable, lowest first.
+    #[arg(long = "pack", value_name = "PACK")]
+    pub packs: Vec<PathBuf>,
+    /// Print JSON (docs/specs/cli-json.md) instead of text.
+    #[arg(long, conflicts_with = "csv")]
+    pub json: bool,
+    /// Print CSV: a row per seed, with a column per biome, structure, feature and patch biome.
+    #[arg(long)]
+    pub csv: bool,
+    /// With `--csv`, a row per structure start instead: seed, structure, x, z and certainty.
+    #[arg(long, requires = "csv")]
+    pub csv_positions: bool,
+}
+
 /// `spyglass blocks` (`docs/specs/material.md`).
 #[derive(Args)]
 #[command(group(clap::ArgGroup::new("what").required(true).args(["at", "column", "chunk"])))]
@@ -410,8 +497,11 @@ pub struct Search {
     #[arg(long = "pack", value_name = "PACK")]
     pub packs: Vec<PathBuf>,
     /// Print JSON (docs/specs/cli-json.md) instead of text.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "seeds_only")]
     pub json: bool,
+    /// Print only the seeds reported, best first, one per line: a file `--seeds` reads.
+    #[arg(long)]
+    pub seeds_only: bool,
 }
 
 #[derive(Args)]

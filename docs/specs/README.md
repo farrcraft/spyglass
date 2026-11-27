@@ -22,6 +22,7 @@ A spec is **Stable** when the behavior it describes is implemented and checked: 
 | [world-saves.md](world-saves.md)                 | Reading world saves and judging whether spyglass can answer.               | Stable |
 | [render.md](render.md)                           | Map images: sampling, colours, layers.                                     | Stable |
 | [search.md](search.md)                           | Seed search: the query language, dimensions, scoring, seed order.          | Stable |
+| [area-statistics.md](area-statistics.md)         | Biome shares, structures and patches over an area, for one seed or many.   | Stable |
 | [material.md](material.md)                       | The material rule: a chunk's blocks after the noise fill, before carvers.  | Draft  |
 | [carvers.md](carvers.md)                         | Carvers: the caves and canyons cut after the material rule.                | Draft  |
 | [features.md](features.md)                       | Decoration: the feature order, seeds, placement modifiers and tries.       | Draft  |

@@ -244,6 +244,29 @@ fn main() -> spyglass::Result<()> {
     report("slime_chunks, 1000 x 1000 chunks", 3, || {
         black_box(session.slime_chunks([-500, -500], [499, 499]));
     });
+    // Area statistics over 2,000 × 2,000 at step 16 (15,876 samples), every structure counted:
+    // one seed, then 100 side by side on every core.
+    let mut stats = spyglass::AreaRequest::new(spyglass::StatsArea::Box {
+        min: [-1000, -1000],
+        max: [999, 999],
+    });
+    stats.step = Some(16);
+    report(
+        "area_statistics 2000 x 2000 step 16, new session",
+        5,
+        || {
+            let session = world.session(*seeds.next().unwrap()).unwrap();
+            black_box(session.area_statistics(&stats).unwrap());
+        },
+    );
+    let hundred: Vec<i64> = (0..100).collect();
+    report(
+        "area_statistics_for 100 seeds, 2000 x 2000 step 16",
+        3,
+        || {
+            black_box(world.area_statistics_for(&hundred, &stats));
+        },
+    );
     report("spawn_origin, new session", 5, || {
         let session = world.session(*seeds.next().unwrap()).unwrap();
         black_box(session.spawn_origin());

@@ -463,6 +463,11 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     ("spyglass", "each_dimension_opens", &[Input::Bundle]),
     ("spyglass", "a_game_spans_the_dimensions", &[Input::Bundle]),
     (
+        "spyglass",
+        "statistics_agree_with_the_map_and_locate_on_the_real_game",
+        &[Input::Bundle],
+    ),
+    (
         "spyglass-viewer",
         "icons::tests::every_bundled_structure_has_a_family",
         &[Input::Bundle],

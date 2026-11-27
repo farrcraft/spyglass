@@ -309,3 +309,26 @@ fn searches_span_dimensions() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("isn't placed in the Nether"));
 }
+
+#[test]
+fn seeds_only_prints_the_json_s_seeds_for_stats_to_read() {
+    let fixture = fixtures::structured_overworld(false);
+    let args = ["-q", QUERY, "--range", "-200..200", "--top", "5"];
+    let json: Value = serde_json::from_str(&ok(&spyglass(
+        &fixture.path(),
+        &[&args[..], &["--json"]].concat(),
+    )))
+    .unwrap();
+    let seeds: Vec<String> = json["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["seed"].to_string())
+        .collect();
+    assert!(!seeds.is_empty());
+    let text = ok(&spyglass(
+        &fixture.path(),
+        &[&args[..], &["--seeds-only"]].concat(),
+    ));
+    assert_eq!(text.lines().collect::<Vec<_>>(), seeds);
+}

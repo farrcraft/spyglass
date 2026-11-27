@@ -1108,7 +1108,7 @@ impl Session<'_> {
     }
 
     /// The level's top block's y.
-    fn level_top(&self) -> i32 {
+    pub(crate) fn level_top(&self) -> i32 {
         let level = self.world.sets.heights();
         level
             .level_min_y

@@ -3,9 +3,9 @@
 //! [`Error::Stopped`] soon after it's raised. Calls made on the session itself never stop.
 
 use crate::{
-    BiomeMap, CarvingMap, Error, FeatureOptions, FeatureQuery, FlowerMap, FoundContainer,
-    FoundFeature, HeightMap, ItemQuery, Known, Layers, MapArea, MapFeatures, Result, Session, Stop,
-    StructureQuery, StructureStart, UndergroundMap,
+    AreaRequest, AreaStatistics, BiomeMap, CarvingMap, Error, FeatureOptions, FeatureQuery,
+    FlowerMap, FoundContainer, FoundFeature, HeightMap, ItemQuery, Known, Layers, MapArea,
+    MapFeatures, Result, Session, Stop, StructureQuery, StructureStart, UndergroundMap,
 };
 
 /// Whether a map call should give up: the stop it was made with, if any. Checked between
@@ -17,6 +17,11 @@ pub(crate) struct Halt<'s>(Option<&'s Stop>);
 impl Halt<'_> {
     /// For calls that never stop.
     pub(crate) const NEVER: Halt<'static> = Halt(None);
+
+    /// For calls that stop when `stop` is raised.
+    pub(crate) fn from_stop(stop: &Stop) -> Halt<'_> {
+        Halt(Some(stop))
+    }
 
     /// `Err(Error::Stopped)` once the stop has been raised.
     pub(crate) fn check(self) -> Result<()> {
@@ -52,6 +57,11 @@ impl<'w> Stopping<'_, 'w> {
     /// The session the calls are made on.
     pub fn session(&self) -> &Session<'w> {
         self.session
+    }
+
+    /// [`Session::area_statistics`], stopped when the stop is raised.
+    pub fn area_statistics(&self, request: &AreaRequest) -> Result<AreaStatistics> {
+        self.session.area_statistics_halting(request, self.halt)
     }
 
     /// [`Session::biome_map`], stopped when the stop is raised.

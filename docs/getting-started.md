@@ -257,11 +257,11 @@ For a ready-made Linux environment, open the repo in VS Code with the Dev Contai
 Most crates need a **version bundle**: the game's worldgen data for one version, extracted from the server jar on your machine ([specs/bundle-format.md](specs/bundle-format.md)). It needs a Java runtime matching that version (see [Java](#java)).
 
 ```sh
-cargo run -p spyglass-extract -- 26.3     # or: latest, latest-snapshot
+cargo run -p spyglass-extract -- 26.3 --out bundles     # or: latest, latest-snapshot
 cargo run -p spyglass-extract -- verify bundles/26.3
 ```
 
-From the repo's root, bundles go in `bundles/`, which is gitignored, and every front end finds them there ([bundle-format.md](specs/bundle-format.md#where-bundles-are)). The extractor's options, and where bundles go for an installed spyglass, are in the [user guide](guide/src/game-data.md).
+From the repo's root, bundles go in `bundles/`, which is gitignored, and every front end finds them there ([bundle-format.md](specs/bundle-format.md#where-bundles-are)). A fresh clone has no `bundles/` yet, and without it the extractor would choose the per-user folder, hence `--out bundles` the first time. The extractor's options, and where bundles go for an installed spyglass, are in the [user guide](guide/src/game-data.md).
 
 ## 9. Running spyglass
 

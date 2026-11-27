@@ -1,8 +1,8 @@
 # 36. Area statistics
 
-- Status: Planned
+- Status: In progress
 - Depends on: [16](completed/16-search-within-a-seed.md), [17](completed/17-markers-and-saved-seeds.md)
-- Plans: none yet
+- Plans: [m36-area-statistics](../plans/m36-area-statistics.md)
 
 ## Goal
 

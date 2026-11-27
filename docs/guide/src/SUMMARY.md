@@ -11,6 +11,7 @@
   - [Nether portals](portals.md)
   - [Seed search](seed-search.md)
   - [Searching within a seed](search-in-seed.md)
+  - [What's in an area](area-statistics.md)
   - [Your own worlds](your-worlds.md)
   - [Data packs](data-packs.md)
 - [Reading the answers](answers.md)

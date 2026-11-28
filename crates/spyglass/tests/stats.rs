@@ -182,6 +182,54 @@ fn structures_are_the_starts_in_the_area() {
     }
 }
 
+/// A start counts where its position is, not its chunk: with a locate offset of a whole
+/// chunk, a start whose chunk is outside a box but whose position is inside counts, and the
+/// box of the start's own chunk doesn't count it.
+#[test]
+fn a_start_counts_by_its_position_not_its_chunk() {
+    let mut towers = fixtures::random_spread_set("towers", 8, 2, "minecraft:tower");
+    towers.1["placement"]["locate_offset"] = vec![16, 0, 16].into();
+    let files = [
+        towers,
+        fixtures::structure("tower", "minecraft:stronghold", "minecraft:plains"),
+    ];
+    let fixture = fixtures::overworld(&files, false);
+    let world = World::open(fixture.path()).unwrap();
+    let tower = world.structure_query("minecraft:tower").unwrap();
+    let session = world.session(3).unwrap();
+    let starts = session
+        .structures_in(&tower, [-32, -32], [32, 32], false)
+        .unwrap();
+    let start = starts
+        .first()
+        .expect("towers place somewhere near the origin");
+    let [x, _, z] = start.position;
+    assert_eq!([x.rem_euclid(16), z.rem_euclid(16)], [0, 0]);
+    let mut asked = request(
+        StatsArea::Box {
+            min: [x, z],
+            max: [x + 15, z + 15],
+        },
+        4,
+    );
+    asked.structures = Some(vec![tower.clone()]);
+    let stats = session.area_statistics(&asked).unwrap();
+    let counted: Vec<&StructureStart> = stats.structures.iter().flat_map(|c| &c.starts).collect();
+    assert!(
+        counted.contains(&start),
+        "the start in its position's chunk"
+    );
+    asked.area = StatsArea::Box {
+        min: [x - 16, z - 16],
+        max: [x - 1, z - 1],
+    };
+    let stats = session.area_statistics(&asked).unwrap();
+    assert!(
+        stats.structures.iter().all(|c| !c.starts.contains(start)),
+        "the start in its own chunk's box"
+    );
+}
+
 #[test]
 fn slime_chunks_count_by_their_centre() {
     let fixture = fixtures::overworld(&[], false);

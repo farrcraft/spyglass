@@ -6,6 +6,12 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
+### Game versions
+
+Checked against the game for 26.2, 26.3, 26.4-snapshot-5, 26.4-snapshot-6, 26.4-snapshot-7, 26.4-snapshot-8, 26.4-snapshot-9, 26.4-pre-2.
+
 ### Added
 
 - **Features at some heights:** `at y A to B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features at those heights, such as `find feature minecraft:monster_room within 511 at y 50 to 100` for dungeons near the surface ([search.md](docs/specs/search.md#example)). In the API, `Heights`, on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, which is now a struct variant.
@@ -200,7 +206,8 @@ The first release.
 - A warning for a game version this build wasn't checked against. Its answers may differ from the game's ([bundle-format.md](docs/specs/bundle-format.md#checked-versions)).
 - `--version` names the build and the game versions it was checked against.
 
-[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/farrcraft/spyglass/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/farrcraft/spyglass/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/farrcraft/spyglass/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/farrcraft/spyglass/compare/v0.3.1...v0.4.0

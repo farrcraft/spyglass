@@ -1,12 +1,12 @@
 # 36. Area statistics
 
-- Status: In progress
-- Depends on: [16](completed/16-search-within-a-seed.md), [17](completed/17-markers-and-saved-seeds.md)
-- Plans: [m36-area-statistics](../plans/m36-area-statistics.md)
+- Status: Completed
+- Depends on: [16](16-search-within-a-seed.md), [17](17-markers-and-saved-seeds.md)
+- Plans: [m36-area-statistics](../../plans/completed/m36-area-statistics.md)
 
 ## Goal
 
-"How much of this area is each biome, and how many of each structure are in it?" gets an answer, for one seed and side by side for a list of seeds. Today a query can ask whether one biome covers a share of an area (`covers`), and `find` lists places one target at a time, but nothing tallies everything in an area. The Cubiomes Viewer's analysis tabs do: biome cell counts, biome centers with their sizes, and structure counts and positions by type, per seed, exported as CSV ([prior-art.md](../research/prior-art.md#cubiomes-compared)).
+"How much of this area is each biome, and how many of each structure are in it?" gets an answer, for one seed and side by side for a list of seeds. Today a query can ask whether one biome covers a share of an area (`covers`), and `find` lists places one target at a time, but nothing tallies everything in an area. The Cubiomes Viewer's analysis tabs do: biome cell counts, biome centers with their sizes, and structure counts and positions by type, per seed, exported as CSV ([prior-art.md](../../research/prior-art.md#cubiomes-compared)).
 
 ## Scope
 

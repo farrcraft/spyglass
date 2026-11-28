@@ -1,9 +1,9 @@
 # m36. Area statistics
 
-- Status: In progress
-- Milestone: [36. Area statistics](../roadmap/36-area-statistics.md)
+- Status: Completed
+- Milestone: [36. Area statistics](../../roadmap/completed/36-area-statistics.md)
 - Started: 2026-11-27
-- Completed:
+- Completed: 2026-11-28
 
 ## Goal
 
@@ -31,10 +31,10 @@ This plan covers all three exit criteria:
 
 ### The decision first
 
-[ADR 0083](../adr/0083-area-statistics-on-a-fixed-grid.md), "Area statistics on a fixed grid", records the rules before code depends on them:
+[ADR 0083](../../adr/0083-area-statistics-on-a-fixed-grid.md), "Area statistics on a fixed grid", records the rules before code depends on them:
 
-- **A grid, never random.** Samples are the points a `covers` constraint uses ([search.md](../specs/search.md#biome-sampling)), so the same request gives the same numbers on every run and platform, and `covers` and the statistics never disagree. The Cubiomes Viewer samples at random when an area is large ([prior-art.md](../research/prior-art.md#cubiomes-compared)); spyglass coarsens the step instead.
-- **Counted as the map draws.** A tied sample counts for the biome the map draws, the first of its tie ([biome-lookup.md](../specs/biome-lookup.md#ties)). The answer also gives each biome's certain and possible counts, so nothing is hidden.
+- **A grid, never random.** Samples are the points a `covers` constraint uses ([search.md](../../specs/search.md#biome-sampling)), so the same request gives the same numbers on every run and platform, and `covers` and the statistics never disagree. The Cubiomes Viewer samples at random when an area is large ([prior-art.md](../../research/prior-art.md#cubiomes-compared)); spyglass coarsens the step instead.
+- **Counted as the map draws.** A tied sample counts for the biome the map draws, the first of its tie ([biome-lookup.md](../../specs/biome-lookup.md#ties)). The answer also gives each biome's certain and possible counts, so nothing is hidden.
 - **Patches join side to side**, as flower fields do: samples `step` apart along x or z, never diagonally.
 - **What's left out:** charts, and statistics across the whole seed space (the milestone's exclusions).
 
@@ -42,11 +42,11 @@ It is proposed, then accepted before the library code lands.
 
 ### The request
 
-`spyglass::stats` gets one request type, `AreaRequest`. It is `#[non_exhaustive]`, built with `AreaRequest::new(area)` and setters, so new fields don't break callers ([ADR 0077](../adr/0077-open-ended-public-enums-are-non-exhaustive.md)). Its fields:
+`spyglass::stats` gets one request type, `AreaRequest`. It is `#[non_exhaustive]`, built with `AreaRequest::new(area)` and setters, so new fields don't break callers ([ADR 0077](../../adr/0077-open-ended-public-enums-are-non-exhaustive.md)). Its fields:
 
 - **`area`:** `StatsArea::Box { min, max }` (blocks, both corners included) or `StatsArea::Disc { centre, radius }`. These are the search's places, so the search's `Area` and its `grid` move out of `search/evaluate.rs` into a module both use. The search keeps its behavior; its tests confirm it.
 - **`step`:** `Option<u32>`, 1 to 4,096. Without one, the step is 16, doubled until the grid fits the sample limit (below). With one that doesn't fit, it's an error that names the smallest power-of-two step that does.
-- **`biome_height`:** `BiomeHeight::At(y)` (default 64, within the dimension's build height), or `BiomeHeight::Surface`, each sample at its column's `WORLD_SURFACE_WG` height kept below the top of the level, as `Session::surface_biome_at`. These are the two ways the map draws biomes ([render.md](../specs/render.md#biomes)).
+- **`biome_height`:** `BiomeHeight::At(y)` (default 64, within the dimension's build height), or `BiomeHeight::Surface`, each sample at its column's `WORLD_SURFACE_WG` height kept below the top of the level, as `Session::surface_biome_at`. These are the two ways the map draws biomes ([render.md](../../specs/render.md#biomes)).
 - **`structures`:** which structures to count: a list of `StructureQuery`, or every structure the dimension generates by default.
 - **`confirm`:** decide starts with the seed's terrain, as confirmed locate does.
 - **`features`:** a list of `FeatureQuery`, none by default.
@@ -61,7 +61,7 @@ It is proposed, then accepted before the library code lands.
 
 ### The answer
 
-`Session::area_statistics(&AreaRequest) -> Result<AreaStatistics>`, and the same on `Stopping` for the viewer ([ADR 0078](../adr/0078-map-calls-can-be-stopped.md)). `AreaStatistics` is `#[non_exhaustive]` and holds:
+`Session::area_statistics(&AreaRequest) -> Result<AreaStatistics>`, and the same on `Stopping` for the viewer ([ADR 0078](../../adr/0078-map-calls-can-be-stopped.md)). `AreaStatistics` is `#[non_exhaustive]` and holds:
 
 - **What was used:** the area, the step chosen, the biome height (a y, or "surface"), and the sample count.
 - **Biomes:** one `BiomeShare` per biome with a sample, most samples first, then by id. Each holds:
@@ -90,7 +90,7 @@ Patches use the same samples as the shares: asking for them costs a pass over th
 
 `World::area_statistics_for(seeds: &[i64], request) -> Vec<Result<AreaStatistics>>`, one entry per seed in the order given:
 
-- Seeds run in parallel on the current rayon pool, as [ADR 0063](../adr/0063-threads-within-library-queries.md) has every library query do. Each seed's own work is sequential, since seeds are the unit of parallel work. A test checks that one thread and many give the same answers.
+- Seeds run in parallel on the current rayon pool, as [ADR 0063](../../adr/0063-threads-within-library-queries.md) has every library query do. Each seed's own work is sequential, since seeds are the unit of parallel work. A test checks that one thread and many give the same answers.
 - Each seed binds its own session and drops it when done, so memory stays at a session per thread.
 - A stoppable form, on a `Stop`, for the viewer.
 - Structure queries and feature queries are resolved once, for the world, not per seed.
@@ -117,7 +117,7 @@ A new **Area** tab in the side panel:
 - **Seeds:** this seed, the saved seeds, or the search's results.
 - **Results:** for one seed, a table of biomes with their color swatches, structures by type, and patches. Clicking a patch or a structure row centers the map on it. For many seeds, a table of one row per seed; clicking a row opens that seed.
 - **Copy command:** the `spyglass stats` line that gives the same numbers: the area, step and height written out, not "visible".
-- It runs off the UI thread, is stopped when the request changes, and yields to the map as the search does ([ADR 0046](../adr/0046-the-viewers-search-yields-to-the-map.md)).
+- It runs off the UI thread, is stopped when the request changes, and yields to the map as the search does ([ADR 0046](../../adr/0046-the-viewers-search-yields-to-the-map.md)).
 
 ## Tasks
 
@@ -126,7 +126,7 @@ A new **Area** tab in the side panel:
 - [x] `AreaRequest`, `StatsArea`, `BiomeHeight`, the automatic step and the limits, each error with a test.
 - [x] Biome shares at a fixed y and at the surface, with `samples`, `certain` and `possible`.
 - [x] Structures by type, with the locate-offset widening and the position filter.
-- [ ] A test that a start whose chunk is outside the area but whose position is inside counts. The fixture's sets have no locate offset, so it needs one that does, or a 26.3 case at an area's edge.
+- [x] A test that a start whose chunk is outside the area but whose position is inside counts. The fixture's sets have no locate offset, so it needs one that does, or a 26.3 case at an area's edge.
 - [x] Features and slime chunks.
 - [x] Patches: joining, sizes, certainty, bounds, the center rule and edge flag, with hand-made grids (a ring, two touching diagonally, one sample, a tie on the center).
 - [x] `Stopping::area_statistics`.
@@ -159,6 +159,9 @@ A new **Area** tab in the side panel:
 
 ## Notes
 
+- 2026-11-28: completed. Two things were left:
+  - **The edge test:** `a_start_counts_by_its_position_not_its_chunk` gives the fixture's towers a locate offset of a whole chunk, so a start's position is the next chunk's corner. A box of that next chunk counts the start, and a box of the start's own chunk doesn't. Without the offset widening, the test fails at its first assertion.
+  - **No regression in `covers`:** timed against the commit before the move (`6db631f`), dist builds on 26.3, alternating. "Evaluate biome coverage, 1000 step 32" took 6.45 ms on average before and 6.43 ms after, over four alternating rounds of 30 runs a side. The other biome lines were within their noise.
 - 2026-11-27: implemented. What came up:
   - **Results:** on 26.3, a dist build on 16 threads, `area_statistics` over 2,000 × 2,000 at step 16 (15,876 samples, every structure) takes 79 ms a seed from a new session, and `area_statistics_for` 100 seeds 1.32 s (exit criterion 3). The ignored 26.3 test passes in all three dimensions in 181 s, nearly all of it confirmed `structures_in` per structure by hand.
   - **The CLI's text** lists only the first 8 starts of each structure, since mineshafts alone are 40 to 70 in such an area; `--json` and `--csv --csv-positions` have them all.

@@ -41,7 +41,7 @@ The milestones build toward the goals in the [README](../../README.md#goals): co
 | 33  | [Feature heights](completed/33-feature-heights.md)                                    | Searches for features at some heights, such as a dungeon near the surface. | Completed   |
 | 34  | [Quad structures](completed/34-quad-structures.md)                                    | Quad-hut searches over all seeds, in under an hour; monuments deferred.    | Completed   |
 | 35  | [Logic in queries](completed/35-logic-in-queries.md)                                  | Any-of groups, lists of targets and nested anchors in search queries.      | Completed   |
-| 36  | [Area statistics](36-area-statistics.md)                                              | Biome shares, patches and structure counts over an area, for many seeds.   | In progress |
+| 36  | [Area statistics](completed/36-area-statistics.md)                                    | Biome shares, patches and structure counts over an area, for many seeds.   | Completed   |
 | 37  | [1.21 versions](37-1-21-versions.md)                                                  | 1.21.1 and the last 1.21 release, from obfuscated jars.                    | Planned     |
 | 38  | [Features in biomes](completed/38-features-in-biomes.md)                              | Features in a biome, such as a shallow dungeon on a mushroom island.       | Completed   |
 

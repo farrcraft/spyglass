@@ -32,6 +32,7 @@ description: Launch and drive the spyglass viewer on Windows to see a change wor
    - `click -X -Y`: a left click.
    - `rclick -X -Y`: the map's menu, with Nearest structure and Nearest biome.
    - `move -X -Y`: hover, which opens a submenu.
+   - `drag -X -Y -ToX -ToY [-Shift]`: a left drag, with Shift held for `-Shift` (the Area tab's rectangle).
    - `wheel -X -Y -Notches n`: scroll a list, or zoom the map. Positive scrolls down.
    - `key -Keys k`: type keys in `SendKeys` notation (`n`, `{ESC}`). The map's keys work only while no text field has focus, so click the map first.
 

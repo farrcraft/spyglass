@@ -143,6 +143,9 @@ pub enum DensityFunction {
         /// `upscale_offset_by_step`, 26.4-snapshot-6 on); else of the cell size, falling back
         /// otherwise (26.4-snapshot-5).
         offset_by_step: bool,
+        /// Whether x is weighed before z (switch `upscale_x_before_z`, 26.4-pre-2 on); else z
+        /// before x. The rounding differs.
+        x_before_z: bool,
     },
     /// `find_top_surface`: `FindTopSurfaceFunction`.
     FindTopSurface {

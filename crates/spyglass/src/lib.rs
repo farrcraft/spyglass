@@ -26,6 +26,7 @@
 //! terrain (unless it's confirmed, which computes it), and some results depend on the platform
 //! the game runs on; each result type says which applies. See `docs/specs/locate.md`.
 
+mod area;
 mod blocks;
 mod features;
 mod flowers;
@@ -38,6 +39,7 @@ mod save;
 mod save_portals;
 mod saved;
 mod search;
+mod stats;
 mod stopping;
 
 use std::path::{Path, PathBuf};
@@ -85,10 +87,15 @@ pub use save_portals::{PortalFlag, PortalNote, SavePortal, SavePortalLink, SaveP
 pub use saved::{GeneratedChunk, SaveChunks, SaveUsage};
 pub use search::{
     ConstraintResult, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
-    MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome, SearchProgress,
-    SearchQuery, SearchThrottle, SeedSource, Stop,
+    FoundSpot, GroupResult, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions,
+    SearchOutcome, SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
 };
 pub use spyglass_data::build;
+pub use stats::{
+    AreaRequest, AreaStatistics, BiomeHeight, BiomePatch, BiomePatches, BiomeShare,
+    DEFAULT_AREA_STEP, FeatureCount, MAX_AREA_RADIUS, MAX_AREA_SAMPLES, MAX_AREA_SIDE,
+    MAX_AREA_STEP, MAX_SURFACE_SAMPLES, StatsArea, StructureCount,
+};
 pub(crate) use stopping::Halt;
 pub use stopping::Stopping;
 
@@ -116,8 +123,9 @@ pub use spyglass_world::{SaveSource, open_pack};
 /// A search query's syntax tree, from [`SearchQuery::query`] (`docs/specs/search.md`).
 pub mod query {
     pub use spyglass_search::{
-        Anchor, Constraint, Count, DEFAULT_STEP, DEFAULT_Y, Importance, Kind as ConstraintKind,
-        MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Place, Query, Region, Sampling,
+        Anchor, AnyOf, Constraint, Count, DEFAULT_STEP, DEFAULT_Y, Importance,
+        Kind as ConstraintKind, MAX_COORDINATE, MAX_PLACE_SIDE, MAX_SAMPLES, Names, Place, Query,
+        Region, Sampling, StructureAnchor, TextLine,
     };
 }
 
@@ -238,6 +246,10 @@ pub enum Error {
     /// A map area or layers that can't be drawn: the message says why.
     #[error("{0}")]
     InvalidMap(String),
+    /// An area that statistics can't be taken over, or a step or height it can't be sampled
+    /// at: the message says why.
+    #[error("{0}")]
+    InvalidArea(String),
     /// A portal the game can't have, such as one wider than 21 blocks: the message says why.
     #[error("{0}")]
     InvalidPortal(String),
@@ -1433,6 +1445,65 @@ impl<'w> Session<'w> {
     ) -> Vec<StructureStart> {
         self.starts_by_set_halting(targets, chunks, confirm, Halt::NEVER)
             .expect("a call that never halts")
+    }
+
+    /// [`starts_by_set`](Self::starts_by_set), judging only the placement chunks `keep` says
+    /// to: `keep(set, chunk)`.
+    pub(crate) fn starts_by_set_where(
+        &self,
+        targets: &[usize],
+        chunks: impl Fn([i32; 3]) -> ([i32; 2], [i32; 2]),
+        keep: impl Fn(usize, [i32; 2]) -> bool,
+        confirm: bool,
+    ) -> Vec<StructureStart> {
+        let starts = self.starts(confirm);
+        let sets = &self.world.sets;
+        let mut out = Vec::new();
+        for (i, set) in sets.sets().iter().enumerate() {
+            if !set.possible || !set.entries.iter().any(|e| targets.contains(&e.structure)) {
+                continue;
+            }
+            let (min, max) = chunks(set.placement.locate_offset);
+            for chunk in self.placements.structure_chunks_in(i, min, max) {
+                if !keep(i, chunk) {
+                    continue;
+                }
+                if let Some((structures, certain)) = starts.targets_at(i, chunk, targets) {
+                    let offset = set.placement.locate_offset;
+                    let position = [
+                        chunk[0].wrapping_shl(4).wrapping_add(offset[0]),
+                        offset[1],
+                        chunk[1].wrapping_shl(4).wrapping_add(offset[2]),
+                    ];
+                    out.push(self.start(i, chunk, position, &structures, certain));
+                }
+            }
+        }
+        out
+    }
+
+    /// The placement chunks of the sets that can start `targets`, before biomes, each with its
+    /// set, as [`starts_by_set`](Self::starts_by_set) would try them.
+    pub(crate) fn placement_chunks(
+        &self,
+        targets: &[usize],
+        chunks: impl Fn([i32; 3]) -> ([i32; 2], [i32; 2]),
+    ) -> Vec<(usize, [i32; 2])> {
+        let sets = &self.world.sets;
+        let mut out = Vec::new();
+        for (i, set) in sets.sets().iter().enumerate() {
+            if !set.possible || !set.entries.iter().any(|e| targets.contains(&e.structure)) {
+                continue;
+            }
+            let (min, max) = chunks(set.placement.locate_offset);
+            out.extend(
+                self.placements
+                    .structure_chunks_in(i, min, max)
+                    .into_iter()
+                    .map(|c| (i, c)),
+            );
+        }
+        out
     }
 
     /// [`starts_by_set`](Self::starts_by_set), checking `halt` before each candidate chunk,

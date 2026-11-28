@@ -21,20 +21,36 @@ Each constraint says **what** you want and **where**.
 What you can ask for:
 
 - a number of structures: `2 minecraft:swamp_hut`, or a group with a tag, `#minecraft:village`;
-- features, such as `feature minecraft:monster_room` (a dungeon);
+- features, such as `feature minecraft:monster_room` (a dungeon); only those in a biome with `in biome minecraft:mushroom_fields` after the place, and only those at some heights with `at y 50 to 100` (a dungeon's height is its spawner's);
 - a container holding an item: `loot minecraft:diamond`;
 - slime chunks: `slime`;
 - a biome: `biome minecraft:cherry_grove`, or a share of the place, `biome minecraft:cherry_grove covers 30%`;
 - terrain: `height 60 to 90` for ground at those heights, or `flat 4` for ground that varies by no more than 4 blocks;
 - a field of a flower: `flower minecraft:cornflower field 300` (see [Flower farms](flower-farms.md#finding-a-seed));
 - none of something: `no minecraft:pillager_outpost`;
-- several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`.
+- several of a structure close together: `cluster 2 minecraft:swamp_hut within 200 of each other`;
+- several witch huts or ocean monuments that one spot is in range of, for a farm: `cluster 4 minecraft:swamp_hut within 128 of one spot`. Every block of each hut must be within 128 of the spot. The spot is in the place, and the answer gives it.
+
+For one of a few whole constraints, put them in a group, one on each line, without `require` or `prefer`. A group is met when any of them is, and scores as the best of them:
+
+```text
+require any of {
+  #minecraft:village within 300 of spawn
+  minecraft:pillager_outpost within 300 of spawn
+}
+prefer any of {
+  biome minecraft:cherry_grove within 500 of spawn
+  biome minecraft:flower_forest within 500 of spawn
+} weight 3
+```
+
+For either of a few structures or biomes, list them with `|` between: `minecraft:jungle | minecraft:bamboo_jungle`. A list counts as one thing, so `2 minecraft:swamp_hut | minecraft:igloo` is two structures of either kind, one of each included.
 
 Where:
 
 - within a distance of the spawn or a point: `within 600 of spawn`, `within 300 of 1000,-2000`;
 - in a rectangle: `in -500,-500 to 500,500`;
-- for structures and slime chunks, near a structure: `within 200 of minecraft:fortress within 1000 of spawn`.
+- for structures and slime chunks, near a structure: `within 200 of minecraft:fortress within 1000 of spawn`. The structure can be near another in turn, up to three deep: `#minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of spawn`.
 
 The [search language's specification](https://github.com/farrcraft/spyglass/blob/main/docs/specs/search.md) has every form. A long query is easier to keep in a file, passed with `--query-file huts.txt`.
 
@@ -45,6 +61,14 @@ Two witch huts close together near the spawn, for a farm:
 ```text
 require cluster 2 minecraft:swamp_hut within 200 of each other within 600 of spawn
 ```
+
+Four witch huts that one AFK spot reaches, for a quad witch farm, with the spot within 2,000 blocks of 0,0:
+
+```text
+require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0
+```
+
+A hut's height depends on the ground under it, which a plain search doesn't work out, so huts are judged across only and a match is "possibly met". With `--confirm`, each hut's height is worked out as the game settles it, and the answer gives the spot's height too. Four such huts are rare, so this search runs for a long time.
 
 A village and a cherry grove, both near the spawn:
 
@@ -70,6 +94,19 @@ A field of 300 blocks where bone meal always grows cornflowers, near the spawn, 
 
 ```text
 require flower minecraft:cornflower field 300 within 1000 of spawn at y 64 to 96 step 8
+```
+
+A dungeon near the spawn whose spawner is close to the surface:
+
+```text
+require feature minecraft:monster_room within 200 of spawn at y 50 to 100
+```
+
+A dungeon near the surface of a mushroom island, where hostile mobs don't spawn. The first line is quick and skips most seeds before the second generates anything:
+
+```text
+require biome minecraft:mushroom_fields within 2000 of spawn
+require feature minecraft:monster_room within 2000 of spawn in biome minecraft:mushroom_fields at y 50 to 100
 ```
 
 An enchanted golden apple in a chest near the spawn:
@@ -109,7 +146,7 @@ When a search stops, at `--count`, `--time` or Ctrl-C, it first finishes the see
 
 - **Structures** are fast. Where structures can go depends on only part of the seed, so spyglass can rule out 65,536 seeds at a time when they can't have enough of them.
 - **Confirming** with terrain (`--confirm`) adds little, since it runs only on seeds that pass everything else. Without it, most structure constraints are only **possibly** met: the structures are where the game tries to build them, but whether each one generates depends on the ground there.
-- **Features** are slow: spyglass generates each seed's chunks one by one, about a seed a second for dungeons. A feature constraint's area can be at most 1,024 blocks across.
+- **Features** are slow: spyglass generates each seed's chunks one by one, about a seed a second for dungeons. A feature constraint's area can be at most 1,024 blocks across, or 4,096 with `in biome`, where only the chunks in the biome are generated. Finding them takes a few seconds a seed, and generating them depends on how much of the area is that biome: a mushroom island is quick, plains everywhere aren't.
 - **Loot** is slower still. spyglass generates every chunk in the area until it finds the item: about a minute a seed within 1,000 blocks. A loot constraint's area can be at most 2,048 blocks across.
 
 spyglass checks the cheapest constraints first, and they rule seeds out before any chunk is generated. So where you can, add a structure or biome constraint alongside a feature or loot one. Use `--range` and `--count` to keep a slow search small.

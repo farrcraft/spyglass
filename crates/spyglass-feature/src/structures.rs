@@ -15,7 +15,7 @@ use spyglass_structure::{
 use crate::blocks::Blocks;
 use crate::containers::{ContainerDoubt, Reads, StructureContainer, StructureContainers};
 use crate::mineshaft::Shaft;
-use crate::region::Region;
+use crate::region::{Doubt, Region};
 use crate::scattered;
 
 /// Blocks a structure's pieces could write.
@@ -470,6 +470,19 @@ pub fn containers(
         }
     }
     out
+}
+
+/// The y a swamp hut whose start is in the region's chunk settles at when the chunk is decorated
+/// (`docs/specs/structure-placement.md#swamp-hut-heights`), for world `seed`, on the region as
+/// the steps before the hut's left it, and the first reason it might not be the game's. `reads`
+/// is as for [`containers`]; `structure` is the hut's index in its `StructureSets`.
+pub fn swamp_hut_height(
+    region: &mut Region<'_>,
+    seed: i64,
+    structure: usize,
+    reads: &Reads<'_>,
+) -> (i32, Option<Doubt>) {
+    scattered::swamp_hut_height(region, seed, structure, reads)
 }
 
 /// Whether spyglass places `kind`'s containers ([`containers`]).

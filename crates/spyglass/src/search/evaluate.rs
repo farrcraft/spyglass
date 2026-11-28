@@ -4,12 +4,18 @@
 use std::cell::{OnceCell, RefCell};
 use std::ops::ControlFlow;
 
-use spyglass_search::{
-    Anchor, Checked, Count, Importance, Kind, Place, Region, Sampling, distance_sqr, largest_group,
-};
+use spyglass_blocks::zoom::BiomeZoom;
 
-use super::{Resolved, SearchQuery, Target, convert, spawn_anchored};
+use spyglass_search::{
+    Anchor, Checked, Count, Heights, Importance, Kind, Place, Region, Sampling, distance_sqr,
+    group_candidates, largest_group, largest_spot_group, smallest_spot, smallest_spot_horizontal,
+};
+use spyglass_structure::{BoundingBox, SPAWNING_REACH, SpawningSpace};
+
+use super::in_biome::BiomeChunks;
+use super::{Resolved, SearchQuery, Statement, Target, convert, spawn_anchored};
 use crate::Halt;
+use crate::area::{Area, within};
 use crate::features::Placings;
 use crate::loot::LootPlacings;
 use crate::{
@@ -40,8 +46,43 @@ pub struct Evaluation {
     pub best_score: u64,
     /// The score in the worst case: what a search in certain mode ranks by.
     pub worst_score: u64,
-    /// Each constraint's result, in the query's order.
+    /// Each constraint's result, in the query's order, groups' members included.
     pub constraints: Vec<ConstraintResult>,
+    /// Each any-of group's result, in the query's order (`SearchQuery::query`'s `groups`).
+    pub groups: Vec<GroupResult>,
+}
+
+/// An any-of group's result: its best member's (ADR 0082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GroupResult {
+    /// Met if any member is met, possibly met if none is but one is possibly met, failed if
+    /// every member failed.
+    pub outcome: Outcome,
+    /// The highest of its members' satisfactions in the best case, 0 to 1,000.
+    pub best: u32,
+    /// The highest in the worst case, which may be another member's.
+    pub worst: u32,
+}
+
+impl GroupResult {
+    /// The group's result from its members'.
+    fn of(members: &[ConstraintResult]) -> GroupResult {
+        let rank = |o: Outcome| match o {
+            Outcome::Met => 2,
+            Outcome::PossiblyMet => 1,
+            Outcome::Failed => 0,
+        };
+        GroupResult {
+            outcome: members
+                .iter()
+                .map(|m| m.outcome)
+                .max_by_key(|&o| rank(o))
+                .unwrap_or(Outcome::Failed),
+            best: members.iter().map(|m| m.best).max().unwrap_or(0),
+            worst: members.iter().map(|m| m.worst).max().unwrap_or(0),
+        }
+    }
 }
 
 impl Evaluation {
@@ -83,6 +124,18 @@ pub struct ConstraintResult {
     pub features: Vec<Feature>,
 }
 
+/// A spot in range of a group of spawning spaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FoundSpot {
+    /// Its block x and z.
+    pub position: [i32; 2],
+    /// Its y, when every space's height is known; otherwise the spot is horizontal.
+    pub y: Option<i32>,
+    /// The farthest block center's distance² from it, horizontal when there's no y.
+    pub farthest_sqr: u64,
+}
+
 /// Something a constraint matched. More kinds may be added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -107,6 +160,8 @@ pub enum Feature {
     },
     /// The spawn.
     Spawn(SpawnOrigin),
+    /// The spot a group of structures' spawning spaces are in range of (ADR 0080).
+    Spot(FoundSpot),
     /// A flower field: its largest field's first block, and how big it is.
     FlowerField {
         /// A block of the field, the flower's: one above the grass, at the field's height.
@@ -134,6 +189,7 @@ impl Feature {
             Feature::Biome { position, .. } => [position[0], position[2]],
             Feature::Spawn(spawn) => spawn.map_block(),
             Feature::FlowerField { position, .. } => [position[0], position[2]],
+            Feature::Spot(spot) => spot.position,
         }
     }
 }
@@ -355,21 +411,49 @@ pub(crate) fn evaluate_at<'w>(
         .zip(&query.resolved)
         .map(|(c, resolved)| judge.constraint(&c.kind, resolved))
         .collect::<Result<_>>()?;
+    let groups: Vec<GroupResult> = query
+        .query
+        .groups()
+        .iter()
+        .map(|g| GroupResult::of(&constraints[g.members.clone()]))
+        .collect();
+    // Each statement: a constraint on its own, or a group, which counts as one.
+    let statements = query.order.iter().map(|&s| match s {
+        Statement::One(i) => {
+            let r = &constraints[i];
+            (
+                query.query.constraints()[i].importance,
+                r.outcome,
+                r.best,
+                r.worst,
+            )
+        }
+        Statement::AnyOf(g) => {
+            let r = &groups[g];
+            (
+                query.query.groups()[g].importance,
+                r.outcome,
+                r.best,
+                r.worst,
+            )
+        }
+    });
     let mut verdict = Outcome::Met;
     let (mut best_score, mut worst_score) = (0, 0);
-    for (c, result) in query.query.constraints().iter().zip(&constraints) {
-        match c.importance {
+    for (importance, outcome, best, worst) in statements {
+        match importance {
             Importance::Required => {
-                verdict = match (verdict, result.outcome) {
+                verdict = match (verdict, outcome) {
                     (_, Outcome::Failed) | (Outcome::Failed, _) => Outcome::Failed,
                     (_, Outcome::PossiblyMet) | (Outcome::PossiblyMet, _) => Outcome::PossiblyMet,
                     (Outcome::Met, Outcome::Met) => Outcome::Met,
                 }
             }
             Importance::Preferred { weight } => {
-                best_score += u64::from(weight) * u64::from(result.best);
-                worst_score += u64::from(weight) * u64::from(result.worst);
+                best_score += u64::from(weight) * u64::from(best);
+                worst_score += u64::from(weight) * u64::from(worst);
             }
+            Importance::Member { .. } => unreachable!("a statement is never a member"),
         }
     }
     Ok(Evaluation {
@@ -377,6 +461,7 @@ pub(crate) fn evaluate_at<'w>(
         best_score,
         worst_score,
         constraints,
+        groups,
     })
 }
 
@@ -418,9 +503,9 @@ pub(crate) fn check_at<'w>(
 }
 
 /// [`check_at`] in one pass.
-fn check_with<'w>(
+fn check_with<'w, 'q>(
     sessions: &dyn Sessions<'w>,
-    query: &SearchQuery,
+    query: &'q SearchQuery,
     certain: bool,
     threshold: u64,
     confirm: bool,
@@ -428,139 +513,72 @@ fn check_with<'w>(
 ) -> Result<Checked> {
     let judge = Judge::new(sessions, confirm, here);
     let constraints = query.query.constraints();
-    for &i in &query.order {
-        if constraints[i].importance != Importance::Required {
+    let groups = query.query.groups();
+    // A statement's members: the constraint itself, or a group's, cheapest first.
+    let members = |s: &'q Statement| -> &'q [usize] {
+        match s {
+            Statement::One(i) => std::slice::from_ref(i),
+            Statement::AnyOf(g) => &query.members[*g],
+        }
+    };
+    let importance = |s: Statement| match s {
+        Statement::One(i) => constraints[i].importance,
+        Statement::AnyOf(g) => groups[g].importance,
+    };
+    // A required group is kept as soon as one member is, and fails only when all do.
+    for s in &query.order {
+        if importance(*s) != Importance::Required {
             continue;
         }
-        if !judge.kept(&constraints[i].kind, &query.resolved[i], certain)? {
+        let mut kept = false;
+        for &i in members(s) {
+            if judge.kept(&constraints[i].kind, &query.resolved[i], certain)? {
+                kept = true;
+                break;
+            }
+        }
+        if !kept {
             return Ok(Checked::Failed);
         }
     }
-    let weight = |i: usize| match constraints[i].importance {
+    let weight = |s: Statement| match importance(s) {
         Importance::Preferred { weight } => Some(u64::from(weight)),
-        Importance::Required => None,
+        Importance::Required | Importance::Member { .. } => None,
     };
-    // `remaining` is the most the preferred constraints not yet judged could add (each at
+    // `remaining` is the most the preferred statements not yet judged could add (each at
     // most 1,000 times its weight): once the score can't reach the threshold even with all of
     // it, the rest needn't be judged.
-    let mut remaining: u64 = (0..constraints.len())
-        .filter_map(weight)
+    let mut remaining: u64 = query
+        .order
+        .iter()
+        .filter_map(|&s| weight(s))
         .map(|w| w * 1000)
         .sum();
     let mut score = 0;
-    for &i in &query.order {
-        let Some(constraint_weight) = weight(i) else {
+    for s in &query.order {
+        let Some(statement_weight) = weight(*s) else {
             continue;
         };
         if score + remaining < threshold {
             return Ok(Checked::Below);
         }
-        let result = judge.constraint(&constraints[i].kind, &query.resolved[i])?;
-        remaining -= constraint_weight * 1000;
-        score += constraint_weight * u64::from(if certain { result.worst } else { result.best });
+        // A group scores as its best member, so it stops at one worth 1,000.
+        let mut satisfaction = 0;
+        for &i in members(s) {
+            let result = judge.constraint(&constraints[i].kind, &query.resolved[i])?;
+            satisfaction = satisfaction.max(if certain { result.worst } else { result.best });
+            if satisfaction == 1000 {
+                break;
+            }
+        }
+        remaining -= statement_weight * 1000;
+        score += statement_weight * u64::from(satisfaction);
     }
     Ok(if score >= threshold {
         Checked::Scored(score)
     } else {
         Checked::Below
     })
-}
-
-/// A place in blocks.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Area {
-    /// The blocks at most `radius` from `centre`.
-    Disc { centre: [i32; 2], radius: u32 },
-    /// The blocks in `min..=max`, corners included.
-    Box { min: [i32; 2], max: [i32; 2] },
-}
-
-impl Area {
-    /// The bounding box, corners included.
-    pub(super) fn bounds(self) -> ([i32; 2], [i32; 2]) {
-        match self {
-            Area::Disc { centre, radius } => {
-                let r = radius as i32; // at most 32,767
-                (centre.map(|c| c - r), centre.map(|c| c + r))
-            }
-            Area::Box { min, max } => (min, max),
-        }
-    }
-
-    /// The radius scores are graded over; 0 for a box, where every feature earns 1,000.
-    fn radius(self) -> u32 {
-        match self {
-            Area::Disc { radius, .. } => radius,
-            Area::Box { .. } => 0,
-        }
-    }
-
-    /// `p`'s distance from the centre if it's in the place (0 in a box).
-    pub(super) fn distance(self, p: [i32; 2]) -> Option<u32> {
-        match self {
-            Area::Disc { centre, radius } => within(centre, p, radius),
-            Area::Box { min, max } => {
-                (min[0] <= p[0] && p[0] <= max[0] && min[1] <= p[1] && p[1] <= max[1]).then_some(0)
-            }
-        }
-    }
-
-    /// Whether any block of chunk `[cx, cz]` is in the place.
-    pub(super) fn touches_chunk(self, [cx, cz]: [i32; 2]) -> bool {
-        let (lo, hi) = ([cx * 16, cz * 16], [cx * 16 + 15, cz * 16 + 15]);
-        match self {
-            Area::Disc { centre, .. } => {
-                let nearest = [0, 1].map(|i| centre[i].clamp(lo[i], hi[i]));
-                self.distance(nearest).is_some()
-            }
-            Area::Box { min, max } => (0..2).all(|i| lo[i] <= max[i] && min[i] <= hi[i]),
-        }
-    }
-
-    /// Whether chunk `chunk` or one of its eight neighbours touches the place: what a container
-    /// in the place may have been placed by.
-    pub(super) fn near_chunk(self, [cx, cz]: [i32; 2]) -> bool {
-        (-1..=1).any(|dz| (-1..=1).any(|dx| self.touches_chunk([cx + dx, cz + dz])))
-    }
-
-    /// The biome grid's points, z then x, each with its distance from the centre.
-    pub(super) fn grid(self, step: u32) -> Vec<([i32; 2], u32)> {
-        let step = i64::from(step);
-        let mut out = Vec::new();
-        match self {
-            Area::Disc { centre, radius } => {
-                // The square of steps around the centre that holds the disc, then the points
-                // in it.
-                let steps = i64::from(radius) / step;
-                for j in -steps..=steps {
-                    for i in -steps..=steps {
-                        let (dx, dz) = (i * step, j * step);
-                        let squared = dx * dx + dz * dz;
-                        if squared <= i64::from(radius).pow(2) {
-                            // Inside the disc, so within the world's coordinates.
-                            let p = [centre[0] + dx as i32, centre[1] + dz as i32];
-                            out.push((p, squared.unsigned_abs().isqrt() as u32));
-                        }
-                    }
-                }
-            }
-            Area::Box { min, max } => {
-                let count = |a: i32, b: i32| i64::from(b - a) / step;
-                for j in 0..=count(min[1], max[1]) {
-                    for i in 0..=count(min[0], max[0]) {
-                        out.push(([min[0] + (i * step) as i32, min[1] + (j * step) as i32], 0));
-                    }
-                }
-            }
-        }
-        out
-    }
-}
-
-/// `b`'s distance from `a`, `isqrt(dx² + dz²)`, if it's at most `radius`.
-fn within(a: [i32; 2], b: [i32; 2], radius: u32) -> Option<u32> {
-    let squared = distance_sqr(a, b);
-    (squared <= u64::from(radius).pow(2)).then(|| squared.isqrt() as u32)
 }
 
 /// The points one feature earns at distance `distance` in a place of radius `radius`: 1,000 at
@@ -586,6 +604,7 @@ fn graded(mut distances: Vec<u32>, n: u32, radius: u32) -> u32 {
 }
 
 /// A feature that may be counted.
+#[derive(Clone)]
 struct Candidate {
     /// In the constraint's dimension's coordinates.
     position: [i32; 2],
@@ -722,7 +741,7 @@ impl<'a, 'w> Judge<'a, 'w> {
         let session = self.session(dimension)?;
         let judged = match (kind, &resolved.target) {
             (Kind::Structures { count, region, .. }, Some(Target::Structure(target))) => {
-                let within = self.within(region, resolved.anchor.as_ref(), dimension)?;
+                let within = self.within(region, &resolved.anchors, dimension)?;
                 let mut starts = within.bounds().map_or_else(Vec::new, |(min, max)| {
                     self.starts(session, target, min, max)
                 });
@@ -744,10 +763,19 @@ impl<'a, 'w> Judge<'a, 'w> {
                 }
                 Judged { features, ..judged }
             }
-            (Kind::Features { count, place, .. }, Some(Target::Feature(target))) => {
+            (
+                Kind::Features {
+                    count,
+                    place,
+                    heights,
+                    ..
+                },
+                Some(Target::Feature { feature, biome }),
+            ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, area, dimension, |f| {
+                let filters = (*heights, biome.as_ref());
+                self.features(session, feature, place, filters, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -792,13 +820,18 @@ impl<'a, 'w> Judge<'a, 'w> {
             }
             (
                 Kind::FeatureCluster {
-                    size, apart, place, ..
+                    size,
+                    apart,
+                    place,
+                    heights,
+                    ..
                 },
-                Some(Target::Feature(target)),
+                Some(Target::Feature { feature, biome }),
             ) => {
                 let area = self.area(place, dimension)?;
                 let mut found = Vec::new();
-                self.features(session, target, place, area, dimension, |f| {
+                let filters = (*heights, biome.as_ref());
+                self.features(session, feature, place, filters, area, dimension, |f| {
                     found.push(f);
                     ControlFlow::Continue(())
                 })?;
@@ -826,7 +859,7 @@ impl<'a, 'w> Judge<'a, 'w> {
                 }
             }
             (Kind::Slime { count, region }, None) => {
-                let within = self.within(region, resolved.anchor.as_ref(), dimension)?;
+                let within = self.within(region, &resolved.anchors, dimension)?;
                 let chunks = within
                     .bounds()
                     .map_or_else(Vec::new, |(min, max)| slime_chunks(session, min, max));
@@ -875,6 +908,15 @@ impl<'a, 'w> Judge<'a, 'w> {
                         .collect(),
                 }
             }
+            (
+                Kind::Spot {
+                    size,
+                    radius,
+                    place,
+                    ..
+                },
+                Some(Target::Structure(target)),
+            ) => self.spot(target, *size as usize, *radius, place, dimension, false)?,
             (
                 Kind::Biome {
                     present,
@@ -989,6 +1031,24 @@ impl<'a, 'w> Judge<'a, 'w> {
     /// cluster stops placing chunks once it's decided.
     fn kept(&self, kind: &Kind, resolved: &Resolved, certain: bool) -> Result<bool> {
         let dimension = resolved.dimension;
+        if let (
+            Kind::Spot {
+                size,
+                radius,
+                place,
+                ..
+            },
+            Some(Target::Structure(target)),
+        ) = (kind, &resolved.target)
+        {
+            let judged = self.spot(target, *size as usize, *radius, place, dimension, true)?;
+            let spawn_uncertain = uses_spawn(kind) && self.spawn()?.platform_dependent;
+            return Ok(match judged.result(dimension, spawn_uncertain).outcome {
+                Outcome::Met => true,
+                Outcome::PossiblyMet => !certain,
+                Outcome::Failed => false,
+            });
+        }
         if let (Kind::Loot { count, place, .. }, Some(Target::Loot(item))) =
             (kind, &resolved.target)
         {
@@ -996,12 +1056,12 @@ impl<'a, 'w> Judge<'a, 'w> {
         }
         let feature = match (kind, &resolved.target) {
             (
-                Kind::Features { place, .. } | Kind::FeatureCluster { place, .. },
-                Some(Target::Feature(f)),
-            ) => Some((place, f)),
+                Kind::Features { place, heights, .. } | Kind::FeatureCluster { place, heights, .. },
+                Some(Target::Feature { feature, biome }),
+            ) => Some((place, (*heights, biome.as_ref()), feature)),
             _ => None,
         };
-        let Some((place, target)) = feature else {
+        let Some((place, filters, target)) = feature else {
             return Ok(match self.constraint(kind, resolved)?.outcome {
                 Outcome::Met => true,
                 Outcome::PossiblyMet => !certain,
@@ -1021,7 +1081,7 @@ impl<'a, 'w> Judge<'a, 'w> {
         // that breaks "no".
         let mut counted: Vec<[i32; 3]> = Vec::new();
         let mut decided = None;
-        self.features(session, target, place, area, dimension, |f| {
+        self.features(session, target, place, filters, area, dimension, |f| {
             let position = f.position;
             match kind {
                 Kind::Features {
@@ -1158,72 +1218,134 @@ impl<'a, 'w> Judge<'a, 'w> {
         )
     }
 
-    /// The features of `query` in `area` (`place` in `dimension`), chunk by chunk, each handed
-    /// to `visit` until it breaks. A `find` query's feature target isn't one of them when the
-    /// place is around it. Unlikely candidates are left out (`docs/specs/search.md#features`).
+    /// The features of `query` in `area` (`place` in `dimension`) and at `heights`, if given,
+    /// chunk by chunk, each handed to `visit` until it breaks. A `find` query's feature target
+    /// isn't one of them when the place is around it. Unlikely candidates are left out
+    /// (`docs/specs/search.md#features`). `filters` are the heights and biome written, if
+    /// any: a feature whose block is in the biome only in the best case is uncertain.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a different part of the constraint or of where it's judged"
+    )]
     fn features(
         &self,
         session: &Session<'_>,
         query: &FeatureQuery,
         place: &Place,
+        (heights, biome): (Option<Heights>, Option<&BiomeQuery>),
         area: Area,
         dimension: Dimension,
         mut visit: impl FnMut(FoundFeature) -> ControlFlow<()>,
     ) -> Result<()> {
         let (min, max) = area.bounds();
+        let (min, max) = (min.map(|v| v >> 4), max.map(|v| v >> 4));
         let own = self
             .here
             .and_then(|h| h.feature.as_ref())
             .filter(|_| around_here(place));
+        // In a biome, only the chunks that may hold a feature in it are placed.
+        let in_biome = biome.map(|b| BiomeChunks::new(session, b, min, max, heights));
         session.each_feature(
             query,
-            min.map(|v| v >> 4),
-            max.map(|v| v >> 4),
-            |chunk| area.touches_chunk(chunk),
+            min,
+            max,
+            |chunk| {
+                area.touches_chunk(chunk) && in_biome.as_ref().is_none_or(|b| b.may_hold(chunk))
+            },
             FeatureOptions::default(),
             &mut self.placings.borrow_mut(),
             Halt::NEVER,
-            |f| {
+            |mut f| {
                 if area.distance([f.position[0], f.position[2]]).is_none()
+                    || heights.is_some_and(|h| !h.contains(f.position[1]))
                     || own.is_some_and(|(d, id, pos)| {
                         *d == dimension && *id == f.feature && *pos == f.position
                     })
                 {
                     return ControlFlow::Continue(());
                 }
+                if let Some(biome) = biome {
+                    let (possible, certain) = block_sample(session, f.position, biome);
+                    if !possible {
+                        return ControlFlow::Continue(());
+                    }
+                    f.certain &= certain;
+                }
                 visit(f)
             },
         )
     }
 
-    /// A region in `dimension` with its anchors found: a structure anchor's starts in their
-    /// place, in their own dimension, converted into this one.
+    /// A region in `dimension` with its anchors found: the innermost structure anchor's starts
+    /// in its place, then each outer anchor's starts within the radius of one of the next's,
+    /// each level in its own dimension and converted into the dimension of what it anchors
+    /// (ADR 0082). An anchor is certain, for the worst case, only if it is and is near a
+    /// certain anchor of the next level.
     fn within(
         &self,
         region: &Region,
-        anchor: Option<&(Dimension, StructureQuery)>,
+        anchors: &[(Dimension, StructureQuery)],
         dimension: Dimension,
     ) -> Result<Within> {
-        Ok(match (region, anchor) {
-            (Region::Place(place), _) => Within::Area(self.area(place, dimension)?),
-            (Region::NearStructure { radius, place, .. }, Some((anchor_in, anchor))) => {
-                let area = self.area(place, *anchor_in)?;
-                let (min, max) = area.bounds();
-                let starts = self.starts(self.session(*anchor_in)?, anchor, min, max);
-                let mut anchors = Vec::new();
-                for s in starts.iter().filter(|s| area.distance(xz(s)).is_some()) {
-                    let position = self.convert(xz(s), *anchor_in, dimension)?;
-                    anchors.push(candidate(s, *anchor_in, position));
-                }
-                Within::Anchors {
-                    radius: *radius,
-                    anchors,
-                }
-            }
-            (Region::NearStructure { .. }, None) => {
-                unreachable!("resolution gives each structure anchor its query")
-            }
+        let written = match region {
+            Region::Place(place) => return Ok(Within::Area(self.area(place, dimension)?)),
+            Region::NearStructure { anchors, .. } => anchors,
+        };
+        let ((innermost_in, innermost), outer) = anchors
+            .split_last()
+            .expect("resolution gives each structure anchor its query");
+        let area = self.area(region.place(), *innermost_in)?;
+        let (min, max) = area.bounds();
+        let mut level: Vec<Candidate> = self
+            .starts(self.session(*innermost_in)?, innermost, min, max)
+            .iter()
+            .filter(|s| area.distance(xz(s)).is_some())
+            .map(|s| candidate(s, *innermost_in, xz(s)))
+            .collect();
+        let mut level_in = *innermost_in;
+        for (k, (anchor_in, anchor)) in outer.iter().enumerate().rev() {
+            let next = Within::Anchors {
+                radius: written[k + 1].radius,
+                anchors: self.converted(&level, level_in, *anchor_in)?,
+            };
+            level = match next.bounds() {
+                None => Vec::new(),
+                Some((min, max)) => self
+                    .starts(self.session(*anchor_in)?, anchor, min, max)
+                    .iter()
+                    .filter_map(|s| {
+                        let (_, worst) = next.matches(&candidate(s, *anchor_in, xz(s)))?;
+                        Some(Candidate {
+                            certain: worst.is_some(),
+                            ..candidate(s, *anchor_in, xz(s))
+                        })
+                    })
+                    .collect(),
+            };
+            level_in = *anchor_in;
+        }
+        Ok(Within::Anchors {
+            radius: written[0].radius,
+            anchors: self.converted(&level, level_in, dimension)?,
         })
+    }
+
+    /// `candidates`, in `from`'s coordinates, converted into `to`'s.
+    fn converted(
+        &self,
+        candidates: &[Candidate],
+        from: Dimension,
+        to: Dimension,
+    ) -> Result<Vec<Candidate>> {
+        candidates
+            .iter()
+            .map(|c| {
+                Ok(Candidate {
+                    position: self.convert(c.position, from, to)?,
+                    ..c.clone()
+                })
+            })
+            .collect()
     }
 
     /// The starts of `query` in `session` whose position is in `min..=max`, by set, then in
@@ -1237,6 +1359,111 @@ impl<'a, 'w> Judge<'a, 'w> {
     ) -> Vec<StructureStart> {
         starts_in(session, query, min, max, self.confirm)
     }
+
+    /// A spot constraint's judgement (`docs/specs/search.md#spots`). With `whole_only`, only
+    /// whether a group of `size` holds is right, as a required constraint needs: then only the
+    /// placement chunks that could be in such a group are judged, which is what makes a seed
+    /// with many starts in its place cheap. A member of a group of `size` has a spot in the
+    /// place on its own, and `size - 1` others whose boxes are within twice the radius of its
+    /// own along each axis.
+    fn spot(
+        &self,
+        target: &StructureQuery,
+        size: usize,
+        radius: u32,
+        place: &Place,
+        dimension: Dimension,
+        whole_only: bool,
+    ) -> Result<Judged> {
+        let session = self.session(dimension)?;
+        let area = self.area(place, dimension)?;
+        let (min, max) = area.bounds();
+        // A start's spawning space is within SPAWNING_REACH of its chunk's corner, and its
+        // position within 16 of that, so every start a spot in the place can reach has its
+        // position in the place's bounds widened by this much.
+        let widen = radius as i32 + SPAWNING_REACH + 16;
+        let (min, max) = (min.map(|c| c - widen), max.map(|c| c + widen));
+        let sets = &session.world().sets;
+        let structures = sets.structures();
+        // Resolution checked that every target has a box, all of one type.
+        let space = |structure: usize, chunk: [i32; 2]| {
+            structures[structure]
+                .spawning_space(session.seed(), chunk)
+                .expect("resolution checked the box")
+        };
+        let starts = if whole_only {
+            let bounds = |offset: [i32; 3]| chunk_range(min, max, offset);
+            let chunks = session.placement_chunks(&target.targets, bounds);
+            let set_structure = |set: usize| {
+                sets.sets()[set]
+                    .entries
+                    .iter()
+                    .map(|e| e.structure)
+                    .find(|s| target.targets.contains(s))
+                    .expect("a set of the query's structures")
+            };
+            let boxes: Vec<BoundingBox> = chunks
+                .iter()
+                .map(|&(set, chunk)| space(set_structure(set), chunk).bounds)
+                .collect();
+            let column = |x: i32| area.column(x);
+            let kept: Vec<(usize, [i32; 2])> = group_candidates(&boxes, radius, size)
+                .into_iter()
+                .filter(|&i| smallest_spot_horizontal(&boxes[i..=i], radius, column).is_some())
+                .map(|i| chunks[i])
+                .collect();
+            session.starts_by_set_where(
+                &target.targets,
+                bounds,
+                |set, chunk| kept.contains(&(set, chunk)),
+                self.confirm,
+            )
+        } else {
+            self.starts(session, target, min, max)
+        };
+        let structure_of = |start: &StructureStart| {
+            target
+                .targets
+                .iter()
+                .copied()
+                .find(|&i| start.structures.contains(&structures[i].id))
+                .expect("a start of the query's structures")
+        };
+        let mut spaces: Vec<SpawningSpace> = starts
+            .iter()
+            .map(|start| space(structure_of(start), start.chunk))
+            .collect();
+        // With terrain, a certain swamp hut's height is settled as its chunk's decoration
+        // settles it; one in doubt stays unknown.
+        if self.confirm {
+            let settling: Vec<usize> = (0..starts.len())
+                .filter(|&i| starts[i].certain && !spaces[i].height_known)
+                .collect();
+            let huts: Vec<(usize, [i32; 2])> = settling
+                .iter()
+                .map(|&i| (structure_of(&starts[i]), starts[i].chunk))
+                .collect();
+            let heights = session.swamp_hut_heights(&huts)?;
+            for (&i, y) in settling.iter().zip(heights) {
+                if let Some(y) = y {
+                    spaces[i] = spaces[i].settled_at(y);
+                }
+            }
+        }
+        Ok(spot_group(&starts, &spaces, size, radius, area))
+    }
+}
+
+/// The chunks whose position, with a set's locate offset `offset`, is in `min..=max`.
+fn chunk_range(min: [i32; 2], max: [i32; 2], offset: [i32; 3]) -> ([i32; 2], [i32; 2]) {
+    // position = chunk · 16 + offset, so the chunks run from ceil((min − offset) / 16) to
+    // floor((max − offset) / 16). Every value is far from overflowing.
+    let lo = |block: i32, offset: i32| (block - offset + 15).div_euclid(16);
+    let hi = |block: i32, offset: i32| (block - offset).div_euclid(16);
+    (
+        [lo(min[0], offset[0]), lo(min[1], offset[2])],
+        [hi(max[0], offset[0]), hi(max[1], offset[2])],
+    )
 }
 
 /// The starts of `query` in `session` whose position is in `min..=max`, by set, then in chunk
@@ -1248,17 +1475,11 @@ pub(super) fn starts_in(
     max: [i32; 2],
     confirm: bool,
 ) -> Vec<StructureStart> {
-    // position = chunk · 16 + offset, so the chunks run from ceil((min − offset) / 16) to
-    // floor((max − offset) / 16). Every value is far from overflowing.
-    let chunks = |offset: [i32; 3]| {
-        let lo = |block: i32, offset: i32| (block - offset + 15).div_euclid(16);
-        let hi = |block: i32, offset: i32| (block - offset).div_euclid(16);
-        (
-            [lo(min[0], offset[0]), lo(min[1], offset[2])],
-            [hi(max[0], offset[0]), hi(max[1], offset[2])],
-        )
-    };
-    session.starts_by_set(&query.targets, chunks, confirm)
+    session.starts_by_set(
+        &query.targets,
+        |offset| chunk_range(min, max, offset),
+        confirm,
+    )
 }
 
 /// Whether `place` is a disc around a `find` query's target.
@@ -1323,11 +1544,13 @@ fn biome_presence(
             .iter()
             .any(|f| matches!(f, Feature::Biome { position: p, .. } if *p == position))
         {
+            // Certain when every candidate of a tied cell is the target, as a tag's or a
+            // list's can be.
             let lookup = lookup(session, position);
             features.push(Feature::Biome {
                 position,
                 biome: session.biome_names(&lookup),
-                certain: !lookup.is_tied(),
+                certain: certain.is_some_and(|(p, _)| p == position),
             });
         }
     }
@@ -1423,7 +1646,7 @@ fn flower_field(
             });
         Ok(total.numerator * 100 >= u128::from(chance) * total.denominator)
     };
-    let zoom = spyglass_blocks::zoom::BiomeZoom::new(session.seed);
+    let zoom = BiomeZoom::new(session.seed);
     let grid: Vec<[i32; 2]> = area.grid(step).into_iter().map(|(p, _)| p).collect();
     let cell = u64::from(step) * u64::from(step);
     let mut heights: Vec<i32> = (0..)
@@ -1539,7 +1762,82 @@ pub(super) fn sample(
     )
 }
 
-/// A start's map block, `[x, z]`.
+/// Whether block `position` possibly, and certainly, is in one of `target`'s biomes: the
+/// biome the game's level gives the block, through the seed's zoom (`Session::biome_at_block`),
+/// as [`sample`] judges a quart's.
+pub(super) fn block_sample(
+    session: &Session<'_>,
+    position: [i32; 3],
+    target: &BiomeQuery,
+) -> (bool, bool) {
+    if !target.possible() {
+        return (false, false);
+    }
+    let lookup = session.block_lookup(&BiomeZoom::new(session.seed), position);
+    let candidates = lookup.candidates();
+    (
+        candidates.iter().any(|&b| target.matches(b)),
+        candidates.iter().all(|&b| target.matches(b)),
+    )
+}
+
+/// A spot constraint's judgement: the largest group of `starts`, whose spawning spaces are
+/// `spaces`, with a spot in `area` within `radius` of every block of each (ADR 0080). The best
+/// case groups every start horizontally, since unknown heights can't be ruled out. The worst
+/// case groups the certain starts whose heights are known, in three dimensions.
+fn spot_group(
+    starts: &[StructureStart],
+    spaces: &[SpawningSpace],
+    cap: usize,
+    radius: u32,
+    area: Area,
+) -> Judged {
+    let column = |x: i32| area.column(x);
+    let all: Vec<BoundingBox> = spaces.iter().map(|s| s.bounds).collect();
+    let (group, spot) = largest_spot_group(&all, radius, cap, |boxes| {
+        smallest_spot_horizontal(boxes, radius, column)
+    });
+    let known: Vec<usize> = (0..starts.len())
+        .filter(|&i| starts[i].certain && spaces[i].height_known)
+        .collect();
+    let known_boxes: Vec<BoundingBox> = known.iter().map(|&i| all[i]).collect();
+    let (worst_group, worst_spot) = largest_spot_group(&known_boxes, radius, cap, |boxes| {
+        smallest_spot(boxes, radius, column)
+    });
+    let share = |grouped: usize| (1000 * grouped / cap) as u32; // at most cap
+    // The worst case's group, with its height, when it's whole; otherwise the best case's.
+    let (shown, spot) = match worst_spot {
+        Some(spot) if worst_group.len() >= cap => (
+            worst_group.iter().map(|&k| known[k]).collect::<Vec<_>>(),
+            Some(FoundSpot {
+                position: [spot.position[0], spot.position[2]],
+                y: Some(spot.position[1]),
+                farthest_sqr: spot.farthest_sqr,
+            }),
+        ),
+        _ => (
+            group.clone(),
+            spot.map(|spot| FoundSpot {
+                position: spot.position,
+                y: None,
+                farthest_sqr: spot.farthest_sqr,
+            }),
+        ),
+    };
+    let features = spot
+        .map(Feature::Spot)
+        .into_iter()
+        .chain(shown.iter().map(|&i| Feature::Structure(starts[i].clone())))
+        .collect();
+    Judged {
+        best: group.len() >= cap,
+        worst: worst_group.len() >= cap,
+        best_sat: share(group.len()),
+        worst_sat: share(worst_group.len()),
+        features,
+    }
+}
+
 fn xz(s: &StructureStart) -> [i32; 2] {
     [s.position[0], s.position[2]]
 }
@@ -1609,12 +1907,11 @@ pub(super) fn uses_spawn(kind: &Kind) -> bool {
             }
         )
     };
-    let region = |r: &Region| match r {
-        Region::Place(p) | Region::NearStructure { place: p, .. } => place(p),
-    };
+    let region = |r: &Region| place(r.place());
     match kind {
         Kind::Structures { region: r, .. } | Kind::Slime { region: r, .. } => region(r),
         Kind::Cluster { place: p, .. }
+        | Kind::Spot { place: p, .. }
         | Kind::Features { place: p, .. }
         | Kind::FeatureCluster { place: p, .. }
         | Kind::Loot { place: p, .. }
@@ -1665,49 +1962,5 @@ mod tests {
         assert_eq!(graded(vec![100, 0], 3, 100), 500);
         assert_eq!(graded(vec![0, 0, 0, 100], 3, 100), 1000);
         assert_eq!(graded(vec![], 1, 100), 0);
-    }
-
-    #[test]
-    fn distances_round_down() {
-        assert_eq!(within([0, 0], [3, 4], 5), Some(5));
-        assert_eq!(within([0, 0], [3, 4], 4), None);
-        assert_eq!(within([0, 0], [1, 1], 1), None);
-        assert_eq!(within([0, 0], [7, 7], 10), Some(9));
-        assert_eq!(
-            within([-30_000_000, 0], [-29_967_233, 0], 32_767),
-            Some(32_767)
-        );
-    }
-
-    #[test]
-    fn grids_follow_the_place() {
-        let disc = Area::Disc {
-            centre: [100, -100],
-            radius: 16,
-        };
-        let points: Vec<_> = disc.grid(16).into_iter().map(|(p, _)| p).collect();
-        assert_eq!(
-            points,
-            [
-                [100, -116],
-                [84, -100],
-                [100, -100],
-                [116, -100],
-                [100, -84]
-            ]
-        );
-        let square = Area::Box {
-            min: [0, 0],
-            max: [20, 10],
-        };
-        assert_eq!(square.grid(10).len(), 6);
-        assert_eq!(
-            Area::Disc {
-                centre: [5, 5],
-                radius: 0
-            }
-            .grid(16),
-            [([5, 5], 0)]
-        );
     }
 }

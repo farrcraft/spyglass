@@ -135,6 +135,10 @@ pub const CHECKED: &[Checked] = &[
         id: "26.4-snapshot-9",
         data_version: 5129,
     },
+    Checked {
+        id: "26.4-pre-2",
+        data_version: 5132,
+    },
 ];
 
 /// How a data version relates to [`CHECKED`].
@@ -188,6 +192,15 @@ switches! {
     /// step, where 26.4-snapshot-5 required a multiple of the cell size and otherwise fell back to
     /// upscaling every block.
     upscale_offset_by_step, "density-functions.md#upscale", [5126..];
+
+    /// `upscale` weighs the samples along x before z, where 26.4-snapshot-9 and before weighed z
+    /// first, and the volume path's step form is for a linear z with a nearest y, not a linear x.
+    upscale_x_before_z, "density-functions.md#upscale", [5132..];
+
+    /// A jigsaw child's corner constraint is tested before its box takes the parent's free space,
+    /// so a child it rejects leaves the space to later candidates, where 26.4-snapshot-9 and before
+    /// took the space first.
+    corner_constraint_before_space, "structure-placement.md#corner-constraints", [5132..];
 
     /// `Mth.sin` and `Mth.cos` round to the nearest entry of the sine table, take negative angles
     /// by symmetry, and the table's quarter turns are exact, where 26.3 truncated the index.

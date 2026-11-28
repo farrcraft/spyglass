@@ -128,7 +128,7 @@ The first run on a machine downloads the hook environments (including Node for P
 
 ### Linux check
 
-With Docker installed, check the committed `HEAD` on a clean Ubuntu 24.04 machine ([ADR 0007](adr/0007-dev-container-and-linux-check.md)):
+With Docker installed, check the committed `HEAD` on a clean Ubuntu 26.04 machine ([ADR 0007](adr/0007-dev-container-and-linux-check.md)):
 
 ```sh
 cargo xtask linux-check          # fresh clone, scripts/setup.sh, Java, doctor, extract, verify
@@ -245,7 +245,7 @@ Use [rust-analyzer](https://rust-analyzer.github.io/). In VS Code, install the `
 
 ### Dev container
 
-For a ready-made Linux environment, open the repo in VS Code with the Dev Containers extension and Docker installed, then run **Dev Containers: Reopen in Container**. The container (`.devcontainer/`, [ADR 0007](adr/0007-dev-container-and-linux-check.md)) is Ubuntu 24.04 with a JDK 25 and the viewer's build libraries. On creation it runs `scripts/setup.sh`, which installs Rust, the cargo tools, pre-commit and the git hooks. The first creation takes about five minutes.
+For a ready-made Linux environment, open the repo in VS Code with the Dev Containers extension and Docker installed, then run **Dev Containers: Reopen in Container**. The container (`.devcontainer/`, [ADR 0007](adr/0007-dev-container-and-linux-check.md)) is Ubuntu 26.04 with a JDK 25 and the viewer's build libraries. On creation it runs `scripts/setup.sh`, which installs Rust, the cargo tools, pre-commit and the git hooks. The first creation takes about five minutes.
 
 - `~/.cargo`, `~/.rustup` and the build output (`CARGO_TARGET_DIR=~/target`) live in named Docker volumes, so rebuilding the container is quick and Linux builds don't mix with the host's `target/`.
 - The git hooks are shared with the host checkout. They work on both sides, because pre-commit's hook script falls back to whichever `pre-commit` is on `PATH`.
@@ -257,11 +257,11 @@ For a ready-made Linux environment, open the repo in VS Code with the Dev Contai
 Most crates need a **version bundle**: the game's worldgen data for one version, extracted from the server jar on your machine ([specs/bundle-format.md](specs/bundle-format.md)). It needs a Java runtime matching that version (see [Java](#java)).
 
 ```sh
-cargo run -p spyglass-extract -- 26.3     # or: latest, latest-snapshot
+cargo run -p spyglass-extract -- 26.3 --out bundles     # or: latest, latest-snapshot
 cargo run -p spyglass-extract -- verify bundles/26.3
 ```
 
-From the repo's root, bundles go in `bundles/`, which is gitignored, and every front end finds them there ([bundle-format.md](specs/bundle-format.md#where-bundles-are)). The extractor's options, and where bundles go for an installed spyglass, are in the [user guide](guide/src/game-data.md).
+From the repo's root, bundles go in `bundles/`, which is gitignored, and every front end finds them there ([bundle-format.md](specs/bundle-format.md#where-bundles-are)). A fresh clone has no `bundles/` yet, and without it the extractor would choose the per-user folder, hence `--out bundles` the first time. The extractor's options, and where bundles go for an installed spyglass, are in the [user guide](guide/src/game-data.md).
 
 ## 9. Running spyglass
 

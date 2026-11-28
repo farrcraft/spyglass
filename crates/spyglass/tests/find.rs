@@ -403,7 +403,7 @@ fn terrain_is_not_checked_under_a_ceiling() {
 }
 
 /// The viewer's presets, as the milestone's checks use them.
-const PRESETS: [(&str, i64); 5] = [
+const PRESETS: [(&str, i64); 6] = [
     (
         "find minecraft:swamp_hut within 4096\nrequire minecraft:swamp_hut within 200 of here",
         59,
@@ -426,6 +426,14 @@ const PRESETS: [(&str, i64); 5] = [
          require biome minecraft:plains within 0 of here\n\
          require biome minecraft:cherry_grove within 200 of here\n\
          require biome #minecraft:is_ocean within 300 of here",
+        12345,
+    ),
+    (
+        "find #minecraft:village within 4096\n\
+         require any of {\n\
+         \x20 biome #minecraft:is_ocean within 200 of here\n\
+         \x20 biome minecraft:cherry_grove | minecraft:flower_forest within 300 of here\n\
+         }",
         12345,
     ),
 ];
@@ -495,6 +503,18 @@ fn presets_agree_with_the_library_on_real_data() {
                 [s.position[0], s.position[2]] != [x, z]
                     && distance_sqr([s.position[0], s.position[2]], [x, z]) <= 200 * 200
             }));
+        }
+        // A group is its best member: one of them holds around the match.
+        if text.contains("any of") {
+            assert!(
+                first.evaluation.groups[0].outcome != Outcome::Failed
+                    && first
+                        .evaluation
+                        .constraints
+                        .iter()
+                        .any(|c| c.outcome == first.evaluation.groups[0].outcome),
+                "seed {seed}:\n{text}"
+            );
         }
         if let Some(Feature::Biome { biome, .. }) = &first.target {
             assert_eq!(biome.biome, "minecraft:mushroom_fields");

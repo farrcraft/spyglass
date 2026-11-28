@@ -6,6 +6,34 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
+### Game versions
+
+Checked against the game for 26.2, 26.3, 26.4-snapshot-5, 26.4-snapshot-6, 26.4-snapshot-7, 26.4-snapshot-8, 26.4-snapshot-9, 26.4-pre-2.
+
+### Added
+
+- **Features at some heights:** `at y A to B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features at those heights, such as `find feature minecraft:monster_room within 511 at y 50 to 100` for dungeons near the surface ([search.md](docs/specs/search.md#example)). In the API, `Heights`, on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, which is now a struct variant.
+- **Features in a biome:** `in biome B` after the place of a feature count, a feature cluster or a `find` line's feature counts only the features whose block is in the biome, such as `require feature minecraft:monster_room within 2000 of spawn in biome minecraft:mushroom_fields at y 50 to 100` for a dungeon near the surface of a mushroom island in any seed ([search.md](docs/specs/search.md#example)). Only the chunks where the biome is are generated, so the place may be 4,096 blocks across instead of 1,024. In the API, a `biome` field on `Kind::Features`, `Kind::FeatureCluster` and `Target::Feature`, and `spyglass_biome::ColumnScan`.
+- **26.4-pre-2**, checked against the game. Its density upscaling weighs x before z, which changes the overworld's density in the lowest bits, an eroded badlands pillar stops at the top of the dimension's noise instead of crashing the game, and a jigsaw piece its corner constraint rejects no longer takes the space from the pieces after it ([structure-placement.md](docs/specs/structure-placement.md#corner-constraints), [density-functions.md](docs/specs/density-functions.md#upscale), [material.md](docs/specs/material.md#264)).
+- **A viewer preset** for a dungeon near the surface of a mushroom island, within 2,047 blocks of the view's center.
+- **Structures in range of one spot:** `cluster N S within R of one spot place` asks for N witch huts or ocean monuments whose every block is within R (1 to 256) of one block in the place, the question a quad farm asks, such as `require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0` ([search.md](docs/specs/search.md#spots), [ADR 0080](docs/adr/0080-structures-in-range-of-one-spot.md)). The answer gives the spot and its farthest block's distance first; `--json` has a `spot` feature kind. Without terrain huts' heights aren't known, so hut groups are possibly met; confirmed (`--confirm`), each certain hut's height is settled as decorating its chunk settles it, and the group is judged in three dimensions ([structure-placement.md](docs/specs/structure-placement.md#swamp-hut-heights)). A search over every seed for a required spot skips the lower 48 bits whose huts can't make such a group, by their lowest 20 bits, and checks only the huts that could be in one: quad huts within 2,000 blocks of 0,0 run through about 760,000 lower-48 values a second on 16 threads, reporting about 1,100 seeds a minute, where before it was about 10,000. In the API, `Kind::Spot`, `Feature::Spot` and `FoundSpot`, `spyglass_search::{smallest_spot, smallest_spot_horizontal, largest_spot_group, patterns, SpotWalk, run_walking}`, `Structure::spawning_space` and `SpawningSpace::settled_at`, and `spyglass_feature::structures::swamp_hut_height`. The oracle's container golden files (format 4) record the pieces each chunk's decoration moves.
+
+- **Lists of structures and biomes:** `a | b` wherever a query takes one structure or biome, such as `require biome minecraft:jungle | minecraft:bamboo_jungle within 500 of spawn`. A list counts as one target, as a tag does: `2 minecraft:swamp_hut | minecraft:igloo` holds with one of each ([search.md](docs/specs/search.md#lists), [ADR 0082](docs/adr/0082-groups-lists-and-nested-anchors-in-queries.md)). In the API, `Names`, which the structure and biome fields of `Kind`, `Region::NearStructure` and `Target` now hold in place of a `String`.
+- **Any-of groups:** `require any of {` or `prefer any of {`, one constraint per line, then `}` (with `weight N` for a preferred group), met when any member is and scored as the best of them ([search.md](docs/specs/search.md#any-of-groups), [ADR 0082](docs/adr/0082-groups-lists-and-nested-anchors-in-queries.md)). A required group is prefiltered only when every member can be. `spyglass search` and `spyglass find` show a group's line with its outcome and its members under it; `--json` gives each constraint a `group` and each hit `groups`. A viewer preset finds a village by the sea or near a cherry grove or flower forest. `any` is now a keyword, and inside a group a comment needs a space after its `#`. In the API, `Importance::Member`, `Query::groups` and `AnyOf`, `Query::text_lines` and `TextLine`, and `Evaluation::groups` and `GroupResult`; `Prefilter::new` takes the required groups.
+- **Chained structure anchors:** an anchor can be near another, up to three deep, such as `prefer #minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of spawn` ([search.md](docs/specs/search.md#positions-and-regions)). Each anchor is in the dimension of what it anchors when that places it, so a chain can cross between the Overworld and the Nether. In the API, `Region::NearStructure` holds `anchors`, a list of `StructureAnchor`s, and `Region::place`; `MAX_ANCHORS`.
+
+- **Area statistics:** `spyglass stats` counts what's in an area, a box (`--min`, `--max`) or a disc (`--centre`, `--radius`), on a grid of points `--step` apart: each biome's share, the structure starts by structure with their positions, and with `--features`, `--slime` and `--patches` features, slime chunks and each patch of a biome with its size and center ([area-statistics.md](docs/specs/area-statistics.md), [ADR 0083](docs/adr/0083-area-statistics-on-a-fixed-grid.md)). It takes many seeds (`--seed` repeated, or `--seeds` with a file) and counts them on every core, and prints text, `--json`, or `--csv` with a row per seed (`--csv-positions` for a row per start). `spyglass search --seeds-only` prints a search's best seeds for `--seeds` to read. The viewer's **Area** tab counts the visible map or a rectangle dragged with Shift held, for the seed shown, the saved seeds or a search's results, and copies the matching command. In the API, `Session::area_statistics`, `Stopping::area_statistics`, `World::area_statistics_for` and `area_statistics_for_stopping`, `AreaRequest`, `StatsArea`, `BiomeHeight`, `AreaStatistics`, `BiomeShare`, `StructureCount`, `FeatureCount`, `BiomePatches`, `BiomePatch`, the limits `MAX_AREA_SAMPLES`, `MAX_SURFACE_SAMPLES`, `MAX_AREA_STEP`, `MAX_AREA_SIDE`, `MAX_AREA_RADIUS` and `DEFAULT_AREA_STEP`, and `Error::InvalidArea`.
+
+### Changed
+
+- `spyglass find` lists each feature found with its height.
+
+### Fixed
+
+- A biome sample in a cell tied between biomes that a tag all names is shown as certain, as its outcome already was; it was shown as tied.
+
 ## [0.5.1] - 2026-11-18
 
 ### Game versions
@@ -178,7 +206,8 @@ The first release.
 - A warning for a game version this build wasn't checked against. Its answers may differ from the game's ([bundle-format.md](docs/specs/bundle-format.md#checked-versions)).
 - `--version` names the build and the game versions it was checked against.
 
-[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/farrcraft/spyglass/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/farrcraft/spyglass/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/farrcraft/spyglass/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/farrcraft/spyglass/compare/v0.3.1...v0.4.0

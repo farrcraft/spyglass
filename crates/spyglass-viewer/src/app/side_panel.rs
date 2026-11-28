@@ -16,6 +16,8 @@ pub(super) enum Tab {
     Locate,
     /// The user's markers and done places.
     Markers,
+    /// What's in an area: biome shares, structures by type and biome patches.
+    Area,
     /// What spyglass read from the save shown, while one is.
     World,
 }
@@ -184,6 +186,15 @@ impl App {
             (Tab::Search, "Search", search),
             (Tab::Locate, "Locate", locate),
             (Tab::Markers, "Markers", Badge::Count(markers)),
+            (
+                Tab::Area,
+                "Area",
+                if self.area.busy() {
+                    Badge::Busy
+                } else {
+                    Badge::None
+                },
+            ),
         ];
         if let Some((_, details)) = self.world_report() {
             let warnings = details.warnings.iter().filter(|w| !w.is_note()).count();
@@ -205,6 +216,7 @@ impl App {
                     Tab::Search => self.search_section(ui),
                     Tab::Locate => self.locate_section(ui),
                     Tab::Markers => self.markers_tab(ui),
+                    Tab::Area => self.area_tab(ui),
                     Tab::World => self.world_tab(ui),
                 }
                 ui.add_space(8.0);

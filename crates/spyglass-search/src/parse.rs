@@ -3,10 +3,11 @@
 use spyglass_data::dimension::Dimension;
 
 use crate::query::{
-    Anchor, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP, Find,
-    Importance, Kind, LootItem, MAX_COORDINATE, MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_SIDE, MAX_FIELD,
-    MAX_FLOWER_SAMPLES, MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES,
-    Place, Region, Sampling, Target, keyword,
+    Anchor, AnyOf, Constraint, Count, DEFAULT_FLOWER_STEP, DEFAULT_STEP, DEFAULT_Y, FLOWER_Y_STEP,
+    Find, GROUP_MEMBERS, Heights, Importance, Kind, LootItem, MAX_ANCHORS, MAX_COORDINATE,
+    MAX_ENCHANTMENT_LEVEL, MAX_FEATURE_BIOME_SIDE, MAX_FEATURE_SIDE, MAX_FIELD, MAX_FLOWER_SAMPLES,
+    MAX_HEIGHT, MAX_HEIGHT_SAMPLES, MAX_LOOT_SIDE, MAX_PLACE_SIDE, MAX_SAMPLES, MAX_SPOT_RADIUS,
+    Names, Place, Region, Sampling, StructureAnchor, Target, keyword,
 };
 
 /// Why a query's text didn't parse, and where.
@@ -22,8 +23,9 @@ pub struct ParseError {
 }
 
 /// The query language's words, which a bare id can't be (`minecraft:end` can).
-const KEYWORDS: [&str; 33] = [
+const KEYWORDS: [&str; 36] = [
     "find",
+    "any",
     "flower",
     "field",
     "chance",
@@ -44,6 +46,8 @@ const KEYWORDS: [&str; 33] = [
     "of",
     "each",
     "other",
+    "one",
+    "spot",
     "in",
     "to",
     "spawn",
@@ -68,9 +72,10 @@ struct Token<'a> {
 }
 
 /// Splits a line into tokens, dropping its comment. A `#` at the start of a word starts a
-/// comment when it's the line's first word or a word on its own; otherwise it's a tag, as in
-/// `#minecraft:village`.
-fn tokens(line: &str) -> Vec<Token<'_>> {
+/// comment when it's a word on its own, or the line's first word outside a group; otherwise
+/// it's a tag, as in `#minecraft:village`. Inside a group a member may start with a tag, so
+/// there only a `#` on its own starts a comment.
+fn tokens(line: &str, in_group: bool) -> Vec<Token<'_>> {
     let mut out = Vec::new();
     let mut start: Option<(usize, usize)> = None; // byte offset and column of the current token
     let mut chars = line.char_indices().enumerate().peekable();
@@ -90,7 +95,7 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
             let next_blank = chars
                 .peek()
                 .is_none_or(|&(_, (_, n))| n == ' ' || n == '\t');
-            if out.is_empty() || next_blank {
+            if (out.is_empty() && !in_group) || next_blank {
                 return out;
             }
         }
@@ -107,22 +112,40 @@ fn tokens(line: &str) -> Vec<Token<'_>> {
     out
 }
 
-/// A parsed query: its `find` line and its constraints, each with its line.
+/// A parsed query: its `find` line, its constraints, each with its line, and its groups.
 pub(crate) struct ParsedQuery {
     /// The `find` line's number and what it asks for, if there is one.
     pub find: Option<(usize, Find)>,
-    /// Each constraint with its line's number, in order.
+    /// Each constraint with its line's number, in order, groups' members included.
     pub constraints: Vec<(usize, Constraint)>,
+    /// The any-of groups, in order.
+    pub groups: Vec<AnyOf>,
 }
 
-/// Parses a whole query: an optional `find` line before its constraints.
+/// A group whose `}` hasn't been read yet.
+struct OpenGroup {
+    /// Whether it's `require any of {`.
+    required: bool,
+    /// The `{`'s line, from 1.
+    line: usize,
+    /// The `{`'s column, where an unclosed group's error points.
+    column: usize,
+    /// Its first member's index among the constraints.
+    first: usize,
+}
+
+/// Parses a whole query: an optional `find` line before its constraints. A line
+/// `require any of {` or `prefer any of {` opens a group, whose members follow one per line
+/// until a `}` line (ADR 0082).
 pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
     let mut out = ParsedQuery {
         find: None,
         constraints: Vec::new(),
+        groups: Vec::new(),
     };
+    let mut open: Option<OpenGroup> = None;
     for (i, line) in text.lines().enumerate() {
-        let tokens = tokens(line);
+        let tokens = tokens(line, open.is_some());
         if tokens.is_empty() {
             continue;
         }
@@ -135,6 +158,38 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
                 .map_or(1, |t| t.column + t.text.chars().count()),
             here: out.find.is_some(),
         };
+        if let Some(group) = &open {
+            if parser.peek_is("}") {
+                let members = group.first..out.constraints.len();
+                if members.len() < *GROUP_MEMBERS.start() {
+                    return Err(parser.error(format!(
+                        "a group has at least {} members",
+                        GROUP_MEMBERS.start()
+                    )));
+                }
+                parser.next += 1;
+                let importance = parser.group_weight(group.required)?;
+                out.groups.push(AnyOf {
+                    importance,
+                    members,
+                    lines: [group.line, i + 1],
+                });
+                open = None;
+                continue;
+            }
+            if out.constraints.len() - group.first == *GROUP_MEMBERS.end() {
+                return Err(parser.error(format!(
+                    "a group has at most {} members",
+                    GROUP_MEMBERS.end()
+                )));
+            }
+            let member = parser.member(out.groups.len())?;
+            out.constraints.push((i + 1, member));
+            continue;
+        }
+        if parser.peek_is("}") {
+            return Err(parser.error("`}` closes a group, and none is open"));
+        }
         if parser.peek_is("find") {
             if out.find.is_some() {
                 return Err(parser.error("a query has at most one `find` line"));
@@ -143,9 +198,23 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
                 return Err(parser.error("the `find` line comes before every constraint"));
             }
             out.find = Some((i + 1, parser.find()?));
+        } else if let Some((required, column)) = parser.group_start()? {
+            open = Some(OpenGroup {
+                required,
+                line: i + 1,
+                column,
+                first: out.constraints.len(),
+            });
         } else {
             out.constraints.push((i + 1, parser.constraint()?));
         }
+    }
+    if let Some(group) = open {
+        return Err(ParseError {
+            line: group.line,
+            column: group.column,
+            message: "this group isn't closed: end it with `}` on a line of its own".to_string(),
+        });
     }
     if out.find.is_none() && out.constraints.is_empty() {
         return Err(ParseError {
@@ -232,13 +301,18 @@ impl<'a> Parser<'_, 'a> {
         found
     }
 
-    /// `find TARGET [place] [sampling] [apart D]`.
+    /// `find TARGET [place] [sampling | [in biome B] heights] [apart D]`: sampling for a biome
+    /// or point, a biome and heights for a feature.
     fn find(&mut self) -> Parsed<Find> {
         self.keyword("find")?;
-        let target = if self.eat("biome") {
+        let mut target = if self.eat("biome") {
             Target::Biome(self.biome()?)
         } else if self.eat("feature") {
-            Target::Feature(self.id("a feature")?)
+            Target::Feature {
+                feature: self.id("a feature")?,
+                biome: None,
+                heights: None,
+            }
         } else if self.eat("loot") {
             Target::Loot(self.loot_item()?)
         } else if self.eat("point") {
@@ -266,14 +340,15 @@ impl<'a> Parser<'_, 'a> {
             self.here = here;
             place?
         };
-        if matches!(target, Target::Feature(_)) && !place.fits_features() {
-            return Err(self.too_wide(start, Limited::Features));
+        if let Target::Feature { biome, heights, .. } = &mut target {
+            *biome = self.feature_biome(start, &place)?;
+            *heights = self.heights()?;
         }
         if matches!(target, Target::Loot(_)) && !place.fits_loot() {
             return Err(self.too_wide(start, Limited::Loot));
         }
         let sampling = match target {
-            Target::Structure(_) | Target::Feature(_) | Target::Loot(_) => Sampling::default(),
+            Target::Structure(_) | Target::Feature { .. } | Target::Loot(_) => Sampling::default(),
             Target::Biome(_) | Target::Point => self.sampling(&place)?,
         };
         let apart = if self.eat("apart") {
@@ -289,6 +364,96 @@ impl<'a> Parser<'_, 'a> {
             place,
             sampling,
             apart,
+        })
+    }
+
+    /// `require any of {` or `prefer any of {`, the whole line: whether it's required, and the
+    /// `{`'s column. `None`, reading nothing, for any other line.
+    fn group_start(&mut self) -> Parsed<Option<(bool, usize)>> {
+        let required = match self.peek().map(|t| t.text) {
+            Some("require") => true,
+            Some("prefer") => false,
+            _ => return Ok(None),
+        };
+        if self
+            .tokens
+            .get(self.next + 1)
+            .is_none_or(|t| t.text != "any")
+        {
+            return Ok(None);
+        }
+        self.next += 1;
+        if self
+            .tokens
+            .get(self.next + 1)
+            .is_none_or(|t| t.text != "of")
+        {
+            return Err(
+                self.error("`any` starts a group, `any of {`; write `minecraft:any` for an id")
+            );
+        }
+        self.next += 2;
+        let brace = self.take("`{`")?;
+        if brace.text != "{" {
+            return Err(self.error_at(brace, format!("expected `{{`, found `{}`", brace.text)));
+        }
+        if self.peek().is_some() {
+            return Err(self.error("a group's members go on the lines after its `{`"));
+        }
+        Ok(Some((required, brace.column)))
+    }
+
+    /// What follows a group's `}`: `weight N` on a preferred group, then the end of the line.
+    fn group_weight(&mut self, required: bool) -> Parsed<Importance> {
+        let importance = if self.peek_is("weight") {
+            if required {
+                return Err(self.error("only preferred groups have a weight"));
+            }
+            self.next += 1;
+            Importance::Preferred {
+                weight: self.number("a weight", 1, 1000)?,
+            }
+        } else if required {
+            Importance::Required
+        } else {
+            Importance::Preferred { weight: 1 }
+        };
+        if self.peek().is_some() {
+            return Err(self.expected("the end of the line"));
+        }
+        Ok(importance)
+    }
+
+    /// A group's member: `[dimension] constraint`, with no `require`, `prefer` or `weight`.
+    fn member(&mut self, group: usize) -> Parsed<Constraint> {
+        match self.peek().map(|t| t.text) {
+            Some("require" | "prefer") => {
+                return Err(self
+                    .error("a group's members have no `require` or `prefer`: the group has one"));
+            }
+            Some("find") => {
+                return Err(self.error("the `find` line comes before every constraint"));
+            }
+            Some("any") => return Err(self.error("groups don't nest")),
+            _ => {}
+        }
+        let dimension = Dimension::ALL
+            .into_iter()
+            .find(|&d| self.peek_is(keyword(d)));
+        if dimension.is_some() {
+            self.next += 1;
+        }
+        let kind = self.kind()?;
+        if self.peek_is("weight") {
+            return Err(self.error("a group's members have no weight: write it after the `}`"));
+        }
+        if self.peek().is_some() {
+            return Err(self.expected("the end of the line"));
+        }
+        Ok(Constraint {
+            importance: Importance::Member { group },
+            dimension,
+            kind,
         })
     }
 
@@ -335,31 +500,53 @@ impl<'a> Parser<'_, 'a> {
             "cluster" => {
                 self.next += 1;
                 let size = self.number("a cluster size", 2, 64)?;
-                let feature = self.eat("feature");
-                let target = if feature {
-                    self.id("a feature")?
+                let feature = if self.eat("feature") {
+                    Some(self.id("a feature")?)
                 } else {
-                    self.structure()?
+                    None
+                };
+                let structure = match feature {
+                    Some(_) => None,
+                    None => Some(self.structure()?),
                 };
                 self.keyword("within")?;
+                let distance_token = self.peek();
                 let apart = self.distance()?;
-                for word in ["of", "each", "other"] {
-                    self.keyword(word)?;
-                }
-                let place = if feature {
-                    self.limited_place(Limited::Features)?
-                } else {
-                    self.place(true)?
-                };
-                if feature {
-                    return Ok(Kind::FeatureCluster {
+                self.keyword("of")?;
+                if let Some(structure) = &structure
+                    && self.eat("one")
+                {
+                    self.keyword("spot")?;
+                    if !(1..=MAX_SPOT_RADIUS).contains(&apart) {
+                        let token = distance_token.expect("a distance was read");
+                        return Err(self.error_at(
+                            token,
+                            format!("a spot's radius must be 1 to {MAX_SPOT_RADIUS}"),
+                        ));
+                    }
+                    return Ok(Kind::Spot {
                         size,
-                        feature: target,
-                        apart,
-                        place,
+                        structure: structure.clone(),
+                        radius: apart,
+                        place: self.place(true)?,
                     });
                 }
-                let structure = target;
+                for word in ["each", "other"] {
+                    self.keyword(word)?;
+                }
+                if let Some(feature) = feature {
+                    let (place, biome) = self.feature_place()?;
+                    return Ok(Kind::FeatureCluster {
+                        size,
+                        feature,
+                        apart,
+                        place,
+                        biome,
+                        heights: self.heights()?,
+                    });
+                }
+                let place = self.place(true)?;
+                let structure = structure.expect("a structure when not a feature");
                 Ok(Kind::Cluster {
                     size,
                     structure,
@@ -423,17 +610,7 @@ impl<'a> Parser<'_, 'a> {
                 };
                 let place = self.place(true)?;
                 let start = self.peek();
-                let mut heights = [DEFAULT_Y; 2];
-                if self.eat("at") {
-                    self.keyword("y")?;
-                    let low = self.signed("a height", MAX_COORDINATE)?;
-                    let high = if self.eat("to") {
-                        self.signed("a height", MAX_COORDINATE)?
-                    } else {
-                        low
-                    };
-                    heights = [low.min(high), low.max(high)];
-                }
+                let heights = self.heights()?.map_or([DEFAULT_Y; 2], |h| [h.min, h.max]);
                 let step = if self.eat("step") {
                     self.number("a step", 1, 4096)?
                 } else {
@@ -473,16 +650,18 @@ impl<'a> Parser<'_, 'a> {
                 }
                 if self.eat("feature") {
                     let feature = self.id("a feature")?;
-                    let place = self.limited_place(Limited::Features)?;
+                    let (place, biome) = self.feature_place()?;
                     return Ok(Kind::Features {
                         count,
                         feature,
                         place,
+                        biome,
+                        heights: self.heights()?,
                     });
                 }
                 if self.eat("loot") {
                     let item = self.loot_item()?;
-                    let place = self.limited_place(Limited::Loot)?;
+                    let place = self.loot_place()?;
                     return Ok(Kind::Loot { count, item, place });
                 }
                 let structure = self.structure()?;
@@ -496,7 +675,7 @@ impl<'a> Parser<'_, 'a> {
         }
     }
 
-    fn biome_presence(&mut self, present: bool, biome: String) -> Parsed<Kind> {
+    fn biome_presence(&mut self, present: bool, biome: Names) -> Parsed<Kind> {
         let place = self.place(true)?;
         let sampling = self.sampling(&place)?;
         Ok(Kind::Biome {
@@ -526,24 +705,36 @@ impl<'a> Parser<'_, 'a> {
     /// `place`, or `within R of STRUCTURE place`.
     fn region(&mut self) -> Parsed<Region> {
         // `within R of` starts both forms: the word after `of` tells them apart, and for a
-        // place the parser goes back to read it whole.
-        let start = self.next;
-        if self.eat("within") {
-            let radius = self.radius()?;
-            self.keyword("of")?;
-            let anchor = self.peek().ok_or_else(|| self.expected("an anchor"))?;
-            if !matches!(anchor.text, "spawn" | "here") && point(anchor.text).is_none() {
-                let structure = self.structure()?;
-                let place = self.place(true)?;
-                return Ok(Region::NearStructure {
-                    radius,
-                    structure,
-                    place,
-                });
+        // place the parser goes back to read it whole. Anchors chain until a place.
+        let mut anchors = Vec::new();
+        loop {
+            let start = self.next;
+            let within = self.peek();
+            if self.eat("within") {
+                let radius = self.radius()?;
+                self.keyword("of")?;
+                let anchor = self.peek().ok_or_else(|| self.expected("an anchor"))?;
+                if !matches!(anchor.text, "spawn" | "here") && point(anchor.text).is_none() {
+                    if anchors.len() == MAX_ANCHORS {
+                        let message = format!("anchors chain at most {MAX_ANCHORS} deep");
+                        return Err(match within {
+                            Some(t) => self.error_at(t, message),
+                            None => self.error(message),
+                        });
+                    }
+                    let structure = self.structure()?;
+                    anchors.push(StructureAnchor { radius, structure });
+                    continue;
+                }
+                self.next = start;
             }
-            self.next = start;
+            let place = self.place(true)?;
+            return Ok(if anchors.is_empty() {
+                Region::Place(place)
+            } else {
+                Region::NearStructure { anchors, place }
+            });
         }
-        Ok(Region::Place(self.place(true)?))
     }
 
     /// `within R of spawn|POINT` (spawn only if `spawn_anchor`) or `in POINT to POINT`.
@@ -623,30 +814,83 @@ impl<'a> Parser<'_, 'a> {
         Ok(sampling)
     }
 
-    /// The place of a feature count or cluster, or of a loot count, which is at most
-    /// [`MAX_FEATURE_SIDE`] or [`MAX_LOOT_SIDE`] blocks on a side.
-    fn limited_place(&mut self, limited: Limited) -> Parsed<Place> {
+    /// An optional `at y A [to B]`, the lower first whichever is written first. Whether the
+    /// heights are within the build height depends on the dimension, so it's checked later.
+    fn heights(&mut self) -> Parsed<Option<Heights>> {
+        if !self.eat("at") {
+            return Ok(None);
+        }
+        self.keyword("y")?;
+        let low = self.signed("a height", MAX_COORDINATE)?;
+        let high = if self.eat("to") {
+            self.signed("a height", MAX_COORDINATE)?
+        } else {
+            low
+        };
+        Ok(Some(Heights {
+            min: low.min(high),
+            max: low.max(high),
+        }))
+    }
+
+    /// The place of a feature count or cluster and its `in biome B`, if written: at most
+    /// [`MAX_FEATURE_SIDE`] blocks on a side, or [`MAX_FEATURE_BIOME_SIDE`] in a biome.
+    fn feature_place(&mut self) -> Parsed<(Place, Option<Names>)> {
         let start = self.peek();
         let place = self.place(true)?;
-        let fits = match limited {
-            Limited::Features => place.fits_features(),
-            Limited::Loot => place.fits_loot(),
+        let biome = self.feature_biome(start, &place)?;
+        Ok((place, biome))
+    }
+
+    /// A feature place's optional `in biome B`, then the place's size checked against the
+    /// limit with or without it. The error is at the place, which starts at `start`. After a
+    /// place, `in` can only start a biome: a box's `in` comes first.
+    fn feature_biome(&mut self, start: Option<Token<'a>>, place: &Place) -> Parsed<Option<Names>> {
+        let biome = if self.eat("in") {
+            self.keyword("biome")?;
+            Some(self.biome()?)
+        } else {
+            None
         };
-        if fits {
+        if place.fits_features(biome.is_some()) {
+            Ok(biome)
+        } else {
+            let limited = if biome.is_some() {
+                Limited::FeaturesInBiome
+            } else {
+                Limited::Features
+            };
+            Err(self.too_wide(start, limited))
+        }
+    }
+
+    /// The place of a loot count, which is at most [`MAX_LOOT_SIDE`] blocks on a side.
+    fn loot_place(&mut self) -> Parsed<Place> {
+        let start = self.peek();
+        let place = self.place(true)?;
+        if place.fits_loot() {
             Ok(place)
         } else {
-            Err(self.too_wide(start, limited))
+            Err(self.too_wide(start, Limited::Loot))
         }
     }
 
     /// A feature or loot place too wide to place, starting at `start`.
     fn too_wide(&self, start: Option<Token<'_>>, limited: Limited) -> ParseError {
-        let (what, side) = match limited {
-            Limited::Features => ("features are", MAX_FEATURE_SIDE),
-            Limited::Loot => ("containers are", MAX_LOOT_SIDE),
+        let message = match limited {
+            Limited::Features => format!(
+                "features are placed over at most {MAX_FEATURE_SIDE} blocks on a side: use a \
+                 smaller place, or `in biome` for up to {MAX_FEATURE_BIOME_SIDE}"
+            ),
+            Limited::FeaturesInBiome => format!(
+                "features in a biome are placed over at most {MAX_FEATURE_BIOME_SIDE} blocks on \
+                 a side: use a smaller place"
+            ),
+            Limited::Loot => format!(
+                "containers are placed over at most {MAX_LOOT_SIDE} blocks on a side: use a \
+                 smaller place"
+            ),
         };
-        let message =
-            format!("{what} placed over at most {side} blocks on a side: use a smaller place");
         match start {
             Some(t) => self.error_at(t, message),
             None => self.error(message),
@@ -674,13 +918,32 @@ impl<'a> Parser<'_, 'a> {
         Ok(step)
     }
 
-    /// A biome id, or `#` and a biome tag.
-    fn biome(&mut self) -> Parsed<String> {
-        self.id_or_tag("a biome")
+    /// Biome ids or `#` and biome tags, joined by `|`.
+    fn biome(&mut self) -> Parsed<Names> {
+        self.names("a biome")
     }
 
-    fn structure(&mut self) -> Parsed<String> {
-        self.id_or_tag("a structure")
+    /// Structure ids or `#` and structure tags, joined by `|`.
+    fn structure(&mut self) -> Parsed<Names> {
+        self.names("a structure")
+    }
+
+    /// A list of ids or tags, `a | b | c`, one at least, none twice (ADR 0082).
+    fn names(&mut self, what: &str) -> Parsed<Names> {
+        let mut names = vec![self.id_or_tag(what)?];
+        while self.eat("|") {
+            let token = self.peek();
+            let name = self.id_or_tag(what)?;
+            if names.contains(&name) {
+                let message = format!("{name} is in the list twice");
+                return Err(match token {
+                    Some(t) => self.error_at(t, message),
+                    None => self.error(message),
+                });
+            }
+            names.push(name);
+        }
+        Ok(Names::new(names).expect("one name at least, none twice"))
     }
 
     /// `ITEM [with ENCHANTMENT [LEVEL]]`: an item id or `#` and an item tag.
@@ -806,6 +1069,7 @@ impl<'a> Parser<'_, 'a> {
 #[derive(Clone, Copy)]
 enum Limited {
     Features,
+    FeaturesInBiome,
     Loot,
 }
 
@@ -858,10 +1122,13 @@ mod tests {
 
     #[test]
     fn comments_and_tags() {
-        let t: Vec<_> = tokens("require #minecraft:village within 1 of spawn # a comment")
-            .iter()
-            .map(|t| (t.text, t.column))
-            .collect();
+        let t: Vec<_> = tokens(
+            "require #minecraft:village within 1 of spawn # a comment",
+            false,
+        )
+        .iter()
+        .map(|t| (t.text, t.column))
+        .collect();
         assert_eq!(
             t,
             [
@@ -873,12 +1140,12 @@ mod tests {
                 ("spawn", 40)
             ]
         );
-        assert!(tokens("  #comment").is_empty());
-        assert!(tokens("#").is_empty());
-        assert_eq!(tokens("a #").len(), 1);
-        assert_eq!(tokens("a\t#\tb").len(), 1);
+        assert!(tokens("  #comment", false).is_empty());
+        assert!(tokens("#", false).is_empty());
+        assert_eq!(tokens("a #", false).len(), 1);
+        assert_eq!(tokens("a\t#\tb", false).len(), 1);
         // Columns count characters, not bytes.
-        assert_eq!(tokens("é b")[1].column, 3);
+        assert_eq!(tokens("é b", false)[1].column, 3);
     }
 
     #[test]
@@ -891,7 +1158,7 @@ mod tests {
                 dimension: None,
                 kind: Kind::Structures {
                     count: Count::AtLeast(2),
-                    structure: "minecraft:swamp_hut".to_string(),
+                    structure: Names::one("minecraft:swamp_hut"),
                     region: Region::Place(Place::Within {
                         radius: 600,
                         anchor: Anchor::Spawn
@@ -907,7 +1174,7 @@ mod tests {
                 dimension: None,
                 kind: Kind::Structures {
                     count: Count::No,
-                    structure: "#minecraft:village".to_string(),
+                    structure: Names::one("#minecraft:village"),
                     region: Region::Place(Place::Box {
                         min: [-10, -5],
                         max: [10, 5]
@@ -924,10 +1191,12 @@ mod tests {
             c[0].kind,
             Kind::Structures {
                 count: Count::AtLeast(1),
-                structure: "minecraft:village".to_string(),
+                structure: Names::one("minecraft:village"),
                 region: Region::NearStructure {
-                    radius: 300,
-                    structure: "minecraft:ancient_city".to_string(),
+                    anchors: vec![StructureAnchor {
+                        radius: 300,
+                        structure: Names::one("minecraft:ancient_city"),
+                    }],
                     place: Place::Within {
                         radius: 3000,
                         anchor: Anchor::Point([5, 6])
@@ -943,9 +1212,47 @@ mod tests {
                 region: Region::NearStructure { .. }
             }
         ));
-        // Anchors don't nest.
-        let e = error("require village within 1 of mansion within 2 of igloo within 3 of spawn");
-        assert_eq!((e.line, e.column), (1, 49));
+        // Anchors chain, up to three.
+        let c = parse("require village within 1 of mansion within 2 of igloo within 3 of spawn");
+        let Kind::Structures {
+            region: Region::NearStructure { anchors, place },
+            ..
+        } = &c[0].kind
+        else {
+            panic!("{:?}", c[0].kind)
+        };
+        let chain: Vec<(u32, &str)> = anchors
+            .iter()
+            .map(|a| (a.radius, a.structure.single().unwrap()))
+            .collect();
+        assert_eq!(chain, [(1, "minecraft:mansion"), (2, "minecraft:igloo")]);
+        assert_eq!(
+            *place,
+            Place::Within {
+                radius: 3,
+                anchor: Anchor::Spawn
+            }
+        );
+        let text =
+            "prefer 2 slime within 64 of a within 100 of b | #c:d within 200 of e in 0,0 to 9,9\n";
+        let query = Query::parse(text).unwrap();
+        assert_eq!(
+            query.to_string(),
+            "prefer 2 slime within 64 of minecraft:a within 100 of minecraft:b | #c:d within 200 \
+             of minecraft:e in 0,0 to 9,9\n"
+        );
+        assert_eq!(
+            Query::parse(&query.to_string()).unwrap().constraints(),
+            query.constraints()
+        );
+        let e = error(
+            "require a within 1 of b within 2 of c within 3 of d within 4 of e within 5 of spawn",
+        );
+        assert_eq!((e.line, e.column), (1, 53));
+        assert_eq!(e.message, "anchors chain at most 3 deep");
+        // A radius past the limit is an error at any level.
+        let e = error("require a within 1 of b within 32768 of c within 3 of spawn");
+        assert_eq!((e.line, e.column), (1, 32));
     }
 
     #[test]
@@ -958,7 +1265,7 @@ mod tests {
         assert_eq!(
             c[0].kind,
             Kind::Coverage {
-                biome: "minecraft:jungle".to_string(),
+                biome: Names::one("minecraft:jungle"),
                 percent: 25,
                 place: Place::Within {
                     radius: 1000,
@@ -1006,7 +1313,7 @@ mod tests {
             parse("require minecraft:end within 5 of spawn")[0].kind,
             Kind::Structures {
                 count: Count::AtLeast(1),
-                structure: "minecraft:end".to_string(),
+                structure: Names::one("minecraft:end"),
                 region: Region::Place(Place::Within {
                     radius: 5,
                     anchor: Anchor::Spawn
@@ -1026,7 +1333,7 @@ mod tests {
         assert_eq!(
             q.find(),
             Some(&Find {
-                target: Target::Structure("minecraft:swamp_hut".to_string()),
+                target: Target::Structure(Names::one("minecraft:swamp_hut")),
                 place: Place::Within {
                     radius: 4096,
                     anchor: Anchor::Origin
@@ -1048,7 +1355,7 @@ mod tests {
         let find = q.find().unwrap();
         assert_eq!(
             find.target,
-            Target::Biome("#minecraft:is_ocean".to_string())
+            Target::Biome(Names::one("#minecraft:is_ocean"))
         );
         assert_eq!(find.sampling, Sampling { y: 40, step: 8 });
         assert_eq!(find.apart, 64);
@@ -1102,6 +1409,77 @@ mod tests {
     }
 
     #[test]
+    fn spots() {
+        let q = Query::parse(
+            "require cluster 4 swamp_hut within 128 of one spot within 2000 of 0,0\n\
+             prefer cluster 2 #minecraft:village within 1 of one spot in 0,0 to 9,9",
+        )
+        .unwrap();
+        assert_eq!(
+            q.constraints()[0].kind,
+            Kind::Spot {
+                size: 4,
+                structure: Names::one("minecraft:swamp_hut"),
+                radius: 128,
+                place: Place::Within {
+                    radius: 2000,
+                    anchor: Anchor::Point([0, 0]),
+                },
+            }
+        );
+        assert_eq!(
+            q.to_string(),
+            "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0\n\
+             prefer cluster 2 #minecraft:village within 1 of one spot in 0,0 to 9,9\n"
+        );
+        let cases = [
+            // The radius is 1 to 256.
+            (
+                "require cluster 4 swamp_hut within 0 of one spot within 9 of spawn",
+                (1, 36),
+                "a spot's radius must be 1 to 256",
+            ),
+            (
+                "require cluster 4 swamp_hut within 257 of one spot within 9 of spawn",
+                (1, 36),
+                "a spot's radius must be 1 to 256",
+            ),
+            (
+                "require cluster 1 swamp_hut within 9 of one spot within 9 of spawn",
+                (1, 17),
+                "a cluster size must be 2 to 64",
+            ),
+            (
+                "require cluster 4 swamp_hut within 9 of one within 9 of spawn",
+                (1, 45),
+                "expected `spot`, found `within`",
+            ),
+            // Features have no spot form.
+            (
+                "require cluster 2 feature monster_room within 9 of one spot within 9 of spawn",
+                (1, 52),
+                "expected `each`, found `one`",
+            ),
+            (
+                "require cluster 4 swamp_hut within 9 of one spot",
+                (1, 49),
+                "expected `within` or `in` at the end of the line",
+            ),
+        ];
+        for (text, at, message) in cases {
+            let e = error(text);
+            assert_eq!(
+                ((e.line, e.column), e.message.as_str()),
+                (at, message),
+                "{text:?}"
+            );
+        }
+        // `one` and `spot` are keywords.
+        assert_eq!(error("require spot within 9 of spawn").column, 9);
+        assert!(Query::parse("require minecraft:spot within 9 of spawn").is_ok());
+    }
+
+    #[test]
     fn features() {
         let q = Query::parse(
             "find feature monster_room within 256\n\
@@ -1112,7 +1490,11 @@ mod tests {
         .unwrap();
         assert_eq!(
             q.find().unwrap().target,
-            Target::Feature("minecraft:monster_room".to_string())
+            Target::Feature {
+                feature: "minecraft:monster_room".to_string(),
+                biome: None,
+                heights: None,
+            }
         );
         assert_eq!(
             q.constraints()[0].kind,
@@ -1124,6 +1506,8 @@ mod tests {
                     radius: 100,
                     anchor: Anchor::Spawn
                 },
+                biome: None,
+                heights: None,
             }
         );
         assert_eq!(
@@ -1135,6 +1519,8 @@ mod tests {
                     min: [0, 0],
                     max: [1023, 1023]
                 },
+                biome: None,
+                heights: None,
             }
         );
         assert_eq!(
@@ -1164,6 +1550,148 @@ mod tests {
             42
         );
         assert_eq!(error("require feature within 9 of spawn").column, 17);
+    }
+
+    #[test]
+    fn feature_heights() {
+        let q = Query::parse(
+            "find feature monster_room within 511 at y 80 to 50 apart 32\n\
+             require cluster 2 feature monster_room within 16 of each other within 96 of spawn at y -20\n\
+             prefer no feature monster_room within 32 of here at y 0 to 0\n\
+             require biome mushroom_fields within 8 of here",
+        )
+        .unwrap();
+        let surface = Heights { min: 50, max: 80 };
+        assert_eq!(
+            q.find().unwrap().target,
+            Target::Feature {
+                feature: "minecraft:monster_room".to_string(),
+                biome: None,
+                heights: Some(surface),
+            }
+        );
+        assert_eq!(q.find().unwrap().apart, 32);
+        assert!(matches!(
+            q.constraints()[0].kind,
+            Kind::FeatureCluster {
+                heights: Some(Heights { min: -20, max: -20 }),
+                ..
+            }
+        ));
+        assert!(matches!(
+            q.constraints()[1].kind,
+            Kind::Features {
+                count: Count::No,
+                heights: Some(Heights { min: 0, max: 0 }),
+                ..
+            }
+        ));
+        assert!(surface.contains(50) && surface.contains(80));
+        assert!(!surface.contains(49) && !surface.contains(81));
+        // The lower height first, and ` to B` only when it differs.
+        assert_eq!(
+            q.to_string(),
+            "find feature minecraft:monster_room within 511 at y 50 to 80 apart 32\n\
+             require cluster 2 feature minecraft:monster_room within 16 of each other within 96 of spawn at y -20\n\
+             prefer no feature minecraft:monster_room within 32 of here at y 0\n\
+             require biome minecraft:mushroom_fields within 8 of here\n"
+        );
+        assert_eq!(
+            Query::parse(&q.to_string()).unwrap().to_string(),
+            q.to_string()
+        );
+        // `at` needs `y`, and the range ends the place; a step is for grids.
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn at 5").column,
+            51
+        );
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn at y 5 step 4").column,
+            55
+        );
+    }
+
+    #[test]
+    fn feature_biomes() {
+        let q = Query::parse(
+            "find feature monster_room within 2047 in biome mushroom_fields at y 100 to 50\n\
+             require cluster 2 feature monster_room within 16 of each other in -2048,-2048 to 2047,2047 in biome #is_ocean\n\
+             prefer 2 feature monster_room within 32 of here in biome minecraft:mushroom_fields at y 60",
+        )
+        .unwrap();
+        assert_eq!(
+            q.find().unwrap().target,
+            Target::Feature {
+                feature: "minecraft:monster_room".to_string(),
+                biome: Some(Names::one("minecraft:mushroom_fields")),
+                heights: Some(Heights { min: 50, max: 100 }),
+            }
+        );
+        assert!(matches!(
+            &q.constraints()[0].kind,
+            Kind::FeatureCluster { biome: Some(b), heights: None, .. } if b.single() == Some("#minecraft:is_ocean")
+        ));
+        assert!(matches!(
+            &q.constraints()[1].kind,
+            Kind::Features { count: Count::AtLeast(2), biome: Some(b), heights: Some(_), .. }
+                if b.single() == Some("minecraft:mushroom_fields")
+        ));
+        // The biome after the place, before the heights, with its namespace.
+        assert_eq!(
+            q.to_string(),
+            "find feature minecraft:monster_room within 2047 in biome minecraft:mushroom_fields at y 50 to 100\n\
+             require cluster 2 feature minecraft:monster_room within 16 of each other in -2048,-2048 to 2047,2047 in biome #minecraft:is_ocean\n\
+             prefer 2 feature minecraft:monster_room within 32 of here in biome minecraft:mushroom_fields at y 60\n"
+        );
+        assert_eq!(
+            Query::parse(&q.to_string()).unwrap().to_string(),
+            q.to_string()
+        );
+        // A place in a biome is at most 4,096 blocks on a side; without one, the error says
+        // a biome allows more.
+        assert!(
+            Query::parse(
+                "require feature monster_room in 0,0 to 4095,4095 in biome #minecraft:is_ocean"
+            )
+            .is_ok()
+        );
+        for (text, column, limit) in [
+            (
+                "require feature monster_room within 2048 of 0,0 in biome mushroom_fields",
+                30,
+                "4096",
+            ),
+            (
+                "require feature monster_room in 0,0 to 4096,5 in biome mushroom_fields",
+                30,
+                "4096",
+            ),
+            (
+                "find feature monster_room within 2048 in biome mushroom_fields",
+                27,
+                "4096",
+            ),
+            (
+                "require feature monster_room within 600 of spawn",
+                30,
+                "`in biome`",
+            ),
+        ] {
+            let e = error(text);
+            assert_eq!(e.column, column, "{text}: {e}");
+            assert!(e.message.contains(limit), "{text}: {e}");
+        }
+        // `in` needs `biome`, the biome comes before the heights, and one is needed.
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn in 0,0").column,
+            51
+        );
+        assert_eq!(
+            error("require feature monster_room within 9 of spawn at y 5 in biome plains").column,
+            55
+        );
+        assert!(Query::parse("require feature monster_room within 9 of spawn in biome").is_err());
+        assert!(Query::parse("find biome plains within 9 in biome plains").is_err());
     }
 
     #[test]
@@ -1258,9 +1786,11 @@ mod tests {
         );
         assert!(matches!(
             &c[0].kind,
-            Kind::Coverage { biome, .. } if biome == "#minecraft:required_ocean_monument_surrounding"
+            Kind::Coverage { biome, .. } if biome.single() == Some("#minecraft:required_ocean_monument_surrounding")
         ));
-        assert!(matches!(&c[1].kind, Kind::Biome { biome, .. } if biome == "#c:is_dry"));
+        assert!(
+            matches!(&c[1].kind, Kind::Biome { biome, .. } if biome.single() == Some("#c:is_dry"))
+        );
         assert_eq!(
             c[2].kind,
             Kind::Height {
@@ -1437,6 +1967,235 @@ mod tests {
     }
 
     #[test]
+    fn lists_of_targets() {
+        let c = parse(
+            "require 2 swamp_hut | #minecraft:village within 300 of spawn\n\
+             prefer biome jungle | bamboo_jungle within 500 of spawn\n\
+             require igloo within 100 of mansion | stronghold within 2000 of spawn\n\
+             require cluster 2 swamp_hut | igloo within 50 of one spot within 500 of 0,0\n\
+             prefer feature monster_room within 96 of spawn in biome desert | #minecraft:is_badlands",
+        );
+        let names = |n: &[&str]| Names::new(n.iter().map(|s| s.to_string()).collect()).unwrap();
+        assert_eq!(
+            c[0].kind,
+            Kind::Structures {
+                count: Count::AtLeast(2),
+                structure: names(&["minecraft:swamp_hut", "#minecraft:village"]),
+                region: Region::Place(Place::Within {
+                    radius: 300,
+                    anchor: Anchor::Spawn
+                }),
+            }
+        );
+        assert!(matches!(&c[1].kind, Kind::Biome { biome, .. }
+            if *biome == names(&["minecraft:jungle", "minecraft:bamboo_jungle"])));
+        assert!(matches!(&c[2].kind, Kind::Structures {
+            region: Region::NearStructure { anchors, .. }, ..
+        } if anchors[0].structure == names(&["minecraft:mansion", "minecraft:stronghold"])));
+        assert!(matches!(&c[3].kind, Kind::Spot { structure, .. }
+            if structure.as_slice().len() == 2));
+        assert!(matches!(&c[4].kind, Kind::Features { biome: Some(b), .. }
+            if *b == names(&["minecraft:desert", "#minecraft:is_badlands"])));
+        let text = "find swamp_hut | igloo within 2000\nrequire biome swamp | mangrove_swamp within 0 of here";
+        let query = Query::parse(text).unwrap();
+        assert_eq!(
+            query.to_string(),
+            "find minecraft:swamp_hut | minecraft:igloo within 2000\n\
+             require biome minecraft:swamp | minecraft:mangrove_swamp within 0 of here\n"
+        );
+        let canonical = Query::parse(&query.to_string()).unwrap();
+        assert_eq!(canonical.to_string(), query.to_string());
+        assert_eq!(canonical.constraints(), query.constraints());
+    }
+
+    #[test]
+    fn list_errors_have_positions() {
+        let cases = [
+            ("require igloo | within 5 of spawn", (1, 17)),
+            ("require igloo | igloo within 5 of spawn", (1, 17)),
+            ("require igloo | minecraft:igloo within 5 of spawn", (1, 17)),
+            ("require biome a | b | a within 5 of spawn", (1, 23)),
+            ("require igloo |", (1, 16)),
+            ("require igloo|mansion within 5 of spawn", (1, 9)),
+            ("require feature a | b within 5 of spawn", (1, 19)),
+        ];
+        for (text, at) in cases {
+            let e = error(text);
+            assert_eq!((e.line, e.column), at, "{text:?}: {e}");
+        }
+        assert_eq!(
+            error("require igloo | igloo within 5 of spawn").to_string(),
+            "line 1, column 17: minecraft:igloo is in the list twice"
+        );
+    }
+
+    #[test]
+    fn any_of_groups() {
+        let text = "require 2 igloo within 50 of spawn\n\
+                    require any of {\n\
+                    \x20 # either is fine\n\
+                    \x20 #minecraft:village within 300 of spawn\n\
+                    \n\
+                    \x20 nether minecraft:fortress within 100 of spawn\n\
+                    }\n\
+                    prefer any of {\n\
+                    biome cherry_grove within 500 of spawn\n\
+                    biome flower_forest within 500 of spawn\n\
+                    biome meadow within 500 of spawn\n\
+                    } weight 3\n\
+                    prefer any of {\n\
+                    \x20 igloo within 1 of 0,0\n\
+                    \x20 igloo within 2 of 0,0\n\
+                    }\n";
+        let query = Query::parse(text).unwrap();
+        let importances: Vec<Importance> =
+            query.constraints().iter().map(|c| c.importance).collect();
+        assert_eq!(
+            importances,
+            [
+                Importance::Required,
+                Importance::Member { group: 0 },
+                Importance::Member { group: 0 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 1 },
+                Importance::Member { group: 2 },
+                Importance::Member { group: 2 },
+            ]
+        );
+        assert_eq!(query.lines(), [1, 4, 6, 9, 10, 11, 14, 15]);
+        assert_eq!(
+            query.groups(),
+            [
+                AnyOf {
+                    importance: Importance::Required,
+                    members: 1..3,
+                    lines: [2, 7],
+                },
+                AnyOf {
+                    importance: Importance::Preferred { weight: 3 },
+                    members: 3..6,
+                    lines: [8, 12],
+                },
+                AnyOf {
+                    importance: Importance::Preferred { weight: 1 },
+                    members: 6..8,
+                    lines: [13, 16],
+                },
+            ]
+        );
+        assert_eq!(query.constraints()[2].dimension, Some(Dimension::Nether));
+        let canonical = "require 2 minecraft:igloo within 50 of spawn\n\
+                         require any of {\n\
+                         \x20 #minecraft:village within 300 of spawn\n\
+                         \x20 nether minecraft:fortress within 100 of spawn\n\
+                         }\n\
+                         prefer any of {\n\
+                         \x20 biome minecraft:cherry_grove within 500 of spawn\n\
+                         \x20 biome minecraft:flower_forest within 500 of spawn\n\
+                         \x20 biome minecraft:meadow within 500 of spawn\n\
+                         } weight 3\n\
+                         prefer any of {\n\
+                         \x20 minecraft:igloo within 1 of 0,0\n\
+                         \x20 minecraft:igloo within 2 of 0,0\n\
+                         }\n";
+        assert_eq!(query.to_string(), canonical);
+        let again = Query::parse(canonical).unwrap();
+        assert_eq!(again.to_string(), canonical);
+        assert_eq!(again.constraints(), query.constraints());
+        assert_eq!(again.groups().len(), 3);
+
+        // A `find` query's members can be around `here`.
+        let query = Query::parse(
+            "find igloo within 500\nrequire any of {\nigloo within 50 of here\nbiome snowy_plains within 0 of here\n}",
+        )
+        .unwrap();
+        assert_eq!(query.groups()[0].members, 0..2);
+    }
+
+    #[test]
+    fn group_errors_have_positions() {
+        let members = "igloo within 1 of 0,0\nigloo within 2 of 0,0\n";
+        let cases = [
+            (
+                "require any of {\nigloo within 1 of 0,0\n}".to_string(),
+                (3, 1),
+            ),
+            ("require any of {".to_string(), (1, 16)),
+            (format!("require any of {{\n{members}"), (1, 16)),
+            ("require any {".to_string(), (1, 9)),
+            ("require any of [".to_string(), (1, 16)),
+            (
+                "require any of { igloo within 1 of 0,0".to_string(),
+                (1, 18),
+            ),
+            ("require nether any of {".to_string(), (1, 16)),
+            (format!("require any of {{\n{members}}} weight 2"), (4, 3)),
+            (format!("prefer any of {{\n{members}}} weight 0"), (4, 10)),
+            (format!("prefer any of {{\n{members}}} extra"), (4, 3)),
+            (format!("require any of {{\nrequire {members}}}"), (2, 1)),
+            (
+                format!("require any of {{\n{members}prefer igloo within 3 of 0,0\n}}"),
+                (4, 1),
+            ),
+            (
+                format!("require any of {{\nigloo within 1 of 0,0 weight 2\n{members}}}"),
+                (2, 23),
+            ),
+            (
+                format!("require any of {{\nrequire any of {{\n{members}}}\n}}"),
+                (2, 1),
+            ),
+            (format!("require any of {{\nany of {{\n{members}}}"), (2, 1)),
+            (
+                format!("require any of {{\n{members}find igloo within 9\n}}"),
+                (4, 1),
+            ),
+            ("}".to_string(), (1, 1)),
+            ("require igloo within 1 of 0,0\n}".to_string(), (2, 1)),
+            (
+                format!(
+                    "require any of {{\n{}}}",
+                    "igloo within 1 of 0,0\n".repeat(17)
+                ),
+                (18, 1),
+            ),
+        ];
+        for (text, at) in cases {
+            let e = error(&text);
+            assert_eq!((e.line, e.column), at, "{text:?}: {e}");
+        }
+        let message = |text: &str| error(text).message;
+        assert_eq!(
+            message("require any of {\nigloo within 1 of 0,0\n}"),
+            "a group has at least 2 members"
+        );
+        assert_eq!(
+            message("require any of {\nigloo within 1 of 0,0\n"),
+            "this group isn't closed: end it with `}` on a line of its own"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\n{members}}} weight 2")),
+            "only preferred groups have a weight"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\nprefer {members}}}")),
+            "a group's members have no `require` or `prefer`: the group has one"
+        );
+        assert_eq!(
+            message(&format!("require any of {{\n{members}any of {{\n}}")),
+            "groups don't nest"
+        );
+        assert_eq!(message("}"), "`}` closes a group, and none is open");
+        // `any` is a keyword now: an id spelled so needs its namespace.
+        assert_eq!(error("require any within 5 of spawn").column, 9);
+        parse("require minecraft:any within 5 of spawn");
+        // Every group is its members and its own two lines; the mutation test covers the rest.
+        let ok = format!("require any of {{\n{members}}}\nprefer any of {{\n{members}}} weight 9");
+        assert_eq!(Query::parse(&ok).unwrap().groups().len(), 2);
+    }
+
+    #[test]
     fn mutated_queries_never_panic() {
         // Valid lines with tokens deleted, repeated or replaced, by a fixed xorshift sequence.
         let lines: Vec<String> = spec_examples()
@@ -1454,6 +2213,8 @@ mod tests {
             "of",
             "each",
             "other",
+            "one",
+            "spot",
             "in",
             "to",
             "spawn",
@@ -1480,6 +2241,10 @@ mod tests {
             "99999999999",
             "-",
             "find",
+            "|",
+            "any",
+            "{",
+            "}",
             "here",
             "apart",
             "point",

@@ -266,7 +266,8 @@ fn java_and_extraction(c: &Container, target: &Target) -> Result<()> {
 
     step(&format!("extract {}", target.version));
     c.must(&format!(
-        "cargo run -q -p spyglass-extract -- {id} \
+        // A fresh clone has no `bundles/`, so name it: the default would be the per-user folder.
+        "cargo run -q -p spyglass-extract -- {id} --out bundles \
          && cargo run -q -p spyglass-extract -- verify bundles/{id}"
     ))?;
 

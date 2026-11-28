@@ -24,6 +24,7 @@ mod loot;
 mod portal;
 mod render;
 mod search;
+mod stats;
 mod world;
 
 use std::path::Path;
@@ -79,6 +80,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Features(args) => features::run(&args),
         Command::Loot { what } => loot::run(&what),
         Command::Flower { what } => flower::run(&what),
+        Command::Stats(args) => stats::run(&args),
         Command::Portal { what } => portal::run(&what),
     }
 }

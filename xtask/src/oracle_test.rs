@@ -377,6 +377,11 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     ),
     (
         "spyglass",
+        "presets_agree_with_the_library_on_real_data",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
         "features_in_are_the_game_s",
         &[Input::Features, Input::Bundle],
     ),
@@ -393,6 +398,21 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     (
         "spyglass",
         "loot::tests::containers_are_the_same_on_any_number_of_threads",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
+        "loot::tests::swamp_huts_settle_where_the_game_does",
+        &[Input::Containers, Input::Bundle],
+    ),
+    (
+        "spyglass",
+        "search::tests::a_confirmed_quad_settles_its_huts",
+        &[Input::Bundle],
+    ),
+    (
+        "spyglass",
+        "search::tests::walking_finds_what_trying_every_group_does_on_the_real_world",
         &[Input::Bundle],
     ),
     (
@@ -442,6 +462,11 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     ),
     ("spyglass", "each_dimension_opens", &[Input::Bundle]),
     ("spyglass", "a_game_spans_the_dimensions", &[Input::Bundle]),
+    (
+        "spyglass",
+        "statistics_agree_with_the_map_and_locate_on_the_real_game",
+        &[Input::Bundle],
+    ),
     (
         "spyglass-viewer",
         "icons::tests::every_bundled_structure_has_a_family",

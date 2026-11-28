@@ -1,0 +1,10 @@
+# Tests that assert how long something took run alone: in a group of their own, one at a
+# time, and each holding every test thread, so no other test competes for the cores. Under
+# the full suite's load a thread can wait seconds to be scheduled, and their bounds failed.
+[test-groups]
+wall-clock = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(spyglass-search) & test(/^run::tests::(slow_checks_spread_over_the_threads_and_run_once|a_stop_cuts_a_round_part_way|a_time_limit_cuts_a_long_round)$/)'
+test-group = 'wall-clock'
+threads-required = 'num-test-threads'

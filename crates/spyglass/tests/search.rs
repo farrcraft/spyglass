@@ -261,6 +261,94 @@ fn structure_anchors_pair_starts() {
 }
 
 #[test]
+fn chained_anchors_pair_each_level_with_the_next() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let query = world
+        .search_query(
+            "require 2 tower within 250 of tower within 300 of hut | tower in -900,-300 to -100,300\n\
+             prefer hut within 400 of tower within 250 of tower within 300 of tower within 500 \
+             of -300,0",
+        )
+        .unwrap();
+    // Anchors of `level` near one of `next` other than themselves, with whether each counts in
+    // the worst case: certain, and near one that does.
+    let near = |level: &[StructureStart], next: &[(StructureStart, bool)], r: u32| {
+        level
+            .iter()
+            .filter_map(|s| {
+                let close: Vec<bool> = next
+                    .iter()
+                    .filter(|(a, _)| (a.chunk, &a.set) != (s.chunk, &s.set))
+                    .filter(|(a, _)| distance(xz(a), xz(s), r).is_some())
+                    .map(|(_, worst)| *worst)
+                    .collect();
+                (!close.is_empty()).then(|| (s.clone(), s.certain && close.contains(&true)))
+            })
+            .collect::<Vec<_>>()
+    };
+    // Each counted start's distance to its nearest anchor in each case.
+    let counted = |targets: &[StructureStart], anchors: &[(StructureStart, bool)], r: u32| {
+        let mut best = Vec::new();
+        let mut worst = Vec::new();
+        for t in targets {
+            let others = anchors
+                .iter()
+                .filter(|(a, _)| (a.chunk, &a.set) != (t.chunk, &t.set));
+            let d: Vec<(u32, bool)> = others
+                .filter_map(|(a, w)| distance(xz(a), xz(t), r).map(|d| (d, *w)))
+                .collect();
+            if let Some(&(b, _)) = d.iter().min() {
+                best.push(b);
+            }
+            if let Some(w) = d.iter().filter(|(_, w)| *w).map(|(d, _)| *d).min()
+                && t.certain
+            {
+                worst.push(w);
+            }
+        }
+        (best, worst)
+    };
+    let mut chained = 0;
+    for seed in 0..40 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        let wide = |s: &str| starts_in(&world, &session, s, [-2500, -2000], [1500, 2000]);
+        let (towers, huts) = (wide("tower"), wide("hut"));
+
+        let mut innermost: Vec<(StructureStart, bool)> = [&towers, &huts]
+            .into_iter()
+            .flatten()
+            .filter(|s| (-900..=-100).contains(&xz(s)[0]) && (-300..=300).contains(&xz(s)[1]))
+            .map(|s| (s.clone(), s.certain))
+            .collect();
+        innermost.sort_by_key(|(s, _)| (s.set.clone(), s.chunk));
+        let first = near(&towers, &innermost, 300);
+        let (best, worst) = counted(&towers, &first, 250);
+        let c = &e.constraints[0];
+        assert_eq!(
+            c.outcome,
+            outcome(best.len() >= 2, worst.len() >= 2),
+            "seed {seed}"
+        );
+        assert_eq!(c.best, graded(best.clone(), 2, 250), "seed {seed}");
+        assert_eq!(c.worst, graded(worst, 2, 250), "seed {seed}");
+        chained += usize::from(best.len() >= 2);
+
+        let innermost: Vec<(StructureStart, bool)> = towers
+            .iter()
+            .filter(|s| distance([-300, 0], xz(s), 500).is_some())
+            .map(|s| (s.clone(), s.certain))
+            .collect();
+        let second = near(&towers, &innermost, 300);
+        let first = near(&towers, &second, 250);
+        let (best, _) = counted(&huts, &first, 400);
+        assert_eq!(e.constraints[1].best, graded(best, 1, 400), "seed {seed}");
+    }
+    assert!(chained > 0, "no seed had a chain");
+}
+
+#[test]
 fn clusters_slime_and_spawn() {
     let fixture = fixtures::structured_overworld(false);
     let world = World::open(fixture.path()).unwrap();
@@ -370,6 +458,69 @@ fn biomes_on_the_gradient() {
 }
 
 #[test]
+fn a_group_is_its_best_member() {
+    // On seed 5 with ties: forest at -100,0 is only possible (1,000 best, 0 worst), desert at
+    // 100,0 certain, plains at 100,0 failed, and the nearest desert sample to -150,0 is 160
+    // away and certain.
+    let fixture = fixtures::structured_overworld(true);
+    let world = World::open(fixture.path()).unwrap();
+    let session = world.session(5).unwrap();
+    let (forest, desert, plains, far_desert) = (
+        "biome forest within 0 of -100,0",
+        "biome desert within 0 of 100,0",
+        "biome plains within 0 of 100,0",
+        "biome desert within 300 of -150,0",
+    );
+    let text = format!(
+        "require any of {{\n{forest}\n{desert}\n}}\n\
+         require any of {{\n{forest}\n{plains}\n}}\n\
+         prefer any of {{\n{forest}\n{far_desert}\n}} weight 2\n\
+         prefer {far_desert}\n\
+         prefer any of {{\n{plains}\nbiome plains within 0 of 101,0\n}} weight 5"
+    );
+    let query = world.search_query(&text).unwrap();
+    let e = session.evaluate(&query, false).unwrap();
+    let c = &e.constraints;
+    let pair = |i: usize| (c[i].outcome, c[i].best, c[i].worst);
+    let near = points(160, 300) as u32;
+    assert_eq!(pair(0), (Outcome::PossiblyMet, 1000, 0));
+    assert_eq!(pair(1), (Outcome::Met, 1000, 1000));
+    assert_eq!(pair(3), (Outcome::Failed, 0, 0));
+    assert_eq!(pair(5), (Outcome::Met, near, near));
+    let groups: Vec<(Outcome, u32, u32)> = e
+        .groups
+        .iter()
+        .map(|g| (g.outcome, g.best, g.worst))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            (Outcome::Met, 1000, 1000),
+            (Outcome::PossiblyMet, 1000, 0),
+            // The best case from the forest, the worst from the desert.
+            (Outcome::Met, 1000, near),
+            (Outcome::Failed, 0, 0),
+        ]
+    );
+    // Required: met and possibly met. Members add nothing on their own; the lone desert line
+    // adds its own.
+    assert_eq!(e.verdict, Outcome::PossiblyMet);
+    assert_eq!(e.best_score, 2 * 1000 + u64::from(near));
+    assert_eq!(e.worst_score, 2 * u64::from(near) + u64::from(near));
+
+    // A required group whose members all fail fails the seed.
+    let query = world
+        .search_query(&format!(
+            "require any of {{\n{plains}\nbiome plains within 0 of 101,0\n}}"
+        ))
+        .unwrap();
+    assert_eq!(
+        session.evaluate(&query, false).unwrap().verdict,
+        Outcome::Failed
+    );
+}
+
+#[test]
 fn tied_cells_are_possible_matches() {
     let fixture = fixtures::structured_overworld(true);
     let world = World::open(fixture.path()).unwrap();
@@ -401,6 +552,107 @@ fn tied_cells_are_possible_matches() {
     assert_eq!(e.verdict, Outcome::PossiblyMet);
     assert!(e.reported(false) && !e.reported(true));
     assert_eq!((e.score(false), e.score(true)), (1000, 0));
+}
+
+#[test]
+fn lists_count_every_name_as_one_target() {
+    // A tied cell whose candidates are all in the list certainly matches, as a tag's would.
+    let fixture = fixtures::structured_overworld(true);
+    let world = World::open(fixture.path()).unwrap();
+    let session = world.session(5).unwrap();
+    let query = world
+        .search_query(
+            "require biome forest | plains within 0 of -100,0\n\
+             require no biome plains | desert within 0 of -100,0\n\
+             require biome desert | forest within 0 of 100,0",
+        )
+        .unwrap();
+    let e = session.evaluate(&query, false).unwrap();
+    let outcomes: Vec<Outcome> = e.constraints.iter().map(|c| c.outcome).collect();
+    assert_eq!(outcomes, [Outcome::Met, Outcome::PossiblyMet, Outcome::Met]);
+    assert!(matches!(
+        &e.constraints[0].features[..],
+        [Feature::Biome { certain: true, .. }]
+    ));
+    assert_eq!(
+        query.to_string(),
+        "require biome minecraft:forest | minecraft:plains within 0 of -100,0\n\
+         require no biome minecraft:plains | minecraft:desert within 0 of -100,0\n\
+         require biome minecraft:desert | minecraft:forest within 0 of 100,0\n"
+    );
+
+    // Starts of either structure count towards one count, nearest first.
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let query = world
+        .search_query(
+            "require 3 tower | hut within 500 of -200,30\n\
+             prefer hut | tower within 200 of tower | hut within 600 of -300,0",
+        )
+        .unwrap();
+    let mut counted = 0;
+    for seed in 0..30 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        let mut both = starts_near(&world, &session, "tower", [-200, 30], 500);
+        both.extend(starts_near(&world, &session, "hut", [-200, 30], 500));
+        let certain: Vec<u32> = both.iter().filter(|s| s.0.certain).map(|s| s.1).collect();
+        let c = &e.constraints[0];
+        assert_eq!(
+            c.outcome,
+            outcome(both.len() >= 3, certain.len() >= 3),
+            "seed {seed}"
+        );
+        assert_eq!(c.best, graded(both.iter().map(|s| s.1).collect(), 3, 500));
+        assert_eq!(c.worst, graded(certain, 3, 500));
+        assert_eq!(c.features.len(), both.len());
+
+        // Anchors of either structure; a start is never its own anchor.
+        let mut anchors = starts_near(&world, &session, "tower", [-300, 0], 600);
+        anchors.extend(starts_near(&world, &session, "hut", [-300, 0], 600));
+        let mut near = starts_near(&world, &session, "hut", [-300, 0], 800);
+        near.extend(starts_near(&world, &session, "tower", [-300, 0], 800));
+        let paired: Vec<u32> = near
+            .iter()
+            .filter_map(|(s, _)| {
+                anchors
+                    .iter()
+                    .filter(|(a, _)| a.chunk != s.chunk || a.structures != s.structures)
+                    .filter_map(|(a, _)| distance(xz(a), xz(s), 200))
+                    .min()
+            })
+            .collect();
+        assert_eq!(
+            e.constraints[1].best,
+            graded(paired.clone(), 1, 200),
+            "seed {seed}"
+        );
+        counted += usize::from(both.len() >= 3);
+    }
+    assert!(counted > 0, "no seed had three starts of either");
+}
+
+#[test]
+fn a_spots_list_needs_one_spawning_space_type() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    let message = |text: &str| match world.search_query(text) {
+        Err(Error::InvalidQuery { message, .. }) => message,
+        other => panic!("{text}: {other:?}"),
+    };
+    assert_eq!(
+        message("require cluster 2 hut | monument within 128 of one spot within 500 of 0,0"),
+        "minecraft:hut | minecraft:monument's structures are of more than one type: a spot \
+         needs one"
+    );
+    assert_eq!(
+        message("require cluster 2 hut | tower within 128 of one spot within 500 of 0,0"),
+        "minecraft:tower has no spawning space spyglass knows: spots are for swamp huts and \
+         ocean monuments"
+    );
+    world
+        .search_query("require cluster 2 hut within 128 of one spot within 500 of 0,0")
+        .unwrap();
 }
 
 #[test]
@@ -678,4 +930,128 @@ fn a_stop_still_evaluates_the_best_unless_asked_again() {
         .unwrap();
     assert!(outcome.partial);
     assert!(outcome.hits.len() < outcome.progress.top.len());
+}
+
+/// The largest group of `boxes` that a spot in `column` has every block of within `radius`,
+/// from every subset.
+fn largest_spot_subset(
+    boxes: &[spyglass_structure::BoundingBox],
+    radius: u32,
+    column: impl Fn(i32) -> Option<[i32; 2]> + Copy,
+    heights: bool,
+) -> usize {
+    assert!(boxes.len() < 16, "{} boxes", boxes.len());
+    (1_u32..1 << boxes.len())
+        .filter(|mask| {
+            let members: Vec<_> = (0..boxes.len())
+                .filter(|i| mask >> i & 1 == 1)
+                .map(|i| boxes[i])
+                .collect();
+            if heights {
+                spyglass_search::smallest_spot(&members, radius, column).is_some()
+            } else {
+                spyglass_search::smallest_spot_horizontal(&members, radius, column).is_some()
+            }
+        })
+        .map(u32::count_ones)
+        .max()
+        .unwrap_or(0) as usize
+}
+
+#[test]
+fn spots_group_spawning_spaces() {
+    let fixture = fixtures::structured_overworld(false);
+    let world = World::open(fixture.path()).unwrap();
+    // A disc around (100, -50) of radius 150: z from -50 - h to -50 + h at x.
+    let column = |x: i32| {
+        let left = 150_i64.pow(2) - (i64::from(x) - 100).pow(2);
+        let half = u64::try_from(left).ok()?.isqrt() as i32;
+        Some([-50 - half, -50 + half])
+    };
+    let query = world
+        .search_query(
+            "prefer cluster 3 hut within 80 of one spot within 150 of 100,-50\n\
+             prefer cluster 2 monument within 64 of one spot within 150 of 100,-50",
+        )
+        .unwrap();
+    let mut seen = [[0; 4]; 2];
+    for seed in 0..40 {
+        let session = world.session(seed).unwrap();
+        let e = session.evaluate(&query, false).unwrap();
+        for (k, (name, radius, cap, size)) in
+            [("hut", 80, 3, [7, 9]), ("monument", 64, 2, [58, 58])]
+                .into_iter()
+                .enumerate()
+        {
+            // Every start whose box can reach a spot in the disc.
+            let reach = 150 + radius as i32 + 64;
+            let starts = starts_in(
+                &world,
+                &session,
+                name,
+                [100 - reach, -50 - reach],
+                [100 + reach, -50 + reach],
+            );
+            let boxes: Vec<_> = starts
+                .iter()
+                .map(|s| {
+                    let [x, z] = s.chunk.map(|c| c * 16);
+                    if name == "hut" {
+                        spyglass_structure::ScatteredPiece::new(seed, s.chunk, [7, 7, 9]).bounds
+                    } else {
+                        spyglass_structure::BoundingBox {
+                            min: [x - 29, 39, z - 29],
+                            max: [x - 29 + 57, 61, z - 29 + 57],
+                        }
+                    }
+                })
+                .collect();
+            for b in &boxes {
+                let across = [0, 2].map(|i| b.max[i] - b.min[i] + 1);
+                assert!(across == size || across == [size[1], size[0]], "{across:?}");
+            }
+            let best = largest_spot_subset(&boxes, radius, column, false).min(cap);
+            // Huts' heights are never known without terrain; monuments' always are.
+            let certain: Vec<_> = (0..starts.len())
+                .filter(|&i| starts[i].certain && name == "monument")
+                .map(|i| boxes[i])
+                .collect();
+            let worst = largest_spot_subset(&certain, radius, column, true).min(cap);
+            let c = &e.constraints[k];
+            let share = |n: usize| 1000 * n as u32 / cap as u32;
+            assert_eq!(
+                (c.best, c.worst),
+                (share(best), share(worst)),
+                "seed {seed}, {name}"
+            );
+            assert_eq!(
+                c.outcome,
+                outcome(best == cap, worst == cap),
+                "seed {seed}, {name}"
+            );
+            seen[k][best.min(3)] += 1;
+            // The spot first, then the group's starts.
+            match c.features.first() {
+                None => assert_eq!(best, 0),
+                Some(Feature::Spot(spot)) => {
+                    let members = c.features.len() - 1;
+                    assert_eq!(members, if worst == cap { worst } else { best });
+                    let [x, z] = spot.position;
+                    assert!(column(x).is_some_and(|[lo, hi]| lo <= z && z <= hi));
+                    assert_eq!(spot.y.is_some(), worst == cap);
+                    let limit = u64::from(radius).pow(2);
+                    assert!(spot.farthest_sqr <= limit);
+                    for f in &c.features[1..] {
+                        assert!(matches!(f, Feature::Structure(_)), "{f:?}");
+                    }
+                }
+                Some(other) => panic!("{other:?}"),
+            }
+        }
+    }
+    // Hut groups of several sizes, so the comparison means something. The fixture is all
+    // plains, so no monument passes its ocean check: the three-dimensional worst case is
+    // `spyglass_search`'s to test.
+    assert!(seen[0].iter().filter(|&&n| n > 0).count() >= 3, "{seen:?}");
+    assert_eq!(seen[1][0], 40, "{seen:?}");
 }

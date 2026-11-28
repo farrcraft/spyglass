@@ -12,7 +12,7 @@ The window has three parts:
 
 ## Moving around
 
-- **Pan:** drag the map, or use the arrow keys.
+- **Pan:** drag the map, or use the arrow keys. In the **Area** tab, a drag with Shift held draws the rectangle to count instead.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
 - **Go to a place:** press G, or click **Go to** at the top left of the map, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
 - **Back to spawn:** the button beside the zoom control centers the map on the world spawn.
@@ -30,7 +30,7 @@ Right-click the map for a menu: locate from there, center the map there, copy th
 
 ## The side panel
 
-The side panel has a tab for each job: **Layers**, **Search**, **Locate** and **Markers**, plus **World** while a save is open. A small count beside a tab's name shows what it holds: the search's results, locate's results, your markers in this dimension, or the save's warnings (in amber). A spinner shows there while a search or locate is running.
+The side panel has a tab for each job: **Layers**, **Search**, **Locate**, **Markers** and **Area**, plus **World** while a save is open. A small count beside a tab's name shows what it holds: the search's results, locate's results, your markers in this dimension, or the save's warnings (in amber). A spinner shows there while a search, locate or count is running.
 
 Each tab is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **on, paused** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
 
@@ -84,6 +84,10 @@ Seed 8675309 in 26.3, the Nether at 1:4 centered on 0, 0, with fortresses and ba
 Right-click the map and choose **Nearest structure**, **Nearest feature** or **Nearest biome** to find the nearest one from that spot, as the game's `/locate` command would. The results are pinned on the map and listed in the **Locate** tab. Click one to go there.
 
 The game's `/locate` doesn't always give the nearest structure. When it doesn't, the **Locate** tab lists both: **/locate gives** with the game's answer, and **Nearest** with the nearest one ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the pins.
+
+## Counting an area
+
+The **Area** tab counts what's in the part of the map you see, or in a rectangle you drag with Shift held: each biome's share, the structures by type, and the patches of a biome, such as every mushroom island with its size. It can count the saved seeds or a search's results side by side, and copy the `spyglass stats` command that gives the same numbers. See [What's in an area](area-statistics.md).
 
 ## Loot
 
@@ -154,7 +158,7 @@ Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200
 
 ### This seed
 
-**This seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, ice spikes, a pale garden, and a cherry grove by the sea.
+**This seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, and a cherry grove by the sea.
 
 The nearest match opens on the map. **Previous** and **Next**, or P and N on the map, step through the rest.
 

@@ -3,18 +3,19 @@
 
 mod evaluate;
 mod find;
+mod in_biome;
 
 use std::ops::ControlFlow;
 use std::time::Duration;
 
 use spyglass_search::{
-    Anchor, Kind, LootItem, Named, Place, Prefilter, Query, Region, RunOptions, SPAWN_REACH,
-    Target as FindTarget,
+    Anchor, Heights, Importance, Kind, LootItem, Named, Names, Place, Prefilter, Query, Region,
+    RunOptions, SPAWN_REACH, Target as FindTarget,
 };
 use spyglass_structure::PlacementKind;
 
 use evaluate::Sessions;
-pub use evaluate::{ConstraintResult, Evaluation, Feature, Outcome};
+pub use evaluate::{ConstraintResult, Evaluation, Feature, FoundSpot, GroupResult, Outcome};
 pub use find::{FindMatch, FindOptions, FindOutcome, FindProgress, MAX_FIND_TARGETS};
 pub use spyglass_search::{
     Hit as RankedSeed, Progress as SearchProgress, SeedSource, Stop, Throttle as SearchThrottle,
@@ -36,10 +37,21 @@ pub struct SearchQuery {
     resolved: Vec<Resolved>,
     /// Necessary conditions on the seed's lower 48 bits, in each dimension that has any.
     prefilters: Vec<(Dimension, Prefilter)>,
-    /// Constraint indices, cheapest to check first.
-    order: Vec<usize>,
+    /// The statements, cheapest to check first.
+    order: Vec<Statement>,
+    /// Each any-of group's members, by constraint index, cheapest to check first.
+    members: Vec<Vec<usize>>,
     /// A `find` query's target, resolved.
     find: Option<Found>,
+}
+
+/// A query's statement: a constraint on its own line, or an any-of group (ADR 0082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Statement {
+    /// A constraint, by index; never a group's member.
+    One(usize),
+    /// A group, by index into `Query::groups`.
+    AnyOf(usize),
 }
 
 /// A `find` line's target, resolved: what's looked for, and the dimension it's in.
@@ -58,8 +70,13 @@ pub(crate) enum Looked {
     Structure(StructureQuery),
     /// The biome grid's points in a biome.
     Biome(BiomeQuery),
-    /// A feature's tries that placed, or might have.
-    Feature(FeatureQuery),
+    /// A feature's tries that placed, or might have, in a biome if one is written.
+    Feature {
+        /// The feature.
+        feature: FeatureQuery,
+        /// The biome its blocks must be in.
+        biome: Option<BiomeQuery>,
+    },
     /// The containers that hold an item, or might.
     Loot(ItemQuery),
     /// Every point of the grid.
@@ -74,8 +91,9 @@ struct Resolved {
     /// What's counted: a structure for structure counts and clusters, a feature for feature
     /// counts and clusters, an item for loot counts, a biome for biome constraints.
     target: Option<Target>,
-    /// The structure of a structure anchor, and the dimension its starts are in.
-    anchor: Option<(Dimension, StructureQuery)>,
+    /// Each structure anchor's structures, outermost first, with the dimension its starts are
+    /// in. Empty without anchors.
+    anchors: Vec<(Dimension, StructureQuery)>,
 }
 
 /// What a constraint counts, resolved.
@@ -83,7 +101,11 @@ struct Resolved {
 enum Target {
     Structure(StructureQuery),
     Biome(BiomeQuery),
-    Feature(FeatureQuery),
+    /// A feature, and the biome its blocks must be in if one is written.
+    Feature {
+        feature: FeatureQuery,
+        biome: Option<BiomeQuery>,
+    },
     Loot(ItemQuery),
 }
 
@@ -136,10 +158,10 @@ pub(crate) fn convert([x, z]: [i32; 2], from: f64, to: f64) -> [i32; 2] {
 /// What decides a constraint's dimension.
 #[derive(Clone, Copy)]
 enum Subject<'q> {
-    /// A structure id or `#tag`.
-    Structure(&'q str),
-    /// A biome id.
-    Biome(&'q str),
+    /// Structure ids or `#tag`s.
+    Structure(&'q Names),
+    /// Biome ids or `#tag`s.
+    Biome(&'q Names),
     /// A placed or configured feature id.
     Feature(&'q str),
     /// Loot containers: the Overworld's unless written, in a dimension that places them
@@ -178,14 +200,14 @@ impl<'a> Scope<'a> {
     fn places(world: &World, subject: Subject<'_>) -> Result<bool> {
         Ok(match subject {
             Subject::Structure(s) => {
-                let query = world.structure_query(s)?;
+                let query = structure_list(world, s)?;
                 let structures = world.sets.structures();
                 query
                     .targets
                     .iter()
                     .any(|&t| !structures[t].biomes.is_empty())
             }
-            Subject::Biome(b) => world.biome_query(b)?.possible(),
+            Subject::Biome(b) => biome_list(world, b)?.possible(),
             Subject::Feature(f) => match world.feature_query(f) {
                 Ok(_) => true,
                 Err(Error::NotPlaced(_) | Error::Unknown { .. }) => false,
@@ -280,7 +302,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             let subject = match &find.target {
                 FindTarget::Structure(s) => Subject::Structure(s),
                 FindTarget::Biome(b) => Subject::Biome(b),
-                FindTarget::Feature(f) => Subject::Feature(f),
+                FindTarget::Feature { feature, .. } => Subject::Feature(feature),
                 FindTarget::Loot(_) => Subject::Loot,
                 FindTarget::Point => Subject::Terrain,
             };
@@ -308,7 +330,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             }
             let target = match &find.target {
                 FindTarget::Structure(s) => {
-                    Looked::Structure(world.structure_query(s).map_err(at_line)?)
+                    Looked::Structure(structure_list(world, s).map_err(at_line)?)
                 }
                 FindTarget::Biome(b) => {
                     check_y(world, dimension, find.sampling.y).map_err(|message| {
@@ -318,9 +340,24 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                             message,
                         }
                     })?;
-                    Looked::Biome(world.biome_query(b).map_err(at_line)?)
+                    Looked::Biome(biome_list(world, b).map_err(at_line)?)
                 }
-                FindTarget::Feature(f) => Looked::Feature(world.feature_query(f).map_err(at_line)?),
+                FindTarget::Feature {
+                    feature,
+                    biome,
+                    heights,
+                } => {
+                    let invalid = |message| Error::InvalidQuery {
+                        line,
+                        column: None,
+                        message,
+                    };
+                    check_heights(world, dimension, *heights).map_err(invalid)?;
+                    Looked::Feature {
+                        feature: world.feature_query(feature).map_err(at_line)?,
+                        biome: feature_biome(world, dimension, biome.as_ref()).map_err(invalid)?,
+                    }
+                }
                 FindTarget::Loot(item) => Looked::Loot(item_query(world, item).map_err(at_line)?),
                 FindTarget::Point => Looked::Point,
             };
@@ -350,9 +387,9 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         };
         let kind = &constraint.kind;
         let subject = match kind {
-            Kind::Structures { structure, .. } | Kind::Cluster { structure, .. } => {
-                Subject::Structure(structure)
-            }
+            Kind::Structures { structure, .. }
+            | Kind::Cluster { structure, .. }
+            | Kind::Spot { structure, .. } => Subject::Structure(structure),
             Kind::Biome { biome, .. } | Kind::Coverage { biome, .. } => Subject::Biome(biome),
             Kind::Features { feature, .. } | Kind::FeatureCluster { feature, .. } => {
                 Subject::Feature(feature)
@@ -418,41 +455,52 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 world(Dimension::Overworld).map(|_| ())
             }
         };
-        let anchor = match kind {
+        let anchors = match kind {
             Kind::Structures { region, .. } | Kind::Slime { region, .. } => match region {
                 Region::Place(p) => {
                     spawn_in(p, dimension)?;
                     here_in(p, dimension)?;
-                    None
+                    Vec::new()
                 }
-                Region::NearStructure {
-                    structure, place, ..
-                } => {
-                    // The constraint's own dimension if it places the anchor, else the
-                    // anchor's.
-                    let subject = Subject::Structure(structure);
-                    let anchor_in = if Scope::places(here, subject).map_err(at_line)? {
-                        dimension
-                    } else {
-                        scope.infer(subject).map_err(at_line)?
-                    };
-                    if anchor_in != dimension
-                        && (anchor_in == Dimension::End || dimension == Dimension::End)
-                    {
-                        return Err(at_line(Error::NotLinked {
-                            from: anchor_in,
-                            to: dimension,
-                        }));
+                Region::NearStructure { anchors, place } => {
+                    // Each anchor is in the dimension of what it anchors if that places it,
+                    // else in its own inferred one.
+                    let mut dimensions = Vec::with_capacity(anchors.len());
+                    let mut inner_in = dimension;
+                    for anchor in anchors {
+                        let subject = Subject::Structure(&anchor.structure);
+                        let inner = scope.world(inner_in).map_err(at_line)?;
+                        let anchor_in = if Scope::places(inner, subject).map_err(at_line)? {
+                            inner_in
+                        } else {
+                            scope.infer(subject).map_err(at_line)?
+                        };
+                        if anchor_in != inner_in
+                            && (anchor_in == Dimension::End || inner_in == Dimension::End)
+                        {
+                            return Err(at_line(Error::NotLinked {
+                                from: anchor_in,
+                                to: inner_in,
+                            }));
+                        }
+                        dimensions.push(anchor_in);
+                        inner_in = anchor_in;
                     }
-                    spawn_in(place, anchor_in)?;
-                    here_in(place, anchor_in)?;
-                    let anchor = world(anchor_in)?
-                        .structure_query(structure)
-                        .map_err(at_line)?;
-                    Some((anchor_in, anchor))
+                    spawn_in(place, inner_in)?;
+                    here_in(place, inner_in)?;
+                    anchors
+                        .iter()
+                        .zip(dimensions)
+                        .map(|(anchor, anchor_in)| {
+                            let query = structure_list(world(anchor_in)?, &anchor.structure)
+                                .map_err(at_line)?;
+                            Ok((anchor_in, query))
+                        })
+                        .collect::<Result<Vec<_>>>()?
                 }
             },
             Kind::Cluster { place, .. }
+            | Kind::Spot { place, .. }
             | Kind::Features { place, .. }
             | Kind::FeatureCluster { place, .. }
             | Kind::Loot { place, .. }
@@ -464,13 +512,18 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
             | Kind::FlowerField { place, .. } => {
                 spawn_in(place, dimension)?;
                 here_in(place, dimension)?;
-                None
+                Vec::new()
             }
         };
         let target = match kind {
             Kind::Structures { structure, .. } | Kind::Cluster { structure, .. } => Some(
-                Target::Structure(here.structure_query(structure).map_err(at_line)?),
+                Target::Structure(structure_list(here, structure).map_err(at_line)?),
             ),
+            Kind::Spot { structure, .. } => {
+                let query = structure_list(here, structure).map_err(at_line)?;
+                check_spawning_spaces(here, &query).map_err(message)?;
+                Some(Target::Structure(query))
+            }
             Kind::Biome {
                 biome, sampling, ..
             }
@@ -478,11 +531,26 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 biome, sampling, ..
             } => {
                 check_y(here, dimension, sampling.y).map_err(message)?;
-                Some(Target::Biome(here.biome_query(biome).map_err(at_line)?))
+                Some(Target::Biome(biome_list(here, biome).map_err(at_line)?))
             }
-            Kind::Features { feature, .. } | Kind::FeatureCluster { feature, .. } => Some(
-                Target::Feature(here.feature_query(feature).map_err(at_line)?),
-            ),
+            Kind::Features {
+                feature,
+                biome,
+                heights,
+                ..
+            }
+            | Kind::FeatureCluster {
+                feature,
+                biome,
+                heights,
+                ..
+            } => {
+                check_heights(here, dimension, *heights).map_err(message)?;
+                Some(Target::Feature {
+                    feature: here.feature_query(feature).map_err(at_line)?,
+                    biome: feature_biome(here, dimension, biome.as_ref()).map_err(message)?,
+                })
+            }
             Kind::Loot { item, .. } => Some(Target::Loot(item_query(here, item).map_err(at_line)?)),
             Kind::Slime { .. } | Kind::Spawn { .. } | Kind::Height { .. } | Kind::Flat { .. } => {
                 None
@@ -495,7 +563,7 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
         resolved.push(Resolved {
             dimension,
             target,
-            anchor,
+            anchors,
         });
     }
     for i in forget {
@@ -528,11 +596,13 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                         Some(Target::Structure(structure)) => Some(&structure.targets[..]),
                         _ => None,
                     },
-                    anchor: names
-                        .anchor
-                        .as_ref()
-                        .filter(|(anchor_in, _)| *anchor_in == dimension)
-                        .map(|(_, anchor)| &anchor.targets[..]),
+                    anchors: names
+                        .anchors
+                        .iter()
+                        .map(|(anchor_in, anchor)| {
+                            (*anchor_in == dimension).then_some(&anchor.targets[..])
+                        })
+                        .collect(),
                 }
             })
             .collect();
@@ -547,7 +617,29 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
                 scope.world(Dimension::Overworld)?.coordinate_scale() / world.coordinate_scale();
             (f64::from(SPAWN_REACH) * scale).ceil() as u32 + 2
         };
-        let prefilter = Prefilter::new(&world.sets, &subset, &named, reach);
+        // The required groups whose members are all here, by index into the subset.
+        let groups: Vec<Vec<usize>> = query
+            .groups()
+            .iter()
+            .filter(|g| g.importance == Importance::Required)
+            .filter(|g| {
+                g.members
+                    .clone()
+                    .all(|i| resolved[i].dimension == dimension)
+            })
+            .map(|g| {
+                g.members
+                    .clone()
+                    .map(|i| {
+                        in_dimension
+                            .iter()
+                            .position(|&j| j == i)
+                            .expect("a member in this dimension")
+                    })
+                    .collect()
+            })
+            .collect();
+        let prefilter = Prefilter::new(&world.sets, &subset, &named, &groups, reach);
         if !prefilter.is_empty() {
             prefilters.push((dimension, prefilter));
         }
@@ -555,16 +647,65 @@ fn resolve(scope: Scope<'_>, text: &str) -> Result<SearchQuery> {
     let costs = (0..resolved.len())
         .map(|i| cost(scope, &constraints[i].kind, &resolved[i]))
         .collect::<Result<Vec<_>>>()?;
-    let mut order: Vec<usize> = (0..resolved.len()).collect();
-    order.sort_by_key(|&i| costs[i]);
+    // A group costs what its costliest member does, since failing it means judging them all;
+    // its members are judged cheapest first.
+    let mut members: Vec<Vec<usize>> = query
+        .groups()
+        .iter()
+        .map(|g| g.members.clone().collect())
+        .collect();
+    for m in &mut members {
+        m.sort_by_key(|&i| costs[i]);
+    }
+    let mut order: Vec<Statement> = Vec::new();
+    for (i, c) in constraints.iter().enumerate() {
+        match c.importance {
+            Importance::Member { group } => {
+                if query.groups()[group].members.start == i {
+                    order.push(Statement::AnyOf(group));
+                }
+            }
+            _ => order.push(Statement::One(i)),
+        }
+    }
+    order.sort_by_key(|&s| match s {
+        Statement::One(i) => costs[i],
+        Statement::AnyOf(g) => members[g]
+            .iter()
+            .map(|&i| costs[i])
+            .max()
+            .expect("a group has members"),
+    });
     Ok(SearchQuery {
         worlds,
         query,
         resolved,
         prefilters,
         order,
+        members,
         find,
     })
+}
+
+/// Fails, saying why, unless every structure `query` names has a spawning space spyglass knows,
+/// and all are of one type, so that each start has one box (ADR 0080).
+fn check_spawning_spaces(world: &World, query: &StructureQuery) -> std::result::Result<(), String> {
+    let all = world.sets.structures();
+    let named: Vec<&spyglass_structure::Structure> =
+        query.targets.iter().map(|&i| &all[i]).collect();
+    if let Some(unknown) = named.iter().find(|s| !s.has_spawning_space()) {
+        return Err(format!(
+            "{} has no spawning space spyglass knows: spots are for swamp huts and ocean monuments",
+            unknown.id
+        ));
+    }
+    if named.windows(2).any(|w| w[0].kind != w[1].kind) {
+        return Err(format!(
+            "{}'s structures are of more than one type: a spot needs one",
+            query.argument()
+        ));
+    }
+    Ok(())
 }
 
 /// Fails for a `find` query, which searches within one seed, not across seeds.
@@ -605,6 +746,65 @@ fn check_y(world: &World, dimension: Dimension, y: i32) -> std::result::Result<(
     }
 }
 
+/// [`check_y`] for both ends of a feature's `at y` range, if one is written.
+fn check_heights(
+    world: &World,
+    dimension: Dimension,
+    heights: Option<Heights>,
+) -> std::result::Result<(), String> {
+    match heights {
+        Some(Heights { min, max }) => {
+            check_y(world, dimension, min)?;
+            check_y(world, dimension, max)
+        }
+        None => Ok(()),
+    }
+}
+
+/// A list of structures resolved in `world` as one query: every structure any of its names
+/// names, each once, in the order written (ADR 0082). Its argument is the list's text.
+fn structure_list(world: &World, names: &Names) -> Result<StructureQuery> {
+    let (first, rest) = names.as_slice().split_first().expect("a list has a name");
+    let mut query = world.structure_query(first)?;
+    for name in rest {
+        query = query.with(&world.structure_query(name)?)?;
+    }
+    query.argument = names.to_string();
+    Ok(query)
+}
+
+/// A list of biomes resolved in `world` as one query, as [`structure_list`] does structures.
+fn biome_list(world: &World, names: &Names) -> Result<BiomeQuery> {
+    let (first, rest) = names.as_slice().split_first().expect("a list has a name");
+    let mut query = world.biome_query(first)?;
+    for name in rest {
+        for biome in world.biome_query(name)?.biomes {
+            if !query.biomes.contains(&biome) {
+                query.biomes.push(biome);
+            }
+        }
+    }
+    query.id = names.to_string();
+    Ok(query)
+}
+
+/// A feature's `in biome B`, resolved in its dimension: an error message if the dimension has
+/// none of the biomes B names, since no feature could be counted (ADR 0079).
+fn feature_biome(
+    world: &World,
+    dimension: Dimension,
+    biome: Option<&Names>,
+) -> std::result::Result<Option<BiomeQuery>, String> {
+    let Some(biome) = biome else {
+        return Ok(None);
+    };
+    let query = biome_list(world, biome).map_err(|e| e.to_string())?;
+    if !query.possible() {
+        return Err(format!("{} has no {biome}", dimension.name()));
+    }
+    Ok(Some(query))
+}
+
 /// A rough rank of how long a constraint takes to check, for ordering checks cheapest first:
 /// structures and slime chunks, then those that need the spawn (about 1 ms), the spawn itself,
 /// biome grids by size, anything on concentric rings (strongholds, about 1 s), terrain
@@ -625,10 +825,10 @@ fn cost(scope: Scope<'_>, kind: &Kind, resolved: &Resolved) -> Result<(u8, u64)>
         Some(Target::Structure(structure)) => rings(resolved.dimension, structure)?,
         _ => false,
     };
-    let anchor_on_rings = match &resolved.anchor {
-        Some((anchor_in, anchor)) => rings(*anchor_in, anchor)?,
-        None => false,
-    };
+    let mut anchor_on_rings = false;
+    for (anchor_in, anchor) in &resolved.anchors {
+        anchor_on_rings |= rings(*anchor_in, anchor)?;
+    }
     Ok(match kind {
         Kind::Loot { place, .. } => (7, place.grid_bound(16)),
         Kind::Features { place, .. } | Kind::FeatureCluster { place, .. } => {
@@ -806,7 +1006,8 @@ impl Game {
 }
 
 /// [`World::search`] or [`Game::search`], given the prefilter, the fast path and the plain
-/// evaluation for a seed.
+/// evaluation for a seed. A spot constraint's walk, if the query has one, lists the groups the
+/// prefilter is asked about (ADR 0080); the hits are the same as asking about every group.
 fn search(
     query: &SearchQuery,
     options: &SearchOptions,
@@ -827,7 +1028,14 @@ fn search(
         stop: options.stop.clone(),
         throttle: options.throttle.clone(),
     };
-    let progress = spyglass_search::run(&pool, &run, accepts, check, progress)?;
+    let spot_walk = query.prefilters.iter().find_map(|(_, p)| p.walk());
+    let candidates = |start: u64, end: u64, out: &mut Vec<u64>| {
+        if let Some(w) = spot_walk {
+            w.candidates(start, end, out);
+        }
+    };
+    let candidates = spot_walk.map(|_| &candidates as spyglass_search::Candidates<'_>);
+    let progress = spyglass_search::run_walking(&pool, &run, accepts, candidates, check, progress)?;
     let stop = || options.stop.is_stopped_now();
     let hits = spyglass_search::map_prefix(&pool, &progress.top, stop, |hit| {
         let evaluation = evaluate(hit.seed)?;
@@ -869,13 +1077,21 @@ mod tests {
     }
 
     /// Queries the prefilter has something to say about, and some it doesn't.
-    const QUERIES: [&str; 6] = [
+    const QUERIES: [&str; 14] = [
         "require 3 hut within 150 of 40,-30\nprefer 2 tower within 300 of 0,0",
         "require 2 tower within 150 of hut in -400,-400 to 0,0\nprefer no hut within 100 of -50,0",
         "require cluster 3 hut within 120 of each other in -300,-300 to 300,300",
         "require 16 slime in -100,-100 to 100,100\nrequire monument within 400 of 0,0",
         "require 4 hut within 100 of spawn\nprefer biome plains covers 40% within 200 of spawn step 32",
         "require 2 keep within 2000 of 0,0\nprefer 2 hut within 300 of -200,0",
+        "require cluster 3 hut within 90 of one spot within 200 of 60,-40",
+        "require cluster 2 hut within 70 of one spot within 100 of spawn\nprefer 2 tower within 300 of 0,0",
+        "require 3 hut | tower within 150 of 40,-30\nprefer tower | monument within 200 of hut | tower in -300,-300 to 0,0",
+        "require 2 tower within 150 of hut within 200 of tower in -400,-400 to 0,0\nprefer hut within 100 of tower within 100 of hut within 100 of spawn",
+        "require slime within 100 of hut within 150 of tower | hut within 300 of spawn",
+        "require any of {\n3 hut within 150 of 40,-30\n2 tower within 100 of -50,0\n}\nprefer any of {\n2 tower within 300 of 0,0\nhut within 100 of tower in -200,-200 to 0,0\n} weight 3",
+        "require any of {\ncluster 3 hut within 90 of one spot within 200 of 60,-40\nbiome plains covers 90% within 100 of spawn step 32\n}\nprefer 2 tower within 300 of 0,0",
+        "require any of {\nno hut within 100 of spawn\n4 hut within 100 of spawn\n}\nrequire any of {\n16 slime in -100,-100 to 100,100\nmonument within 300 of 0,0\n}",
     ];
 
     /// Terrain only narrows a result: the confirmed best case is no better than the
@@ -953,16 +1169,326 @@ mod tests {
         assert!(reported > 100, "only {reported} reported");
     }
 
+    #[test]
+    fn chained_anchors_are_prefiltered_in_one_dimension() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require 2 tower within 60 of hut within 60 of tower in -100,-100 to 0,0")
+            .unwrap();
+        assert_eq!(query.prefilters.len(), 1);
+        let rejected = (0..200)
+            .filter(|&seed| !accepts(&world, &query, seed))
+            .count();
+        assert!(
+            rejected > 50,
+            "the chain's prefilter rejected only {rejected}"
+        );
+
+        // A chain with a level in another dimension isn't filtered.
+        let bundle = fixtures::structured_overworld_and_nether();
+        let game = Game::open(bundle.path()).unwrap();
+        let query = game
+            .search_query("require fort within 40 of tower within 300 of fort within 100 of 0,0")
+            .unwrap();
+        assert!(query.prefilters.is_empty());
+        assert_eq!(
+            query.resolved[0]
+                .anchors
+                .iter()
+                .map(|(d, _)| *d)
+                .collect::<Vec<_>>(),
+            [Dimension::Overworld, Dimension::Nether]
+        );
+    }
+
+    #[test]
+    fn a_group_is_prefiltered_only_when_every_member_is() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let tight = "require any of {\n3 tower within 60 of -50,0\n3 hut within 60 of 40,-30\n}";
+        let query = world.search_query(tight).unwrap();
+        assert_eq!(query.prefilters.len(), 1);
+        let rejected: Vec<i64> = (0..400).filter(|&s| !accepts(&world, &query, s)).collect();
+        assert!(
+            rejected.len() > 50,
+            "the group rejected only {}",
+            rejected.len()
+        );
+        // Each member's own filter rejects at least those seeds, so the group never rejects a
+        // seed one of them accepts.
+        for member in [
+            "require 3 tower within 60 of -50,0",
+            "require 3 hut within 60 of 40,-30",
+        ] {
+            let alone = world.search_query(member).unwrap();
+            assert!(rejected.iter().all(|&s| !accepts(&world, &alone, s)));
+        }
+        // A member without a filter, here a biome, means any seed may meet the group.
+        let query = world
+            .search_query(
+                "require any of {\n3 tower within 60 of -50,0\nbiome plains within 10 of 0,0\n}",
+            )
+            .unwrap();
+        assert!(query.prefilters.is_empty());
+        // A spot in a group doesn't walk.
+        let query = world
+            .search_query(
+                "require any of {\ncluster 3 hut within 90 of one spot within 200 of 60,-40\n\
+                 3 tower within 60 of -50,0\n}",
+            )
+            .unwrap();
+        assert!(query.prefilters.iter().all(|(_, p)| p.walk().is_none()));
+    }
+
+    #[test]
+    fn the_spot_prefilter_rejects_only_failed_groups() {
+        let fixture = fixtures::structured_overworld(false);
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require cluster 3 hut within 82 of one spot within 120 of -180,0")
+            .unwrap();
+        let (mut rejected, mut kept) = (0, 0);
+        for seed in 0..300 {
+            let best = world
+                .session(seed)
+                .unwrap()
+                .evaluate(&query, false)
+                .unwrap()
+                .constraints[0]
+                .best;
+            if accepts(&world, &query, seed) {
+                kept += usize::from(best == 1000);
+            } else {
+                // The best case's group is short of four.
+                assert!(best < 1000, "seed {seed}");
+                rejected += 1;
+            }
+        }
+        assert!(
+            rejected > 50 && kept > 5,
+            "{rejected} rejected, {kept} kept and met"
+        );
+    }
+
+    /// The walk changes only which groups the prefilter is asked about: a search over `All`
+    /// with it, and one asking about every group, find the same seeds and count the same. Huts
+    /// placed as the game's are (spacing 32, separation 8), in pairs within 80 of one spot, so the
+    /// walk skips most values; the check is cheap enough to run on every seed of every accepted
+    /// group.
+    /// [`walking_finds_what_trying_every_group_does`]'s comparison: `query`'s search over
+    /// `groups` groups of `All` from lower 48 bits `lower`, part way into it, with its walk and
+    /// asking about every group. Returns the counts prefiltered and checked.
+    fn walks_like_trying(
+        world: &World,
+        query: &SearchQuery,
+        lower: u64,
+        groups: u64,
+    ) -> (u64, u64) {
+        let walk = query
+            .prefilters
+            .iter()
+            .find_map(|(_, p)| p.walk())
+            .expect("a walk");
+        let pool = spyglass_search::pool(None).unwrap();
+        let options = RunOptions {
+            source: SeedSource::All,
+            from: (lower << 16) + 1234,
+            seeds: Some(groups << 16),
+            time: None,
+            top: 8,
+            stop: Stop::default(),
+            throttle: spyglass_search::Throttle::default(),
+        };
+        // Cheap enough for every seed of every accepted group: the walk changes only which
+        // groups the prefilter is asked about.
+        let check = |seed: i64, _| {
+            let score = (seed as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 54;
+            Ok::<_, std::convert::Infallible>(Checked::Scored(score))
+        };
+        let candidates =
+            |start: u64, end: u64, out: &mut Vec<u64>| walk.candidates(start, end, out);
+        let run = |walking: bool| {
+            let p = spyglass_search::run_walking(
+                &pool,
+                &options,
+                |seed| accepts(world, query, seed),
+                walking.then_some(&candidates as spyglass_search::Candidates<'_>),
+                check,
+                |_| ControlFlow::Continue(()),
+            )
+            .unwrap();
+            (
+                p.evaluated,
+                p.next,
+                p.prefiltered,
+                p.checked,
+                p.reported,
+                p.top,
+            )
+        };
+        let (walked, tried) = (run(true), run(false));
+        assert_eq!(walked, tried);
+        (walked.2, walked.3)
+    }
+
+    /// Searches over `All` find the same seeds and count the same with the walk as asking about
+    /// every group, on huts placed as the game's are (spacing 32, separation 8), in pairs within
+    /// 80 of one spot, so the walk skips most values.
+    #[test]
+    fn walking_finds_what_trying_every_group_does() {
+        let fixture = fixtures::overworld(
+            &[
+                fixtures::random_spread_set("huts", 32, 8, "minecraft:hut"),
+                fixtures::spawning(
+                    fixtures::structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
+                    "piece",
+                ),
+            ],
+            false,
+        );
+        let world = World::open(fixture.path()).unwrap();
+        let query = world
+            .search_query("require cluster 2 hut within 80 of one spot within 300 of 100,-50")
+            .unwrap();
+        let (prefiltered, checked) = walks_like_trying(&world, &query, 5_000_000, 20_000);
+        assert!(
+            checked > 0 && prefiltered > 10 * checked,
+            "{prefiltered} and {checked}"
+        );
+    }
+
+    /// [`walking_finds_what_trying_every_group_does`] on the real game: quad huts within 2,000
+    /// of 0,0, over 100,000 groups around one with four huts in range of a spot (seed
+    /// 51791395715069745's lower 48 bits, 309041).
+    #[test]
+    #[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+    fn walking_finds_what_trying_every_group_does_on_the_real_world() {
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let (prefiltered, checked) = walks_like_trying(&world, &query, 309_041 - 50_000, 100_000);
+        assert!(checked >= 65_536, "the quad's group: {checked} checked");
+        assert!(prefiltered > 1000 * checked, "{prefiltered} and {checked}");
+    }
+
+    /// A quad of huts confirmed: seed 51791395715069745's four huts, certain with terrain, are
+    /// in range of one spot horizontally, so only possibly met unconfirmed; confirmed, their
+    /// heights are settled and the spot has one.
+    #[test]
+    #[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+    fn a_confirmed_quad_settles_its_huts() {
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let session = world.session(51_791_395_715_069_745).unwrap();
+        let plain = session.evaluate(&query, false).unwrap();
+        assert_eq!(plain.verdict, Outcome::PossiblyMet);
+        let confirmed = session.evaluate(&query, true).unwrap();
+        let spot = confirmed.constraints[0]
+            .features
+            .iter()
+            .find_map(|f| match f {
+                Feature::Spot(spot) => Some(*spot),
+                _ => None,
+            });
+        println!("{:?}: {spot:?}", confirmed.verdict);
+        assert_eq!(confirmed.verdict, Outcome::Met);
+        assert!(spot.is_some_and(|s| s.y.is_some()), "{spot:?}");
+    }
+
+    /// The placement stage of a quad-hut search on the real game, timed: the walk and the
+    /// prefilter over the lower 48 bits from 0, `SPYGLASS_WALK_BITS` of them (2³⁴ unless set;
+    /// 48 for all), on every thread. Prints the rate, the values the prefilter passes, and the
+    /// time all 2⁴⁸ would take.
+    #[test]
+    #[ignore = "a timing, not a check; needs bundles/<version>"]
+    fn time_the_quad_hut_walk() {
+        use rayon::prelude::*;
+        let dir = spyglass_oracle::bundle_dir();
+        let world =
+            World::open_with_packs(dir, Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
+        let query = world
+            .search_query(
+                "require cluster 4 minecraft:swamp_hut within 128 of one spot within 2000 of 0,0",
+            )
+            .unwrap();
+        let walk = query.prefilters[0].1.walk().unwrap();
+        let bits: u32 = std::env::var("SPYGLASS_WALK_BITS")
+            .ok()
+            .and_then(|b| b.parse().ok())
+            .unwrap_or(34);
+        let start = std::time::Instant::now();
+        // The redrawn seeds are listed on first use.
+        walk.candidates(0, 1, &mut Vec::new());
+        let listed = start.elapsed();
+        let slice = 1_u64 << 26;
+        if std::env::var("SPYGLASS_WALK_SPLIT").is_ok() {
+            let t = std::time::Instant::now();
+            let found: Vec<u64> = (0..(1_u64 << bits).div_ceil(slice))
+                .into_par_iter()
+                .flat_map_iter(|k| {
+                    let mut found = Vec::new();
+                    walk.candidates(k * slice, (k + 1) * slice, &mut found);
+                    found
+                })
+                .collect();
+            let walked = t.elapsed();
+            let t = std::time::Instant::now();
+            let passed = found
+                .par_iter()
+                .filter(|&&lower| accepts(&world, &query, lower as i64))
+                .count();
+            println!(
+                "walk {walked:?}, {} candidates; accepts {:?}, {passed} passed",
+                found.len(),
+                t.elapsed()
+            );
+            return;
+        }
+        let (candidates, passed) = (0..(1_u64 << bits).div_ceil(slice))
+            .into_par_iter()
+            .map(|k| {
+                let mut found = Vec::new();
+                walk.candidates(k * slice, (k + 1) * slice, &mut found);
+                let passed = found
+                    .iter()
+                    .filter(|&&lower| accepts(&world, &query, lower as i64))
+                    .count();
+                (found.len(), passed)
+            })
+            .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let took = start.elapsed().as_secs_f64();
+        let rate = (1_u64 << bits) as f64 / (took - listed.as_secs_f64());
+        println!(
+            "2^{bits} lower-48 values in {took:.1} s ({listed:?} listing redrawn): {rate:.3e} a second, \
+             {candidates} candidates, {passed} passed; all 2^48 in {:.1} min",
+            (1_u64 << 48) as f64 / rate / 60.0
+        );
+    }
+
     /// Queries across the Overworld and the Nether: spawn anchors converted, structure anchors
     /// in the other dimension both ways, a tag picked by its written dimension, and constraints
     /// in each dimension side by side.
-    const GAME_QUERIES: [&str; 6] = [
+    const GAME_QUERIES: [&str; 8] = [
         "require 2 fort within 200 of spawn\nprefer tower within 300 of spawn",
         "require fort within 40 of tower within 400 of 0,0\nrequire 2 fort in 0,0 to 47,47",
         "require tower within 300 of fort in -50,-50 to 50,50\nprefer 2 hut within 300 of fort within 60 of 0,0",
         "require nether #minecraft:mixed within 100 of spawn\nprefer cluster 2 fort within 60 of each other within 150 of 0,0",
         "require 3 slime in -64,-64 to 64,64\nrequire biome nether_wastes within 50 of spawn\nprefer no fort within 30 of 10,10",
         "require 3 fort within 50 of spawn\nrequire 2 hut within 200 of spawn\nprefer 2 fort within 30 of fort within 80 of spawn",
+        "require fort within 40 of tower within 300 of fort within 100 of 0,0\nprefer hut within 300 of fort | tower within 40 of fort within 60 of 0,0",
+        "require any of {\n2 fort within 100 of spawn\noverworld 2 hut within 150 of spawn\n}\nprefer any of {\nnether 3 fort in 0,0 to 47,47\ntower within 100 of 0,0\n} weight 4",
     ];
 
     /// [`fast_path_agrees`] for a game: every query's prefilters in every dimension, and
@@ -1086,7 +1612,26 @@ mod tests {
                  require tower within 100 of 0,0",
             )
             .unwrap();
-        assert_eq!(query.order, [5, 3, 2, 4, 1, 0]);
+        let one = Statement::One;
+        assert_eq!(
+            query.order,
+            [one(5), one(3), one(2), one(4), one(1), one(0)]
+        );
+
+        // A group is placed at its costliest member, and its members are judged cheapest
+        // first.
+        let query = world
+            .search_query(
+                "require any of {\n\
+                 biome plains within 300 of 0,0\n\
+                 tower within 100 of 0,0\n\
+                 }\n\
+                 require biome plains within 30 of 0,0\n\
+                 require hut within 100 of spawn",
+            )
+            .unwrap();
+        assert_eq!(query.order, [one(3), one(2), Statement::AnyOf(0)]);
+        assert_eq!(query.members, [vec![1, 0]]);
     }
 
     #[test]
@@ -1101,6 +1646,10 @@ mod tests {
             "require #minecraft:village within 300 of minecraft:pillager_outpost within 1000 of 0,0",
             "require 2 #minecraft:ocean_ruin within 200 of 0,0\nrequire 3 slime in -64,-64 to 64,64",
             "require minecraft:stronghold within 1500 of 0,0\nprefer minecraft:trial_chambers within 500 of 0,0",
+            "require cluster 2 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0\nprefer cluster 3 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0",
+            "require any of {\n#minecraft:village within 300 of spawn\nminecraft:pillager_outpost within 300 of spawn\n}\nprefer any of {\nbiome minecraft:cherry_grove within 500 of spawn step 32\nbiome minecraft:jungle | minecraft:bamboo_jungle within 500 of spawn step 32\n} weight 3",
+            "require 2 minecraft:swamp_hut | minecraft:igloo within 1200 of 0,0\nprefer #minecraft:village within 300 of minecraft:pillager_outpost within 500 of minecraft:swamp_hut within 2000 of 0,0",
+            "require any of {\ncluster 2 minecraft:swamp_hut within 128 of one spot within 1500 of 0,0\n3 #minecraft:ocean_ruin within 300 of 0,0\n}",
         ];
         let queries: Vec<SearchQuery> = queries
             .iter()
@@ -1154,6 +1703,8 @@ mod tests {
             "require minecraft:fortress within 150 of #minecraft:village within 1200 of spawn",
             "require 2 minecraft:nether_fossil within 100 of 0,0\nprefer biome minecraft:soul_sand_valley within 200 of spawn step 32",
             "require 3 minecraft:fortress in 0,0 to 600,600\nprefer minecraft:end_city within 2000 of 0,0",
+            "require any of {\nminecraft:fortress within 200 of spawn\nminecraft:bastion_remnant within 200 of spawn\n}\nprefer minecraft:fortress within 200 of #minecraft:village within 300 of minecraft:pillager_outpost within 1500 of spawn",
+            "prefer any of {\nminecraft:end_city within 1500 of 0,0\nnether minecraft:fortress | minecraft:bastion_remnant within 300 of 0,0\n} weight 2",
         ];
         let queries: Vec<SearchQuery> = queries
             .iter()

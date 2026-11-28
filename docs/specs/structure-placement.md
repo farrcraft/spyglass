@@ -240,6 +240,10 @@ _Versions:_
 
 So with terrain every Overworld type's check is at a known position. The only answers that stay open are tied biome cells and platform-dependent ring positions.
 
+### Swamp hut heights
+
+A swamp hut's piece is made at y 64; its height is settled when its start chunk is decorated, in the hut's step (`SwampHutPiece.postProcess`, `updateAverageGroundHeight` with no offset). Its box is inside its start chunk, so that chunk is the one that settles it: the mean of `getHeight(MOTION_BLOCKING_NO_LEAVES)` over the box's columns, summed in `int` and divided rounding toward zero, becomes the box's least y, and the box moves up or down by the difference. The heightmap is as the earlier steps' features and the step's earlier structures left it, so spyglass decorates the chunk with them as for containers ([loot.md](loot.md#containers)), and the height is in doubt wherever one of them, or a neighbour decorated first, could have written a column it reads, or a top block is tied (`structures::swamp_hut_height`, `Session::swamp_hut_heights`). The [container golden files](oracle.md#container-golden-files) record each settled box from format 4.
+
 ## Jigsaw assembly
 
 Implemented in `Jigsaw::assemble` (`spyglass-structure`), with the pools `JigsawPools` loads. `JigsawPlacement.addPieces` after the start piece ([above](#jigsaw-starts)), continuing to draw from `R`. Below, `y` is the check's y.
@@ -282,7 +286,7 @@ Then, with `use_expansion_hack` and an origin box at most 16 high, the box's top
 
 ### Corner constraints
 
-_Versions:_ 26.4-snapshot-6 on (`CornerConstraint`). Unused in vanilla.
+_Versions:_ 26.4-snapshot-6 on (`CornerConstraint`). Unused in vanilla. 26.4-pre-2 tests a child before its box takes the free space (below).
 
 Every element type but the empty one takes an optional `corner_constraint`: a list of 1 to 10 density predicates (`CornerConstraint.DensityPredicate`), all of which must hold. Each has:
 
@@ -294,7 +298,7 @@ Every element type but the empty one takes an optional `corner_constraint`: a li
 
 A predicate tests a box grown by `padding` on every side (`inflatedBy`). Its corners, in order: x max before min, inside y (top, then bottom, for `all`), inside z max before min. At each, the function's point value (`RandomState.getSampler`, uncached) is widened to `double` and counted if it's in the range by `Double.compareTo` (`−0.0` is below `+0.0`, NaN above everything). The predicate fails as soon as the count passes the maximum, or the count plus the corners left can't reach the minimum.
 
-The start is tested after its move and the padding check (step 8 [above](#jigsaw-starts)). A child is tested after it fits the free space **and has been taken from it**: a child the constraint rejects still blocks the space, and the placer goes on to the next of the candidate's jigsaws, as after a collision. Only the outermost element's constraint counts; a list element's members' are ignored. The functions bind with the dimension's random source and [anchors](density-functions.md#gradient-anchors), per seed; spyglass binds each once per dimension at load (`JigsawPools`, and `StructureSets` for start pools) so a check can't fail to.
+The start is tested after its move and the padding check (step 8 [above](#jigsaw-starts)). A child is tested after it fits the free space. Until 26.4-snapshot-9 that is **after it has been taken from it**: a child the constraint rejects still blocks the space. From 26.4-pre-2 the space is taken only once the child passes, so a rejected child leaves it to the candidates after it (switch `corner_constraint_before_space`). Either way the placer goes on to the next of the candidate's jigsaws, as after a collision. Only the outermost element's constraint counts; a list element's members' are ignored. The functions bind with the dimension's random source and [anchors](density-functions.md#gradient-anchors), per seed; spyglass binds each once per dimension at load (`JigsawPools`, and `StructureSets` for start pools) so a check can't fail to.
 
 ### Pool aliases
 
@@ -496,13 +500,21 @@ From the 26.3 bytecode, checked against the structure golden files for both dime
 
 Seed search ([search.md](search.md)) skips whole groups of seeds using results that depend only on the seed's lower 48 bits. These do:
 
-- random-spread placement, every frequency reducer, the weighted structure pick, exclusion zones against random-spread sets, and slime chunks.
+- random-spread placement, every frequency reducer, the weighted structure pick, exclusion zones against random-spread sets, slime chunks, and the turn of a single-piece structure such as a swamp hut (`setLargeFeatureSeed`), so its box across.
 
 Each of them seeds a legacy random ([rng.md](rng.md#legacy-legacyrandomsource)), whose `setSeed` keeps only the lower 48 bits of its argument, and builds that argument from the world seed with additions, multiplications and XORs, which never carry from high bits into low ones. `setLargeFeatureSeed`'s `a` and `b` are drawn from a legacy random seeded with the world seed itself, so they too depend only on its lower 48 bits. So two seeds that agree in their lower 48 bits get the same placement chunks, frequency results, picks and slime chunks.
 
 These don't, and need the whole seed: concentric rings (their positions move towards preferred biomes), exclusion zones against a concentric-ring set, and every biome check, because the climate noise is seeded through Xoroshiro from all 64 bits.
 
-The biome check only ever removes starts, so a count of placement chunks is an upper bound on the count of starts for every seed with the same lower 48 bits.
+The biome check only ever removes starts, so a count of placement chunks is an upper bound on the count of starts for every seed with the same lower 48 bits. Likewise a group of placement chunks whose spawning spaces one spot reaches across ([search.md](search.md#spots)) is needed for any such group of starts.
+
+### The lower 20 bits
+
+Some bits below the 48 decide a random-spread offset's low bits ([ADR 0080](../adr/0080-structures-in-range-of-one-spot.md)). A linear offset is `nextInt(n)`, `n = spacing − separation`, from a legacy random seeded with `seed + salt + regionX · 341873128712 + regionZ · 132897987541`. When `n` isn't a power of two, `nextInt(n)` is `u % n` for `u = state >> 17`, the state's top 31 bits (a power of two takes `u`'s top bits instead). If `2^j` divides `n`, the offset mod `2^j` is `u mod 2^j`, bits 17 to 16 + j of the state. Multiplying and adding never carries downward, so those bits depend only on the region seed's low 17 + j bits, and the seeds of nearby regions differ from it by constants. So the low 17 + j bits of `seed + salt` at one region fix the residue of every offset in the regions around it. For swamp huts, `n = 24 = 2³ · 3`: the low 20 bits fix each offset mod 8, leaving three values for each.
+
+That holds unless a draw is redrawn: `nextInt` draws again when `u` is in its top `2³¹ mod n` values (8 for 24), and the redraw's residue comes from other bits. A triangular spread averages two draws, and an odd `n` (27 for monuments) has no power of two to use, so neither gets the argument.
+
+spyglass uses at most 3 residue bits, so at most the low 20, and it uses them only for a spot's patterns ([search.md](search.md#spots)): the values for which some offsets with those residues, in either turn, put the group in range of one spot. Patterns apply to a window of two by two regions, so only when starts two regions apart along an axis can't both be in range: `(2 · spacing − n + 1) · 16 + w − 1 > 2R`, for a box's narrow side `w`.
 
 ## Testing
 

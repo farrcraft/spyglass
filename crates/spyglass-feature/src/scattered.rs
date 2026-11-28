@@ -13,15 +13,15 @@ use std::collections::HashMap;
 use spyglass_blocks::behaviour::FluidKind;
 use spyglass_rng::{LegacyRandomSource, RandomSource, WorldgenRandom, block_seed};
 use spyglass_structure::{
-    BoundingBox, CityPiece, Facing, FortressKind, FortressPiece, MansionPiece, ScatteredPiece,
-    Starts, StrongholdKind, StrongholdPiece, Structure, StructureType, Template, TemplatePiece,
-    template_pieces, world_pos,
+    BoundingBox, CityPiece, Facing, FortressKind, FortressPiece, MansionPiece, SWAMP_HUT_SIZE,
+    ScatteredPiece, Starts, StrongholdKind, StrongholdPiece, Structure, StructureType, Template,
+    TemplatePiece, template_pieces, world_pos,
 };
 
 use crate::blocks::{Blocks, Heightmap, Tag};
 use crate::containers::{ContainerDoubt, Reads, StructureContainer};
 use crate::place::template::Template as PlaceTemplate;
-use crate::region::Region;
+use crate::region::{Doubt, Region};
 
 /// What a container's position read, and the first reason it might not be what spyglass read.
 struct Placing<'a, 'r, 'b> {
@@ -292,6 +292,38 @@ fn jungle_temple(
     }
     let seed = random.next_long();
     out.push(chest(placing, [9, -3, 10], seed));
+}
+
+/// `SwampHutPiece.postProcess`'s `updateAverageGroundHeight` with no offset: the mean of
+/// `MOTION_BLOCKING_NO_LEAVES` over the piece's columns, rounded toward zero, where the hut's box
+/// starts. The piece is inside its start chunk, the region's, so that chunk settles it. With
+/// the first reason a height it read might not be the game's.
+pub(crate) fn swamp_hut_height(
+    region: &mut Region<'_>,
+    seed: i64,
+    structure: usize,
+    reads: &Reads<'_>,
+) -> (i32, Option<Doubt>) {
+    let mut placing = Placing {
+        region,
+        reads,
+        structure,
+        doubt: None,
+    };
+    let piece = ScatteredPiece::new(seed, placing.region.center(), SWAMP_HUT_SIZE);
+    let (mut sum, mut columns) = (0i32, 0i32);
+    for z in piece.bounds.min[2]..=piece.bounds.max[2] {
+        for x in piece.bounds.min[0]..=piece.bounds.max[0] {
+            sum += placing.height(Heightmap::MotionBlockingNoLeaves, x, z);
+            columns += 1;
+        }
+    }
+    let doubt = match placing.doubt {
+        Some(ContainerDoubt::Read(why)) => Some(why),
+        // A height's reads are the only doubt it can have.
+        _ => None,
+    };
+    (sum / columns, doubt)
 }
 
 /// `ChunkGenerator.getWritableArea`: the chunk's columns, from a block above the bottom.

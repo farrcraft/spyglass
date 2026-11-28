@@ -284,9 +284,17 @@ pub fn structure(name: &str, kind: &str, biomes: &str) -> (String, Value) {
     )
 }
 
+/// `structure` with a monster spawn override over `bounding_box` (`piece` or `full`), as the
+/// game's swamp huts and ocean monuments have.
+pub fn spawning((path, mut json): (String, Value), bounding_box: &str) -> (String, Value) {
+    json["spawn_overrides"] = json!({"monster": {"bounding_box": bounding_box, "spawns": []}});
+    (path, json)
+}
+
 /// [`overworld`] with structures chosen to exercise each kind of answer: towers check their
 /// biome at a point, so they're certain in plains; huts need terrain, so they're only ever
-/// candidates; monuments check an area; keeps are on concentric rings. Each random-spread set
+/// candidates; monuments check an area; keeps are on concentric rings. Huts and monuments have
+/// their game's monster spawn overrides. Each random-spread set
 /// has spacing 8 and separation 2. Tags: `#minecraft:everything` (towers, and
 /// `#minecraft:towers_too`) and `#minecraft:towers_too` (towers and huts). With `tie`, plains
 /// cells are tied with forest, as in [`overworld`].
@@ -323,9 +331,15 @@ fn structured_files() -> Vec<(String, Value)> {
         random_spread_set("towers", 8, 2, "minecraft:tower"),
         structure("tower", "minecraft:stronghold", "minecraft:plains"),
         random_spread_set("huts", 8, 2, "minecraft:hut"),
-        structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
+        spawning(
+            structure("hut", "minecraft:swamp_hut", "minecraft:plains"),
+            "piece",
+        ),
         random_spread_set("monuments", 8, 2, "minecraft:monument"),
-        structure("monument", "minecraft:ocean_monument", "minecraft:plains"),
+        spawning(
+            structure("monument", "minecraft:ocean_monument", "minecraft:plains"),
+            "full",
+        ),
         resource(
             "worldgen/structure_set",
             "rings",

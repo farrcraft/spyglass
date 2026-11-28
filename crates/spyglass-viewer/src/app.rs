@@ -33,6 +33,7 @@ use crate::userdata::{Marker, Store, WorldKey};
 use crate::view::{FEATURE_REGION, Region, TILE, Tile, View};
 use crate::zoom;
 
+mod area_panel;
 mod container;
 mod extract_panel;
 mod map;
@@ -444,6 +445,8 @@ pub struct App {
     flowers_in_view_pixels: u64,
     /// Why a tile's flowers couldn't be worked out, if one's couldn't.
     flower_error: Option<String>,
+    /// The Area tab's choices and answer.
+    area: area_panel::AreaState,
 }
 
 /// A flower in the view's key.
@@ -569,6 +572,7 @@ impl App {
             flowers_in_view: Vec::new(),
             flowers_in_view_pixels: 0,
             flower_error: None,
+            area: area_panel::AreaState::default(),
         };
         app.scan(&cc.egui_ctx);
         // With nothing found on a first run, bundles go beside spyglass unless the user picks
@@ -712,6 +716,7 @@ impl App {
 
     /// Picks up finished locates and save inspections.
     fn poll_tasks(&mut self, ctx: &egui::Context) {
+        self.poll_area();
         if let Some(result) = self.locating.as_ref().and_then(Pending::poll) {
             self.locating = None;
             self.found = Some(result.unwrap_or_else(|()| Err("the search failed".to_string())));

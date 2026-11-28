@@ -286,6 +286,37 @@ fn constraints_infer_their_dimension() {
 }
 
 #[test]
+fn lists_infer_the_first_dimension_that_places_any_of_them() {
+    let bundle = fixtures::structured_overworld_and_nether();
+    let game = Game::open(bundle.path()).unwrap();
+    let query = game
+        .search_query(
+            "require fort | tower within 100 of 0,0\n\
+             require nether fort | tower within 100 of 0,0\n\
+             require overworld fort | hut within 100 of 0,0\n\
+             prefer biome nether_wastes | plains within 10 of 0,0",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    let dimensions: Vec<Dimension> = (0..4).map(|i| query.dimension(i).unwrap()).collect();
+    let (o, n) = (Dimension::Overworld, Dimension::Nether);
+    assert_eq!(dimensions, [o, n, o, o]);
+    assert_eq!(
+        query.to_string(),
+        "require minecraft:fort | minecraft:tower within 100 of 0,0\n\
+         require nether minecraft:fort | minecraft:tower within 100 of 0,0\n\
+         require minecraft:fort | minecraft:hut within 100 of 0,0\n\
+         prefer biome minecraft:nether_wastes | minecraft:plains within 10 of 0,0\n"
+    );
+    match game.search_query("require nether tower | hut within 5 of 0,0") {
+        Err(Error::InvalidQuery { message, .. }) => assert_eq!(
+            message,
+            "minecraft:tower | minecraft:hut isn't placed in the Nether"
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn dimensions_that_contradict_are_errors() {
     let bundle = fixtures::structured_overworld_and_nether();
     let game = Game::open(bundle.path()).unwrap();

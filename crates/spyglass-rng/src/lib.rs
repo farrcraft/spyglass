@@ -11,7 +11,10 @@ pub mod support;
 pub mod worldgen;
 mod xoroshiro;
 
-pub use legacy::{LegacyPositionalRandomFactory, LegacyRandomSource};
+pub use legacy::{
+    INCREMENT as LEGACY_INCREMENT, LegacyPositionalRandomFactory, LegacyRandomSource,
+    MULTIPLIER as LEGACY_MULTIPLIER,
+};
 pub use source::{PositionalRandomFactory, RandomSource};
 pub use support::Seed128;
 pub use worldgen::{LegacyWorldgenRandom, WorldgenRandom};

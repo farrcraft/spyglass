@@ -427,13 +427,21 @@ impl<'a> Placer<'a, '_> {
                         if !self.free[free].fits(&moved) {
                             continue;
                         }
-                        self.free[free].taken.push(moved);
-                        // The corner test comes after the space is taken, so a piece it rejects
-                        // still blocks the others.
-                        if let Some(corner) = candidate.corner_constraint()
+                        // Before 26.4-pre-2 the space is taken before the corner test, so a
+                        // piece it rejects still blocks the others; from it, only a piece that
+                        // passes takes it (switch `corner_constraint_before_space`).
+                        let corner = candidate.corner_constraint();
+                        let before_space = corner.is_some_and(|c| c.before_space);
+                        if !before_space {
+                            self.free[free].taken.push(moved);
+                        }
+                        if let Some(corner) = corner
                             && !corner.test(&moved, &mut self.corners)
                         {
                             continue;
+                        }
+                        if before_space {
+                            self.free[free].taken.push(moved);
                         }
                         self.pieces.push(Piece {
                             element: candidate,
@@ -595,6 +603,7 @@ impl Jigsaw {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::corner::CornerConstraint;
     use crate::jigsaw::{Direction, HeightProvider, JigsawData, Joint, Template, VerticalAnchor};
 
     const HEIGHTS: GenerationHeights = GenerationHeights {
@@ -722,6 +731,28 @@ mod tests {
         assert_eq!(built(assemble(&near, &pools, None)).pieces.len(), 2);
         let (far, _) = chain(3, 80, Projection::Rigid);
         assert_eq!(built(assemble(&far, &pools, None)).pieces.len(), 4);
+    }
+
+    /// Switch `corner_constraint_before_space`: the hub's link pool holds a link no corner
+    /// constraint lets in, five times over, and a plain one, both at the same spot. The rejected
+    /// link, tried first, keeps the space from the plain one only when the space is taken
+    /// before the corner test.
+    #[test]
+    fn a_rejected_piece_takes_its_space_only_before_the_switch() {
+        let links = |before_space: bool| {
+            let (jigsaw, mut pools) = chain(1, 80, Projection::Rigid);
+            let plain = pools.pools["t:links"].templates[0].clone();
+            let rejected = PoolElement::Constrained(
+                Box::new(plain.clone()),
+                Arc::new(CornerConstraint::never_for_test(before_space)),
+            );
+            let mut templates = vec![rejected; 5];
+            templates.push(plain);
+            pools.pools.insert("t:links".to_string(), pool(templates));
+            built(assemble(&jigsaw, &pools, None)).pieces.len()
+        };
+        assert_eq!(links(false), 1);
+        assert_eq!(links(true), 2);
     }
 
     #[test]

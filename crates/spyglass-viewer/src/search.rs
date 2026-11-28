@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query, Region};
+use spyglass::query::{Anchor, Constraint, ConstraintKind, Importance, Place, Query, TextLine};
 use spyglass::{
     Dimension, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
     FoundContainer, Game, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
@@ -39,6 +39,13 @@ pub const PRESETS: &[(&str, &str)] = &[
          require minecraft:swamp_hut within 200 of here",
     ),
     (
+        "Quad witch huts",
+        "# Four witch huts that one AFK spot is in range of, for a quad witch farm. Rare: most\n\
+         # seeds have none.\n\
+         find minecraft:swamp_hut within 4096\n\
+         require cluster 4 minecraft:swamp_hut within 128 of one spot within 256 of here",
+    ),
+    (
         "Monument in deep ocean",
         "# An ocean monument with only deep ocean around it, for a guardian farm.\n\
          find minecraft:monument within 4096\n\
@@ -55,6 +62,12 @@ pub const PRESETS: &[(&str, &str)] = &[
         "find biome minecraft:mushroom_fields within 4096 step 32",
     ),
     (
+        "Shallow dungeon on a mushroom island",
+        "# A dungeon near the surface of a mushroom island, where hostile mobs don't spawn.\n\
+         find feature minecraft:monster_room within 2047 in biome minecraft:mushroom_fields \
+         at y 50 to 100",
+    ),
+    (
         "Ice spikes",
         "find biome minecraft:ice_spikes within 4096 step 32",
     ),
@@ -69,6 +82,15 @@ pub const PRESETS: &[(&str, &str)] = &[
          require biome minecraft:plains within 0 of here\n\
          require biome minecraft:cherry_grove within 200 of here\n\
          require biome #minecraft:is_ocean within 300 of here",
+    ),
+    (
+        "Village by the sea or the flowers",
+        "# A village with the sea, or a cherry grove or flower forest, close by.\n\
+         find #minecraft:village within 4096\n\
+         require any of {\n\
+         \x20 biome #minecraft:is_ocean within 200 of here\n\
+         \x20 biome minecraft:cherry_grove | minecraft:flower_forest within 300 of here\n\
+         }",
     ),
 ];
 
@@ -381,12 +403,27 @@ fn container_name(container: &FoundContainer) -> String {
 
 /// A query's constraint lines in canonical text: without a `find` line.
 pub fn constraint_lines(query: &SearchQuery) -> Vec<String> {
-    let skip = usize::from(query.query().find().is_some());
+    let query = query.query();
+    let constraints = query.constraints();
     query
-        .to_string()
-        .lines()
-        .skip(skip)
-        .map(str::to_string)
+        .text_lines()
+        .into_iter()
+        .filter_map(|(what, line)| {
+            let TextLine::Constraint(i) = what else {
+                return None;
+            };
+            // A group's member, on its own line here, says which group it's in.
+            Some(match constraints[i].importance {
+                Importance::Member { group } => {
+                    let word = match query.groups()[group].importance {
+                        Importance::Required => "require",
+                        _ => "prefer",
+                    };
+                    format!("{word} any of: {}", line.trim_start())
+                }
+                _ => line,
+            })
+        })
         .collect()
 }
 
@@ -410,6 +447,19 @@ pub fn matches(query: &SearchQuery, evaluation: &Evaluation) -> Vec<Match> {
                 } => (
                     format!("{blocks}-block field of {flower} at y {}", position[1]),
                     *certain,
+                ),
+                Feature::Spot(spot) => (
+                    match spot.y {
+                        Some(y) => format!(
+                            "AFK spot at y {y}, farthest {:.1} away",
+                            (spot.farthest_sqr as f64).sqrt()
+                        ),
+                        None => format!(
+                            "AFK spot, farthest {:.1} away across",
+                            (spot.farthest_sqr as f64).sqrt()
+                        ),
+                    },
+                    spot.y.is_some(),
                 ),
                 _ => continue,
             };
@@ -478,11 +528,10 @@ pub fn structures(evaluation: &Evaluation) -> Vec<String> {
 fn place(kind: &ConstraintKind) -> Place {
     match kind {
         ConstraintKind::Structures { region, .. } | ConstraintKind::Slime { region, .. } => {
-            match region {
-                Region::Place(p) | Region::NearStructure { place: p, .. } => *p,
-            }
+            *region.place()
         }
         ConstraintKind::Cluster { place, .. }
+        | ConstraintKind::Spot { place, .. }
         | ConstraintKind::Features { place, .. }
         | ConstraintKind::FeatureCluster { place, .. }
         | ConstraintKind::Loot { place, .. }
@@ -551,14 +600,23 @@ pub fn focus(query: &Query, spawn: [i32; 2]) -> [i32; 2] {
     areas(query, spawn).first().map_or(spawn, |a| a.centre())
 }
 
-/// How many of a query's constraints are required, and how many preferred.
+/// How many of a query's statements are required, and how many preferred: a constraint on its
+/// own line, or an any-of group, which counts as one.
 pub fn counts(query: &Query) -> (usize, usize) {
-    let required = query
+    let importances = query
         .constraints()
         .iter()
-        .filter(|c| c.importance == Importance::Required)
-        .count();
-    (required, query.constraints().len() - required)
+        .map(|c| c.importance)
+        .filter(|i| !matches!(i, Importance::Member { .. }))
+        .chain(query.groups().iter().map(|g| g.importance));
+    let (mut required, mut preferred) = (0, 0);
+    for importance in importances {
+        match importance {
+            Importance::Required => required += 1,
+            _ => preferred += 1,
+        }
+    }
+    (required, preferred)
 }
 
 #[cfg(test)]

@@ -18,6 +18,10 @@ use crate::jigsaw::BoundingBox;
 pub struct CornerConstraint {
     /// The predicates, tested in order.
     predicates: Vec<DensityPredicate>,
+    /// Switch `corner_constraint_before_space`: a child piece's constraint is tested before its
+    /// box takes the free space, so a child it rejects leaves the space to the others. Before
+    /// 26.4-pre-2 the box took the space first.
+    pub(crate) before_space: bool,
 }
 
 /// `CornerConstraint.DensityPredicate`.
@@ -48,11 +52,12 @@ enum Corners {
 
 impl CornerConstraint {
     /// `CornerConstraint.CODEC`: a list of 1 to 10 predicates. Their functions are loaded by
-    /// `loader`.
+    /// `loader`. `before_space` is switch `corner_constraint_before_space`.
     pub(crate) fn parse(
         json: &Value,
         at: &At<'_>,
         loader: &mut Loader<'_, Bundle>,
+        before_space: bool,
     ) -> LoadResult<Self> {
         let list = json
             .as_array()
@@ -65,7 +70,25 @@ impl CornerConstraint {
             .enumerate()
             .map(|(i, p)| DensityPredicate::parse(p, &at.child(&format!("[{i}]")), loader))
             .collect::<LoadResult<_>>()?;
-        Ok(CornerConstraint { predicates })
+        Ok(CornerConstraint {
+            predicates,
+            before_space,
+        })
+    }
+
+    /// A constraint no box passes: a constant 0 that must be at least 1 at every corner.
+    #[cfg(test)]
+    pub(crate) fn never_for_test(before_space: bool) -> Self {
+        CornerConstraint {
+            predicates: vec![DensityPredicate {
+                function: std::sync::Arc::new(DensityFunction::Constant(0.0)),
+                acceptable: [1.0, 1.0],
+                padding: 0,
+                corners: Corners::All,
+                required: [8, 8],
+            }],
+            before_space,
+        }
     }
 
     /// The density functions it samples.

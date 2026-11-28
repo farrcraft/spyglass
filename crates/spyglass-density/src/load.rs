@@ -406,6 +406,7 @@ impl<'r, R: Resources + ?Sized> Loader<'r, R> {
                 y: parse_upscale_axis(field(obj, "y", at)?, &at.child("y"))?,
                 z: parse_upscale_axis(field(obj, "z", at)?, &at.child("z"))?,
                 offset_by_step: self.behavior.upscale_offset_by_step,
+                x_before_z: self.behavior.upscale_x_before_z,
             },
             // FindTopSurfaceFunction: lower_bound within twice DimensionType's y range.
             "minecraft:find_top_surface" => DensityFunction::FindTopSurface {

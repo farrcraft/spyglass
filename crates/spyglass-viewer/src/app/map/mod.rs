@@ -93,6 +93,7 @@ impl App {
         };
         let (portals, portal_hover) = self.draw_portal_layer(ui, &canvas, &frame, world);
         self.draw_found_regions(&canvas, &frame);
+        self.draw_area_rect(&canvas, &frame);
         let pointed = self.draw_marker_layer(ui, &canvas, &frame, world, &session, &spawn);
         if pointed.target.is_none()
             && let Some(hover) = &portal_hover
@@ -145,8 +146,26 @@ impl App {
     /// arrow keys and + and −, unless a text field has focus; the other keys are returned.
     fn map_input(&mut self, ui: &egui::Ui, response: &egui::Response, centre: Pos2) -> MapKeys {
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
+        // In the Area tab, a drag with Shift held draws the rectangle to count instead.
+        let block = |view: &View, p: Pos2| view.block_at(offset(p)).map(|b| b.floor() as i32);
+        if response.drag_started()
+            && self.tab == Tab::Area
+            && ui.input(|i| i.modifiers.shift)
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            self.area.drag_from = Some(block(&self.settings.view, p));
+        }
+        if let Some(from) = self.area.drag_from {
+            if let Some(p) = response.interact_pointer_pos() {
+                let to = block(&self.settings.view, p);
+                self.area.rect = Some(crate::stats::dragged_box(from, to));
+            }
+            if !response.dragged() {
+                self.area.drag_from = None;
+            }
+        }
         let view = &mut self.settings.view;
-        if response.dragged() {
+        if response.dragged() && self.area.drag_from.is_none() {
             let drag = response.drag_delta();
             view.pan([drag.x, drag.y]);
         }
@@ -546,6 +565,8 @@ fn draw_hatch(painter: &egui::Painter, rect: Rect) {
 /// Where regions drawn past their limit were looked for: an outline where one meets a region
 /// not looked at.
 const FOUND_OUTLINE: Color32 = Color32::from_rgba_premultiplied(0xd0, 0xd0, 0xd0, 0xc0);
+/// The inside of the Area tab's rectangle: a light veil, so the map still reads through it.
+const AREA_FILL: Color32 = Color32::from_rgba_premultiplied(0x18, 0x18, 0x18, 0x18);
 /// Over regions not looked at past the limit: a faint hatch, darker than the empty map's.
 const NOT_LOOKED: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 0x60);
 
@@ -553,6 +574,37 @@ impl App {
     /// Past the features' or loot's limit, the regions looked for and those not
     /// (`zoom::DRAW_FOUND`): each region not cached for every layer drawn is hatched, and the
     /// edges between the two are outlined, so an empty region reads as "nothing here".
+    /// The Area tab's rectangle, while the tab is open.
+    fn draw_area_rect(&self, canvas: &Canvas<'_>, frame: &Frame) {
+        let (Tab::Area, Some(spyglass::StatsArea::Box { min, max })) = (self.tab, self.area.rect)
+        else {
+            return;
+        };
+        let view = frame.view;
+        let origin = view.origin();
+        let scale = f64::from(view.scale);
+        // A block's corner on screen; the rectangle covers `max`, so it ends a block past it.
+        let at = |block: [i32; 2]| {
+            canvas.centre
+                + egui::vec2(
+                    (f64::from(block[0]) / scale + origin[0]) as f32,
+                    (f64::from(block[1]) / scale + origin[1]) as f32,
+                )
+        };
+        let rect = Rect::from_min_max(
+            at(min),
+            at([max[0].saturating_add(1), max[1].saturating_add(1)]),
+        );
+        let painter = canvas.painter.with_clip_rect(canvas.rect);
+        painter.rect_filled(rect, 0.0, AREA_FILL);
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(1.5, FOUND_OUTLINE),
+            egui::StrokeKind::Middle,
+        );
+    }
+
     fn draw_found_regions(&self, canvas: &Canvas<'_>, frame: &Frame) {
         if !frame.features_found && !frame.loot_found {
             return;

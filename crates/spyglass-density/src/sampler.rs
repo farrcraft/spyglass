@@ -675,6 +675,7 @@ impl<'n> Binder<'n> {
                 y,
                 z,
                 offset_by_step,
+                x_before_z,
             } => {
                 let input = self.bind(input)?;
                 let axes = [*x, *y, *z];
@@ -684,7 +685,8 @@ impl<'n> Binder<'n> {
                         cell: axes.map(|a| a.cell_size),
                     }
                 } else {
-                    let upscaler = Upscaler::new(axes.map(|a| a.mode), axes.map(|a| a.cell_size));
+                    let upscaler =
+                        Upscaler::new(axes.map(|a| a.mode), axes.map(|a| a.cell_size), *x_before_z);
                     Node::Upscale(Box::new(BoundUpscale {
                         input,
                         axes,

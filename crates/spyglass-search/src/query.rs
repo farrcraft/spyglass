@@ -1,6 +1,7 @@
 //! A query's syntax tree and its canonical text (`docs/specs/search.md`).
 
 use std::fmt;
+use std::ops::Range;
 
 use spyglass_data::dimension::Dimension;
 
@@ -30,26 +31,51 @@ pub const MAX_FLOWER_SAMPLES: u64 = 1 << 20;
 pub const MAX_FIELD: u32 = 1 << 24;
 /// The most blocks `flat` may allow heights to differ by, and the largest height magnitude.
 pub const MAX_HEIGHT: i32 = 4096;
+/// The largest radius of a spot (ADR 0080): a farm's spawning spaces are within 128 blocks of
+/// the player, and 256 keeps the groups within four placement regions.
+pub const MAX_SPOT_RADIUS: u32 = 256;
+/// The most structure anchors a region may chain, one within a radius of the next (ADR 0082).
+pub const MAX_ANCHORS: usize = 3;
+/// The fewest and the most members an any-of group may have (ADR 0082).
+pub const GROUP_MEMBERS: std::ops::RangeInclusive<usize> = 2..=16;
 /// How far apart a `find` query's biome and point matches are unless it says `apart`.
 pub const DEFAULT_APART: u32 = 256;
 /// The most blocks a feature count's place, or a `find` line's feature place, may span on each
 /// side: placing features takes tens of milliseconds a chunk.
 pub const MAX_FEATURE_SIDE: u32 = 1024;
+/// The most blocks a feature place with `in biome` may span on each side: only the chunks
+/// where the biome can be are placed, after a scan of the place's biomes (ADR 0079).
+pub const MAX_FEATURE_BIOME_SIDE: u32 = 4096;
 /// The most blocks a loot count's place, or a `find` line's loot place, may span on each side:
 /// an item a dungeon can hold places every chunk (ADR 0065).
 pub const MAX_LOOT_SIDE: u32 = 2048;
 /// The highest enchantment level a loot item may ask for.
 pub const MAX_ENCHANTMENT_LEVEL: u32 = 255;
 
-/// A parsed query: its `find` line, if any, and its constraints in order.
+/// A parsed query: its `find` line, if any, its constraints in order, and its any-of groups.
 #[derive(Debug, Clone)]
 pub struct Query {
     /// The `find` line's number and what it asks for, if there is one.
     find: Option<(usize, Find)>,
-    /// The constraints, in the order written.
+    /// The constraints, in the order written, groups' members included.
     constraints: Vec<Constraint>,
     /// Each constraint's line, from 1, by index into `constraints`.
     lines: Vec<usize>,
+    /// The any-of groups, in the order written.
+    groups: Vec<AnyOf>,
+}
+
+/// `require any of { … }` or `prefer any of { … } [weight N]`: one member constraint per line,
+/// met when one of them is, and scored as the best of them (ADR 0082).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnyOf {
+    /// Required, or preferred with a weight; never [`Importance::Member`].
+    pub importance: Importance,
+    /// Its members, by index into [`Query::constraints`]: 2 to 16 of them, in the order
+    /// written. Each has [`Importance::Member`] with this group's index.
+    pub members: Range<usize>,
+    /// The lines of its `{` and its `}`, from 1.
+    pub lines: [usize; 2],
 }
 
 impl Query {
@@ -61,6 +87,7 @@ impl Query {
             find: parsed.find,
             constraints,
             lines,
+            groups: parsed.groups,
         })
     }
 
@@ -86,6 +113,12 @@ impl Query {
         &self.lines
     }
 
+    /// The any-of groups, in the order written; their members are among the
+    /// [`constraints`](Self::constraints).
+    pub fn groups(&self) -> &[AnyOf] {
+        &self.groups
+    }
+
     /// Forgets the dimension written on constraint `index`, as the canonical text does when
     /// it's the one inferred (`docs/specs/search.md#dimensions`). False if there's no such
     /// constraint.
@@ -97,14 +130,60 @@ impl Query {
     }
 }
 
-/// The canonical text: the `find` line, then one constraint per line, each ending in a newline.
+/// What a line of a query's canonical text is ([`Query::text_lines`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextLine {
+    /// The `find` line.
+    Find,
+    /// A constraint, by index into [`Query::constraints`]: on its own, or a group's member.
+    Constraint(usize),
+    /// A group's `require any of {` or `prefer any of {`, by index into [`Query::groups`].
+    GroupStart(usize),
+    /// A group's `}`, with its weight if it isn't 1.
+    GroupEnd(usize),
+}
+
+impl Query {
+    /// The canonical text's lines, each with what it is: the `find` line, then one constraint
+    /// per line, a group's members indented by two spaces between its `{` and `}` lines.
+    pub fn text_lines(&self) -> Vec<(TextLine, String)> {
+        let mut out = Vec::new();
+        if let Some(find) = self.find() {
+            out.push((TextLine::Find, find.to_string()));
+        }
+        for (i, c) in self.constraints.iter().enumerate() {
+            let Importance::Member { group: g } = c.importance else {
+                out.push((TextLine::Constraint(i), c.to_string()));
+                continue;
+            };
+            let group = &self.groups[g];
+            if i == group.members.start {
+                let word = match group.importance {
+                    Importance::Required => "require",
+                    _ => "prefer",
+                };
+                out.push((TextLine::GroupStart(g), format!("{word} any of {{")));
+            }
+            out.push((TextLine::Constraint(i), format!("  {c}")));
+            if i + 1 == group.members.end {
+                let end = match group.importance {
+                    Importance::Preferred { weight } if weight != 1 => {
+                        format!("}} weight {weight}")
+                    }
+                    _ => "}".to_string(),
+                };
+                out.push((TextLine::GroupEnd(g), end));
+            }
+        }
+        out
+    }
+}
+
+/// The canonical text: [`Query::text_lines`], each ending in a newline.
 impl fmt::Display for Query {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(find) = self.find() {
-            writeln!(f, "{find}")?;
-        }
-        for c in &self.constraints {
-            writeln!(f, "{c}")?;
+        for (_, line) in self.text_lines() {
+            writeln!(f, "{line}")?;
         }
         Ok(())
     }
@@ -128,13 +207,20 @@ pub struct Find {
 /// What a `find` line looks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Each start of a structure: a full structure id, or `#` and a full tag id.
-    Structure(String),
-    /// `biome B`: each grid sample whose biome matches. A full biome id, or `#` and a tag.
-    Biome(String),
-    /// `feature F`: each feature placed, or likely placed. A full placed or configured feature
-    /// id.
-    Feature(String),
+    /// Each start of the structures: full ids, or `#` and full tag ids.
+    Structure(Names),
+    /// `biome B`: each grid sample whose biome matches. Full biome ids, or `#` and tags.
+    Biome(Names),
+    /// `feature F [in biome B] [at y A [to B]]`: each feature placed, or likely placed.
+    Feature {
+        /// A full placed or configured feature id.
+        feature: String,
+        /// The biome the feature's block must be in, if written: a full biome id, or `#` and
+        /// a tag.
+        biome: Option<Names>,
+        /// The heights the feature may be at, if written.
+        heights: Option<Heights>,
+    },
     /// `loot I`: each container that holds the item, or might.
     Loot(LootItem),
     /// `point`: each grid point.
@@ -146,7 +232,7 @@ impl Target {
     /// grid targets, so one biome patch isn't a match per sample.
     pub fn default_apart(&self) -> u32 {
         match self {
-            Target::Structure(_) | Target::Feature(_) | Target::Loot(_) => 0,
+            Target::Structure(_) | Target::Feature { .. } | Target::Loot(_) => 0,
             Target::Biome(_) | Target::Point => DEFAULT_APART,
         }
     }
@@ -173,6 +259,12 @@ pub enum Importance {
         /// 1 to 1,000; 1 when not written.
         weight: u32,
     },
+    /// A member of an any-of group, which adds nothing on its own: the group is required or
+    /// preferred, and its outcome and score are its best member's (ADR 0082).
+    Member {
+        /// The group's index in [`Query::groups`].
+        group: usize,
+    },
 }
 
 /// A count of features.
@@ -191,8 +283,8 @@ pub enum Kind {
     Structures {
         /// How many.
         count: Count,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// Where.
         region: Region,
     },
@@ -200,14 +292,28 @@ pub enum Kind {
     Cluster {
         /// N, 2 to 64.
         size: u32,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
         /// D: the most any two may be apart.
         apart: u32,
         /// Where all of them are.
         place: Place,
     },
-    /// `[count] feature FEATURE place`: features placed, or likely placed.
+    /// `cluster N STRUCTURE within R of one spot place`: N starts whose spawning spaces are
+    /// all in range of one block in the place (ADR 0080).
+    Spot {
+        /// N, 2 to 64.
+        size: u32,
+        /// The structures: full ids, or `#` and full tag ids.
+        structure: Names,
+        /// R, 1 to [`MAX_SPOT_RADIUS`]: the most any block of a start's spawning space may be
+        /// from the spot.
+        radius: u32,
+        /// Where the spot is.
+        place: Place,
+    },
+    /// `[count] feature FEATURE place [in biome B] [at y A [to B]]`: features placed, or
+    /// likely placed.
     Features {
         /// How many.
         count: Count,
@@ -215,8 +321,12 @@ pub enum Kind {
         feature: String,
         /// Where.
         place: Place,
+        /// The biomes their blocks must be in, if written: full ids, or `#` and tags.
+        biome: Option<Names>,
+        /// The heights they may be at, if written.
+        heights: Option<Heights>,
     },
-    /// `cluster N feature FEATURE within D of each other place`.
+    /// `cluster N feature FEATURE within D of each other place [in biome B] [at y A [to B]]`.
     FeatureCluster {
         /// N, 2 to 64.
         size: u32,
@@ -226,6 +336,10 @@ pub enum Kind {
         apart: u32,
         /// Where all of them are.
         place: Place,
+        /// The biomes their blocks must be in, if written: full ids, or `#` and tags.
+        biome: Option<Names>,
+        /// The heights they may be at, if written.
+        heights: Option<Heights>,
     },
     /// `[count] loot ITEM place`: containers that hold the item, or might.
     Loot {
@@ -248,7 +362,7 @@ pub enum Kind {
         /// Whether the biome must be present (`false` for `no biome`).
         present: bool,
         /// A full biome id.
-        biome: String,
+        biome: Names,
         /// Where.
         place: Place,
         /// The grid.
@@ -257,7 +371,7 @@ pub enum Kind {
     /// `biome BIOME covers P% place [sampling]`.
     Coverage {
         /// A full biome id.
-        biome: String,
+        biome: Names,
         /// P, 1 to 100.
         percent: u32,
         /// Where.
@@ -309,6 +423,54 @@ pub enum Kind {
     },
 }
 
+/// One or more structures, or one or more biomes, written `a | b | c` (ADR 0082): each a full
+/// id, or `#` and a full tag id, in the order written, none twice. A list means every
+/// structure or biome any of them names, as one tag would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Names(Vec<String>);
+
+impl Names {
+    /// The names, unless there are none or one is written twice.
+    pub fn new(names: Vec<String>) -> Option<Names> {
+        let repeated = names
+            .iter()
+            .enumerate()
+            .any(|(i, name)| names[..i].contains(name));
+        (!names.is_empty() && !repeated).then_some(Names(names))
+    }
+
+    /// A single name.
+    pub fn one(name: impl Into<String>) -> Names {
+        Names(vec![name.into()])
+    }
+
+    /// The names in the order written.
+    pub fn as_slice(&self) -> &[String] {
+        &self.0
+    }
+
+    /// The single name, if there's only one.
+    pub fn single(&self) -> Option<&str> {
+        match &self.0[..] {
+            [name] => Some(name),
+            _ => None,
+        }
+    }
+}
+
+/// The names joined by ` | `, as the canonical text writes a list.
+impl fmt::Display for Names {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, name) in self.0.iter().enumerate() {
+            if i > 0 {
+                write!(f, " | ")?;
+            }
+            write!(f, "{name}")?;
+        }
+        Ok(())
+    }
+}
+
 /// The item a loot constraint or target asks for: `ITEM [with ENCHANTMENT [LEVEL]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LootItem {
@@ -324,15 +486,33 @@ pub struct LootItem {
 pub enum Region {
     /// A disc or box.
     Place(Place),
-    /// `within R of STRUCTURE place`: within R of some start of the structure in the place.
+    /// `within R of STRUCTURE [within R2 of STRUCTURE2 …] place`: within R of some start of the
+    /// structure that is itself within R2 of a start of the next, and so on, the last anchor's
+    /// starts in the place (ADR 0082).
     NearStructure {
-        /// R.
-        radius: u32,
-        /// A full structure id, or `#` and a full tag id.
-        structure: String,
-        /// Where the anchor's starts are.
+        /// The anchors, outermost first: 1 to [`MAX_ANCHORS`].
+        anchors: Vec<StructureAnchor>,
+        /// Where the innermost anchor's starts are.
         place: Place,
     },
+}
+
+impl Region {
+    /// The place the region is anchored in: its own, or its innermost anchor's.
+    pub fn place(&self) -> &Place {
+        match self {
+            Region::Place(place) | Region::NearStructure { place, .. } => place,
+        }
+    }
+}
+
+/// One anchor of a region: `within R of STRUCTURE`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructureAnchor {
+    /// R: the most what it anchors may be from one of its starts.
+    pub radius: u32,
+    /// The structures: full ids, or `#` and full tag ids.
+    pub structure: Names,
 }
 
 /// A disc or box of blocks.
@@ -367,6 +547,58 @@ pub enum Anchor {
     Origin,
 }
 
+/// `at y A [to B]` on a feature count, cluster or target: the heights, both included, a
+/// feature's position may be at. Features elsewhere aren't counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Heights {
+    /// The lower of A and B.
+    pub min: i32,
+    /// The higher; `min` when only A is written.
+    pub max: i32,
+}
+
+impl Heights {
+    /// Whether a feature at height `y` is in the range.
+    pub fn contains(&self, y: i32) -> bool {
+        (self.min..=self.max).contains(&y)
+    }
+}
+
+/// ` at y A`, and ` to B` when B isn't A.
+impl fmt::Display for Heights {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, " at y {}", self.min)?;
+        if self.max != self.min {
+            write!(f, " to {}", self.max)?;
+        }
+        Ok(())
+    }
+}
+
+/// ` at y A [to B]` if written; nothing otherwise.
+struct MaybeHeights(Option<Heights>);
+
+impl fmt::Display for MaybeHeights {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(heights) => write!(f, "{heights}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// ` in biome B` if written; nothing otherwise.
+struct MaybeBiome<'a>(Option<&'a Names>);
+
+impl fmt::Display for MaybeBiome<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(biome) => write!(f, " in biome {biome}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// A biome grid's height and spacing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sampling {
@@ -386,9 +618,14 @@ impl Default for Sampling {
 }
 
 impl Place {
-    /// Whether the place's bounding box is at most [`MAX_FEATURE_SIDE`] blocks on each side.
-    pub fn fits_features(&self) -> bool {
-        self.fits(MAX_FEATURE_SIDE)
+    /// Whether the place's bounding box is at most [`MAX_FEATURE_SIDE`] blocks on each side, or
+    /// [`MAX_FEATURE_BIOME_SIDE`] for features in a biome.
+    pub fn fits_features(&self, in_biome: bool) -> bool {
+        self.fits(if in_biome {
+            MAX_FEATURE_BIOME_SIDE
+        } else {
+            MAX_FEATURE_SIDE
+        })
     }
 
     /// Whether the place's bounding box is at most [`MAX_LOOT_SIDE`] blocks on each side.
@@ -426,6 +663,7 @@ impl fmt::Display for Constraint {
         match self.importance {
             Importance::Required => write!(f, "require ")?,
             Importance::Preferred { .. } => write!(f, "prefer ")?,
+            Importance::Member { .. } => {}
         }
         if let Some(d) = self.dimension {
             write!(f, "{} ", keyword(d))?;
@@ -456,19 +694,39 @@ impl fmt::Display for Kind {
                 f,
                 "cluster {size} {structure} within {apart} of each other {place}"
             ),
+            Kind::Spot {
+                size,
+                structure,
+                radius,
+                place,
+            } => write!(
+                f,
+                "cluster {size} {structure} within {radius} of one spot {place}"
+            ),
             Kind::Features {
                 count,
                 feature,
                 place,
-            } => write!(f, "{count}feature {feature} {place}"),
+                biome,
+                heights,
+            } => write!(
+                f,
+                "{count}feature {feature} {place}{}{}",
+                MaybeBiome(biome.as_ref()),
+                MaybeHeights(*heights)
+            ),
             Kind::FeatureCluster {
                 size,
                 feature,
                 apart,
                 place,
+                biome,
+                heights,
             } => write!(
                 f,
-                "cluster {size} feature {feature} within {apart} of each other {place}"
+                "cluster {size} feature {feature} within {apart} of each other {place}{}{}",
+                MaybeBiome(biome.as_ref()),
+                MaybeHeights(*heights)
             ),
             Kind::Loot { count, item, place } => write!(f, "{count}loot {item} {place}"),
             Kind::Slime { count, region } => write!(f, "{count}slime {region}"),
@@ -530,7 +788,17 @@ impl fmt::Display for Find {
         match &self.target {
             Target::Structure(s) => write!(f, "find {s} {}", self.place)?,
             Target::Biome(b) => write!(f, "find biome {b} {}{}", self.place, self.sampling)?,
-            Target::Feature(t) => write!(f, "find feature {t} {}", self.place)?,
+            Target::Feature {
+                feature,
+                biome,
+                heights,
+            } => write!(
+                f,
+                "find feature {feature} {}{}{}",
+                self.place,
+                MaybeBiome(biome.as_ref()),
+                MaybeHeights(*heights)
+            )?,
             Target::Loot(item) => write!(f, "find loot {item} {}", self.place)?,
             Target::Point => write!(f, "find point {}{}", self.place, self.sampling)?,
         }
@@ -591,11 +859,12 @@ impl fmt::Display for Region {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Region::Place(place) => write!(f, "{place}"),
-            Region::NearStructure {
-                radius,
-                structure,
-                place,
-            } => write!(f, "within {radius} of {structure} {place}"),
+            Region::NearStructure { anchors, place } => {
+                for StructureAnchor { radius, structure } in anchors {
+                    write!(f, "within {radius} of {structure} ")?;
+                }
+                write!(f, "{place}")
+            }
         }
     }
 }

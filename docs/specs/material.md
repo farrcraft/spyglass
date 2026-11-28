@@ -190,7 +190,7 @@ Its noise settings have no `default_block`: the noise fill leaves solid position
 **Each column:**
 
 1. **Start:** one above the column's top. The start biome is the chunk's stored biome there (`ChunkAccess.getBiome`), at y clamped to the level, which is [the zoom's](#biomes) at that block.
-2. **Pillar:** in eroded badlands, 26.3's [pillar](#eroded-badlands-pillars), as solid positions of the column: the scan for the default block stops at a solid position, and the fill marks air positions solid. The rule then decides them.
+2. **Pillar:** in eroded badlands, 26.3's [pillar](#eroded-badlands-pillars), as solid positions of the column: the scan for the default block stops at a solid position, and the fill marks air positions solid. The rule then decides them. Its `top` is at most the column's highest y (`NoiseColumn.maxBlockY`). 26.4-pre-2 added that cap; before it, a pillar above the column crashed the game (`setSolid` past the array), so every 26.4 version takes it. Vanilla pillars reach at most y 163, so only a lower dimension meets it.
 3. **Down the column** (`fillColumn`), with 26.3's context from the column's gradients, from the top index down:
    - **Air:** stone depth 0, no water above.
    - **A fluid:** the water height if unset; the fluid goes in, within the level.

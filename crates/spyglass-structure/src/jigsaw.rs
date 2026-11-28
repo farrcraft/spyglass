@@ -986,6 +986,8 @@ pub(crate) struct JigsawLoader<'a> {
     density: Loader<'a, Bundle>,
     /// The `feature_jigsaw_named_bottom` switch for the bundle's version.
     feature_jigsaw_named_bottom: bool,
+    /// The `corner_constraint_before_space` switch for the bundle's version.
+    corner_constraint_before_space: bool,
     /// Pools already loaded, by id.
     pools: HashMap<String, Arc<Pool>>,
     /// Templates already loaded, by id.
@@ -999,6 +1001,8 @@ impl<'a> JigsawLoader<'a> {
             density: Loader::new(bundle),
             feature_jigsaw_named_bottom: Behavior::of(bundle.manifest().data_version)
                 .feature_jigsaw_named_bottom,
+            corner_constraint_before_space: Behavior::of(bundle.manifest().data_version)
+                .corner_constraint_before_space,
             pools: HashMap::new(),
             templates: HashMap::new(),
         }
@@ -1253,6 +1257,7 @@ impl<'a> JigsawLoader<'a> {
                     corner,
                     &at.child("corner_constraint"),
                     &mut self.density,
+                    self.corner_constraint_before_space,
                 )?;
                 PoolElement::Constrained(Box::new(element), Arc::new(corner))
             }

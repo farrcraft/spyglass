@@ -1,6 +1,6 @@
 # Density functions
 
-Status: stable for every type's point and volume paths, implemented in `spyglass-density` for 26.3 and the 26.4 snapshots and checked against the game by the oracle's [probe files](oracle.md#probe-files); 26.4-snapshot-6's forms the vanilla data doesn't use, by the [test pack](oracle.md#the-test-pack). 26.2's family ([below](#262-evaluation)) is implemented in `spyglass_density::v1_21` and checked against 26.2's probe file: point values, the climate sampler, and the `NoiseChunk`'s cached climate and interpolated final density.
+Status: stable for every type's point and volume paths, implemented in `spyglass-density` for 26.3, the 26.4 snapshots and 26.4-pre-2 and checked against the game by the oracle's [probe files](oracle.md#probe-files); 26.4-snapshot-6's forms the vanilla data doesn't use, by the [test pack](oracle.md#the-test-pack). 26.2's family ([below](#262-evaluation)) is implemented in `spyglass_density::v1_21` and checked against 26.2's probe file: point values, the climate sampler, and the `NoiseChunk`'s cached climate and interpolated final density.
 
 26.3 reworked density functions since 1.21. They are compiled into samplers (`DensityFunctionCompiler`, package `net.minecraft.world.level.levelgen.densityfunction`) that return `float`, after rewrite rules (`DfRewriteRule.INLINE_REFERENCE`, `SLICE_UNIFORM_AXES`). Older ports, which evaluate in `double`, don't apply. Ported from the 26.3 bytecode.
 
@@ -115,7 +115,7 @@ _Versions:_ 26.4-snapshot-5 has no `interpolated`: its data uses [`upscale`](#up
 
 #### `upscale`
 
-_Versions:_ 26.4 snapshots from 5 (package `densityfunction.op.upscale`, `UpscaleFunction`, `Upscaler`, `PolymorphicUpscaler`). Not in 26.2 or 26.3. 26.4-snapshot-6 relaxes one test in `planUpsample` (switch `upscale_offset_by_step`, below).
+_Versions:_ 26.4 snapshots from 5 (package `densityfunction.op.upscale`, `UpscaleFunction`, `Upscaler`, `PolymorphicUpscaler`). Not in 26.2 or 26.3. 26.4-snapshot-6 relaxes one test in `planUpsample` (switch `upscale_offset_by_step`, below). 26.4-pre-2 weighs x before z, which rounds differently (switch `upscale_x_before_z`, below).
 
 Fields: `input`, and `x`, `y`, `z`, each `{"mode": M, "cell_size": N}` (`UpscaleFunction.Axis.CODEC`; all fields required, `cell_size` an int from 1 to 64, `mode` one of the names below). Cells are aligned to absolute coordinates with `floorDiv`, as for `interpolated`. Each axis is upscaled on its own, with a mode:
 
@@ -137,15 +137,19 @@ A mode samples `before + after + 1` corners per axis. 26.4's vanilla data maps e
 - cubic (Catmull-Rom): `c1 = (−0.5·cube(t) + square(t)) − 0.5·t`, `c2 = (1.5·cube(t) − 2.5·square(t)) + 1`, `c3 = (−1.5·cube(t) + 2·square(t)) + 0.5·t`, `c4 = 0.5·cube(t) − 0.5·square(t)`; the value is `((c1·s0 + c2·s1) + c3·s2) + c4·s3`.
 - b-spline: `c1 = cube(1 − t) / 6`, `c2 = ((3·cube(t) − 6·square(t)) + 4) / 6`, `c3 = (((−3·cube(t) + 3·square(t)) + 3·t) + 1) / 6`, `c4 = cube(t) / 6`, combined as cubic.
 
-`compileSampler` makes an `upscale` whose three modes are all nearest a `NearestNeighborSampler` (**All nearest**, below); any other mix is the general sampler, where a nearest axis samples one corner. The general sampler's upscaler (`PolymorphicUpscaler`, which `makeMonomorphicDelegate` specializes per parameter set: not traced in the bytecode, and the oracle agrees with the polymorphic arithmetic) holds each axis's coefficient table, `1.0f / (float) cell` for x and y, and the sample counts, with the samples laid out as a volume's: y stride 1, x stride `countY`, z stride `countX·countY`. `combine` below is `Coefficients.multiply`.
+`compileSampler` makes an `upscale` whose three modes are all nearest a `NearestNeighborSampler` (**All nearest**, below); any other mix is the general sampler, where a nearest axis samples one corner. The general sampler's upscaler (`PolymorphicUpscaler`, which `makeMonomorphicDelegate` specializes per parameter set: not traced in the bytecode, and the oracle agrees with the polymorphic arithmetic) holds each axis's coefficient table, `1.0f / (float) cell` for y and the second horizontal axis, and the sample counts, with the samples laid out as a volume's: y stride 1, x stride `countY`, z stride `countX·countY`. `combine` below is `Coefficients.multiply`.
+
+**Axis order.** The two horizontal axes are weighed one after the other, then y. Until 26.4-snapshot-9 the first is z and the second x. From 26.4-pre-2 the first is x and the second z (switch `upscale_x_before_z`): the game swapped its sample layout to y, then z, then x along with the names (`fillCellZy`, `cellSizeZInv`), so the arithmetic below holds with x and z exchanged. The products are the same, but they're summed in another order, so the low bits differ wherever both axes interpolate, as in every vanilla `upscale`. Below, _first_ and _second_ are the two axes in the version's order, shown for z first.
 
 **Point** (`UpscaleFunction.Sampler.sampleValue`), with the upscaler for the function's own modes and cell sizes: with `f` = `floorMod` of each coordinate by its cell size, if all three are 0 and every mode is exact on a corner, the value is the input's at the point. Otherwise the input is sampled through its volume path over a `countX × countY × countZ` volume (each count `before + after + 1`), one cell apart, from `(x − fx − beforeX·cx, y − fy − beforeY·cy, z − fz − beforeZ·cz)`. Then, with the buffer y fastest, then x, then z:
 
 ```text
-for i in 0..countX·countY:  tz[i] = coefZ[fz].combine(buf, i, stride countX·countY)   // z first
-for j in 0..countY:         tx[j] = coefX[fx].combine(tz, j, stride countY)           // then x
+for i in 0..countX·countY:  tz[i] = coefZ[fz].combine(buf, i, stride countX·countY)   // the first, z
+for j in 0..countY:         tx[j] = coefX[fx].combine(tz, j, stride countY)           // the second, x
 value = coefY[fy].combine(tx, 0, stride 1)                                            // then y
 ```
+
+With x first, `t1[k·countY + l] = coefX[fx].combine(buf, k·countX·countY + l, stride countY)` for each z sample `k` and y sample `l`, then `t2[l] = coefZ[fz].combine(t1, l, stride countY)`.
 
 **Volume** (`sampleVolume`): each axis is planned from the volume's minimum `min`, size and step (`planUpsample`):
 
@@ -170,15 +174,15 @@ corners: s1 − s0 + 1 from s0·cell, one cell apart; output cells last − firs
 - If any axis has no plan (`sampleAndUpscaleFallback`), the box of every block from the volume's minimum to its last position (`(size − 1)·step + 1` per axis, steps of 1) is upscaled, each of its axes planned with step 1 (which always has a plan), then every `step`th value is picked. In 26.4-snapshot-5 the `offset % cell` test sends every stepped volume whose minimum isn't on a corner here. 26.4-snapshot-6 tests `offset % step` instead (switch `upscale_offset_by_step`), so such a volume is planned when its minimum is a whole number of steps from its first corner. Since `step` divides `cell`, that only adds plans; with a power-of-two step the values are the same either way (below), so only other steps can tell the two apart.
 - If all three axes are exactly aligned, the value is the input's own volume.
 - Otherwise the input is sampled over the corner volume (each axis's `s1 − s0 + 1` corners from `s0·cell`, step `cell`; an exactly aligned axis's own positions), and upscaled (`Upscaler.upscale`) by the upscaler for the **plans'** modes and cell sizes, not the function's: an exactly aligned axis is nearest with cell 1, and a stepped axis's cell is `cellSteps`, so its table has `cellSteps` entries at `t = i / (float) cellSteps` and its reciprocal is `1.0f / cellSteps`.
-- `doUpscale`: for each output cell `cz`, then `cx`, then `cy`, the cell starts at output position `minOut + c·cell` on each axis and reads corners `c` to `c + count − 1`, each index clamped to the corner volume (`min(c + k, size − 1)`). For each y cell after the first, the y samples slide down one and the next corner is read. `fillCell` writes the cell's offsets inside the volume: from `max(0, −o)` to `min(cell, size − o) − 1` along each axis, with `o` the cell's start, or just offset 0 along an axis whose cell is 1. Per `dz`, `tz[i] = coefZ[dz].combine(samples, i, strideZ)`; then:
-  - x linear and y nearest (as the upscaler's modes, so whenever x is linear and y exactly aligned: always for a y cell of 1, as in `chunk_surface_level`): `a = tz[0]`, `b = tz[1]`, `step = (b − a) · (1.0f / cx)`, and per `dx` the value is `a + step · (float) dx`, the same down y;
+- `doUpscale`: for each output cell `cz`, then `cx`, then `cy`, the cell starts at output position `minOut + c·cell` on each axis and reads corners `c` to `c + count − 1`, each index clamped to the corner volume (`min(c + k, size − 1)`). For each y cell after the first, the y samples slide down one and the next corner is read. `fillCell` writes the cell's offsets inside the volume: from `max(0, −o)` to `min(cell, size − o) − 1` along each axis, with `o` the cell's start, or just offset 0 along an axis whose cell is 1. Per offset along the first axis (`dz` here), `tz[i] = coefZ[dz].combine(samples, i, strideZ)`; then, along the second:
+  - x linear and y nearest (as the upscaler's modes, so whenever x is linear and y exactly aligned: always for a y cell of 1, as in `chunk_surface_level`): `a = tz[0]`, `b = tz[1]`, `step = (b − a) · (1.0f / cx)`, and per `dx` the value is `a + step · (float) dx`, the same down y. With x first, this form is for z linear and y nearest, with `1.0f / cz`;
   - else, per `dx`, `tx[j] = coefX[dx].combine(tz, j, strideX)`; then per `dy`: nearest is `tx[0]`; linear is `a + step · (float) dy` with `a = tx[0]`, `step = (tx[1] − a) · (1.0f / cy)`, computed directly for each `dy` (not accumulated); other modes (cosine included) use their coefficients.
 - A stepped volume therefore gives the values of the blocks it picks when it falls back, and when it's planned with power-of-two steps (`t` is the same division, and the reciprocals differ by an exact power of two).
 
 **Linear `upscale` against 26.3's `interpolated`.** With the same cell sizes the results aren't bit-identical:
 
 - Weights: a linear axis computes `(1 − t)·a + t·b` with `t = i / (float) cell`, where 26.3 computes `a + t·(b − a)` with `t = i · (1.0f / cell)` in the volume path.
-- Point order: z, then x, then y. 26.3's point path is x, then y, then z (`lerp3`).
+- Point order: z, then x, then y (x, then z, then y from 26.4-pre-2). 26.3's point path is x, then y, then z (`lerp3`).
 - Volume y: `a + ((b − a) · (1.0f / cy)) · (float) dy` for each block, where 26.3 adds `step` to the last value from the volume's first y. So 26.4's volume value depends only on a block's offsets in its cell, not on where the volume starts: columns, chunks and any aligned box agree.
 - Point and volume still differ in the low bits: y uses weights on the point path and the step form on the volume path.
 - At `t = 0` the weighted form gives `1·a + 0·b`: NaN if `b` is infinite or NaN, and `+0` for `a = −0`, where an exactly aligned axis returns `a`. Edge cases only.

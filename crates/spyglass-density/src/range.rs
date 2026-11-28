@@ -315,6 +315,7 @@ mod tests {
                 y: axis(UpscaleMode::NearestNeighbor, 1),
                 z: axis(UpscaleMode::NearestNeighbor, 1),
                 offset_by_step: false,
+                x_before_z: false,
             })
         };
         // Linear weights at t = 0 and ½ are exact: the input's range.

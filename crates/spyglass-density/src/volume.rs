@@ -849,7 +849,8 @@ fn sample_and_upscale(
     if modes == u.upscaler.modes && cells == u.upscaler.cells {
         u.upscaler.upscale(&plans, out, volume, &samples, &corners);
     } else {
-        Upscaler::new(modes, cells).upscale(&plans, out, volume, &samples, &corners);
+        Upscaler::new(modes, cells, u.upscaler.x_before_z)
+            .upscale(&plans, out, volume, &samples, &corners);
     }
 }
 
@@ -1061,61 +1062,86 @@ fn mth_cos(x: f64) -> f32 {
 /// `PolymorphicUpscaler`: an upscaler for three modes and cell sizes (the game builds a
 /// specialized copy of it per parameter set, with the same arithmetic). Samples are laid out
 /// as a volume's, y fastest, then x, then z.
+///
+/// The two horizontal axes are weighed one after the other, and y last. Which goes first
+/// changes the rounding: z until 26.4-pre-2, x from it (switch `upscale_x_before_z`). The game
+/// swapped its sample layout with the order (y, then z, then x); here the layout stays and the
+/// strides follow the order, which sums the same products in the same order.
 #[derive(Debug)]
 pub(crate) struct Upscaler {
     /// Each axis's mode, x, y, z.
     pub(crate) modes: [UpscaleMode; 3],
     /// Each axis's cell size, x, y, z.
     pub(crate) cells: [i32; 3],
+    /// Switch `upscale_x_before_z`: x is weighed first, then z, where z went first before.
+    pub(crate) x_before_z: bool,
     /// `sampleCount` per axis.
     counts: [usize; 3],
-    /// `sampleStrideX`, the y count: y's stride is 1.
-    stride_x: usize,
-    /// `sampleStrideZ`, the x count times the y count.
-    stride_z: usize,
-    /// `1.0f / (float) cellSizeX`.
-    inv_x: f32,
-    /// `1.0f / (float) cellSizeY`.
-    inv_y: f32,
+    /// Each axis's stride in the samples: x the y count, y 1, z the x count times the y count.
+    strides: [usize; 3],
+    /// `1.0f / (float) cellSize` per axis (the game keeps the y one and the second horizontal
+    /// axis's, the only ones read).
+    inverses: [f32; 3],
     /// `computeTable(cellSize, mode)` per axis.
     tables: [Vec<Coefficients>; 3],
 }
 
 impl Upscaler {
     /// `new PolymorphicUpscaler(new Parameters(modes, cells))`.
-    pub(crate) fn new(modes: [UpscaleMode; 3], cells: [i32; 3]) -> Self {
+    pub(crate) fn new(modes: [UpscaleMode; 3], cells: [i32; 3], x_before_z: bool) -> Self {
         let counts = modes.map(|m| m.sample_count() as usize);
         Upscaler {
             modes,
             cells,
+            x_before_z,
             counts,
-            stride_x: counts[1],
-            stride_z: counts[0] * counts[1],
-            inv_x: 1.0 / cells[0] as f32,
-            inv_y: 1.0 / cells[1] as f32,
+            strides: [counts[1], 1, counts[0] * counts[1]],
+            inverses: cells.map(|c| 1.0 / c as f32),
             tables: std::array::from_fn(|a| Coefficients::table(cells[a], modes[a])),
         }
     }
 
+    /// The horizontal axes in the order they're weighed: the first, then the second.
+    fn horizontal_order(&self) -> (usize, usize) {
+        if self.x_before_z { (0, 2) } else { (2, 0) }
+    }
+
+    /// The samples weighed along the first horizontal axis by `weights`, one per sample of the
+    /// second axis and y, the second's stride the y count.
+    fn weigh_first(&self, weights: Coefficients, samples: &[f32], out: &mut [f32]) {
+        let (first, second) = self.horizontal_order();
+        let count_y = self.counts[1];
+        for m in 0..self.counts[second] {
+            for l in 0..count_y {
+                out[m * count_y + l] =
+                    weights.multiply(samples, m * self.strides[second] + l, self.strides[first]);
+            }
+        }
+    }
+
     /// `upscaleValue(fx, fy, fz, buffer)`: the point path's value at offsets `f` in the cell,
-    /// from the `sampleCount` corners per axis in `samples`: z, then x, then y. `tz` is the
-    /// samples weighed along z, one per x and y sample, and `tx` those weighed along x, one per
-    /// y sample.
-    pub(crate) fn value(&self, [fx, fy, fz]: [i32; 3], samples: &[f32]) -> f32 {
-        let z_weights = self.tables[2][fz as usize];
-        let tz: Vec<f32> = (0..self.stride_z)
-            .map(|i| z_weights.multiply(samples, i, self.stride_z))
+    /// from the `sampleCount` corners per axis in `samples`: the first horizontal axis, then
+    /// the second, then y. `t1` is the samples weighed along the first, one per sample of the
+    /// second and y, and `t2` those weighed along the second, one per y sample.
+    pub(crate) fn value(&self, offsets: [i32; 3], samples: &[f32]) -> f32 {
+        let (first, second) = self.horizontal_order();
+        let count_y = self.counts[1];
+        let mut t1 = vec![0.0; self.counts[second] * count_y];
+        self.weigh_first(
+            self.tables[first][offsets[first] as usize],
+            samples,
+            &mut t1,
+        );
+        let second_weights = self.tables[second][offsets[second] as usize];
+        let t2: Vec<f32> = (0..count_y)
+            .map(|l| second_weights.multiply(&t1, l, count_y))
             .collect();
-        let x_weights = self.tables[0][fx as usize];
-        let tx: Vec<f32> = (0..self.stride_x)
-            .map(|j| x_weights.multiply(&tz, j, self.stride_x))
-            .collect();
-        self.tables[1][fy as usize].multiply(&tx, 0, 1)
+        self.tables[1][offsets[1] as usize].multiply(&t2, 0, 1)
     }
 
     /// `doUpscale`: for each output cell, z outer, then x, the samples around it (indices
     /// clamped to the corner volume) are gathered, then each y cell is filled, the y samples
-    /// sliding down one corner per cell.
+    /// sliding down one corner per cell. The cells' order doesn't change their values.
     ///
     /// `window` holds the samples one cell reads, `count` per axis, in the layout
     /// [`value`](Self::value) reads. `cx`, `cy` and `cz` count output cells, `ox`, `oy` and `oz`
@@ -1129,11 +1155,13 @@ impl Upscaler {
         corners: &Volume,
     ) {
         let [count_x, count_y, count_z] = self.counts;
+        let [stride_x, _, stride_z] = self.strides;
+        let (_, second) = self.horizontal_order();
         let last_y = count_y - 1;
         let size = corners.size;
         let mut window = vec![0.0; count_x * count_y * count_z];
-        let mut tx = vec![0.0; self.stride_x];
-        let mut tz = vec![0.0; self.stride_z];
+        let mut t1 = vec![0.0; self.counts[second] * count_y];
+        let mut t2 = vec![0.0; count_y];
         let [plan_x, plan_y, plan_z] = plans;
         for cz in 0..plan_z.output_count {
             let oz = plan_z.min_output + cz * self.cells[2];
@@ -1145,13 +1173,13 @@ impl Upscaler {
                         let xi = (cx + j as i32).min(size[0] - 1);
                         for l in 0..count_y {
                             let yi = (l as i32).min(size[1] - 1);
-                            window[j * self.stride_x + l + k * self.stride_z] =
+                            window[j * stride_x + l + k * stride_z] =
                                 samples[corners.index(xi, yi, zi)];
                         }
                     }
                 }
                 let origin = [ox, plan_y.min_output, oz];
-                self.fill_cell(out, volume, origin, &window, &mut tx, &mut tz);
+                self.fill_cell(out, volume, origin, &window, &mut t1, &mut t2);
                 // Up the column, each cell drops its lowest y sample and reads one more above.
                 for cy in 1..plan_y.output_count {
                     let oy = plan_y.min_output + cy * self.cells[1];
@@ -1160,27 +1188,28 @@ impl Upscaler {
                         let zi = (cz + k as i32).min(size[2] - 1);
                         for j in 0..count_x {
                             let xi = (cx + j as i32).min(size[0] - 1);
-                            let base = j * self.stride_x + k * self.stride_z;
+                            let base = j * stride_x + k * stride_z;
                             window.copy_within(base + 1..base + count_y, base);
                             window[base + last_y] = samples[corners.index(xi, yi, zi)];
                         }
                     }
-                    self.fill_cell(out, volume, [ox, oy, oz], &window, &mut tx, &mut tz);
+                    self.fill_cell(out, volume, [ox, oy, oz], &window, &mut t1, &mut t2);
                 }
             }
         }
     }
 
     /// `fillCell`: the cell at output position `origin`, its offsets outside the volume skipped
-    /// (an axis of cell 1 always takes offset 0). Per z offset, `tz` from the z coefficients.
+    /// (an axis of cell 1 always takes offset 0). Per offset along the first horizontal axis,
+    /// `t1` from its coefficients.
     fn fill_cell(
         &self,
         out: &mut [f32],
         volume: &Volume,
         origin: [i32; 3],
         samples: &[f32],
-        tx: &mut [f32],
-        tz: &mut [f32],
+        t1: &mut [f32],
+        t2: &mut [f32],
     ) {
         let lo: [i32; 3] = std::array::from_fn(|a| {
             if self.cells[a] == 1 {
@@ -1197,57 +1226,68 @@ impl Upscaler {
             }
         });
         // The volume's strides, not the samples'.
-        let (stride_x, stride_z) = (volume.size[1], volume.size[0] * volume.size[1]);
+        let strides = [volume.size[1], 1, volume.size[0] * volume.size[1]];
+        let (first, second) = self.horizontal_order();
         let mut index = (origin[1] + lo[1])
             + ((origin[0] + lo[0]) + (origin[2] + lo[2]) * volume.size[0]) * volume.size[1];
-        for dz in lo[2]..=hi[2] {
-            let z_weights = self.tables[2][dz as usize];
-            for (i, t) in tz.iter_mut().enumerate() {
-                *t = z_weights.multiply(samples, i, self.stride_z);
-            }
-            self.fill_cell_xy(out, tz, tx, [lo[0], hi[0]], [lo[1], hi[1]], index, stride_x);
-            index += stride_z;
+        for d in lo[first]..=hi[first] {
+            self.weigh_first(self.tables[first][d as usize], samples, t1);
+            let second_offsets = [lo[second], hi[second]];
+            self.fill_cell_second(
+                out,
+                t1,
+                t2,
+                second_offsets,
+                [lo[1], hi[1]],
+                index,
+                strides[second],
+            );
+            index += strides[first];
         }
     }
 
-    /// `fillCellXy`. With x linear and y nearest, x takes the step form, `a + step · (float) dx`
-    /// with `step = (b − a) · (1.0f / cellSizeX)`; otherwise `tx` from the x coefficients.
+    /// `fillCellXy` (`fillCellZy` from 26.4-pre-2): the second horizontal axis, then y. With
+    /// the second axis linear and y nearest, it takes the step form, `a + step · (float) d`
+    /// with `step = (b − a) · (1.0f / cellSize)`; otherwise `t2` from its coefficients.
     #[expect(clippy::too_many_arguments, reason = "mirrors fillCellXy's parameters")]
-    fn fill_cell_xy(
+    fn fill_cell_second(
         &self,
         out: &mut [f32],
-        tz: &[f32],
-        tx: &mut [f32],
-        [x_lo, x_hi]: [i32; 2],
+        t1: &[f32],
+        t2: &mut [f32],
+        [lo, hi]: [i32; 2],
         y: [i32; 2],
         mut index: i32,
-        stride_x: i32,
+        stride: i32,
     ) {
-        if self.modes[0] == UpscaleMode::InterpolateLinear
+        let (_, second) = self.horizontal_order();
+        let count_y = self.counts[1];
+        if self.modes[second] == UpscaleMode::InterpolateLinear
             && self.modes[1] == UpscaleMode::NearestNeighbor
         {
-            let (a, b) = (tz[0], tz[1]);
-            let step = (b - a) * self.inv_x;
-            for dx in x_lo..=x_hi {
-                tx[0] = a + step * dx as f32;
-                self.fill_cell_y(out, tx, y, index);
-                index += stride_x;
+            // y nearest: one y sample, so t1 holds the second axis's two samples.
+            let (a, b) = (t1[0], t1[1]);
+            let step = (b - a) * self.inverses[second];
+            for d in lo..=hi {
+                t2[0] = a + step * d as f32;
+                self.fill_cell_y(out, t2, y, index);
+                index += stride;
             }
             return;
         }
-        for dx in x_lo..=x_hi {
-            let x_weights = self.tables[0][dx as usize];
-            for (j, t) in tx.iter_mut().enumerate() {
-                *t = x_weights.multiply(tz, j, self.stride_x);
+        for d in lo..=hi {
+            let weights = self.tables[second][d as usize];
+            for (l, t) in t2.iter_mut().enumerate() {
+                *t = weights.multiply(t1, l, count_y);
             }
-            self.fill_cell_y(out, tx, y, index);
-            index += stride_x;
+            self.fill_cell_y(out, t2, y, index);
+            index += stride;
         }
     }
 
     /// `fillCellY`: consecutive y values from `index`. Nearest repeats `tx[0]`; linear is
     /// `a + step · (float) dy` for each `dy`, computed afresh, not accumulated; other modes use
-    /// their coefficients.
+    /// their coefficients. `tx` is the samples weighed along both horizontal axes.
     fn fill_cell_y(&self, out: &mut [f32], tx: &[f32], [lo, hi]: [i32; 2], index: i32) {
         let values = (lo..=hi).zip(index as usize..);
         match self.modes[1] {
@@ -1258,7 +1298,7 @@ impl Upscaler {
             }
             UpscaleMode::InterpolateLinear => {
                 let a = tx[0];
-                let step = (tx[1] - a) * self.inv_y;
+                let step = (tx[1] - a) * self.inverses[1];
                 for (dy, i) in values {
                     out[i] = a + step * dy as f32;
                 }

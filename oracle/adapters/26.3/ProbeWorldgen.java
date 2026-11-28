@@ -149,7 +149,7 @@ final class ProbeWorldgen {
                         var c = kase("density_column").seed(seed).name(id);
                         c.json.add("pos", ints(new int[] {col[0], minY, col[1]}));
                         c.json.addProperty("height", height);
-                        cases.add(c.longs(digest(buffer, volume.size())).json);
+                        cases.add(c.longs(digest(buffer, volume)).json);
                         if (id.equals(FINAL_DENSITY)) {
                             float[] values = new float[volume.size()];
                             for (int i = 0; i < values.length; i++) {
@@ -177,7 +177,7 @@ final class ProbeWorldgen {
                         var c = kase("density_chunk").seed(seed).name(id);
                         c.json.add("pos", ints(new int[] {chunk[0] * 16, minY, chunk[1] * 16}));
                         c.json.addProperty("height", height);
-                        cases.add(c.longs(digest(buffer, volume.size())).json);
+                        cases.add(c.longs(digest(buffer, volume)).json);
                     }
                 }
                 var finalDensity = functions.getOrThrow(
@@ -190,7 +190,7 @@ final class ProbeWorldgen {
                     var c = kase("density_chunk").seed(seed).name(FINAL_DENSITY);
                     c.json.add("pos", ints(new int[] {chunk[0] * 16, minY, chunk[1] * 16}));
                     c.json.addProperty("height", height);
-                    cases.add(c.longs(digest(buffer, volume.size())).json);
+                    cases.add(c.longs(digest(buffer, volume)).json);
                 }
             } finally {
                 state.releaseDensityBufferPool(columnPool);
@@ -347,7 +347,7 @@ final class ProbeWorldgen {
                         c.json.addProperty("dimension", dimension);
                         c.json.add("pos", ints(new int[] {col[0], minY, col[1]}));
                         c.json.addProperty("height", height);
-                        cases.add(c.longs(digest(buffer, volume.size())).json);
+                        cases.add(c.longs(digest(buffer, volume)).json);
                     }
                 }
                 for (int[] chunk : CHUNKS) {
@@ -360,7 +360,7 @@ final class ProbeWorldgen {
                     c.json.addProperty("dimension", dimension);
                     c.json.add("pos", ints(new int[] {chunk[0] * 16, minY, chunk[1] * 16}));
                     c.json.addProperty("height", height);
-                    cases.add(c.longs(digest(buffer, volume.size())).json);
+                    cases.add(c.longs(digest(buffer, volume)).json);
                 }
 
                 var context = SamplerContext.builder().enableCaches().useBufferArena(pool).build();
@@ -498,13 +498,19 @@ final class ProbeWorldgen {
     }
 
     /**
-     * A buffer's floats in index order (y fastest, then x, then z), condensed as the climate digest is:
-     * {@code h = h * 1000003 + unsigned bits}, from 1.
+     * A volume's floats, y fastest, then x, then z, condensed as the climate digest is:
+     * {@code h = h * 1000003 + unsigned bits}, from 1. Read through {@code indexUnchecked}, since
+     * the buffer's own layout isn't fixed: 26.4-pre-2 stores z before x.
      */
-    private static long digest(DensityBuffer buffer, int size) {
+    private static long digest(DensityBuffer buffer, DensityVolume volume) {
         long digest = 1;
-        for (int i = 0; i < size; i++) {
-            digest = digest * 1000003L + (Float.floatToRawIntBits(buffer.get(i)) & 0xFFFFFFFFL);
+        for (int z = 0; z < volume.sizeZ(); z++) {
+            for (int x = 0; x < volume.sizeX(); x++) {
+                for (int y = 0; y < volume.sizeY(); y++) {
+                    float v = buffer.get(volume.indexUnchecked(x, y, z));
+                    digest = digest * 1000003L + (Float.floatToRawIntBits(v) & 0xFFFFFFFFL);
+                }
+            }
         }
         return digest;
     }

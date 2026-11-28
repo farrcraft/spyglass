@@ -1490,6 +1490,39 @@ fn upscale_offset_by_step_switch() {
 }
 
 #[test]
+fn upscale_x_before_z_switch() {
+    let mut on = Behavior::default();
+    on.upscale_x_before_z = true;
+    let off = Behavior::default();
+    // Linear in x and z over cells of 3, y nearest. The corners at x 0 and 3, z 0 and 3 are
+    // 1, 2, 3 and 6: x's gradient (1 to 2) times z's (1 to 3), each exact at its ends.
+    let gradient = |axis: &str, to: i32| {
+        json!({"type": "gradient", "axis": axis, "from_coordinate": 0, "from_value": 1,
+            "to_coordinate": 3, "to_value": to})
+    };
+    let f = json!({"type": "upscale", "input": bin("mul", gradient("x", 2), gradient("z", 3)),
+        "x": {"mode": "interpolate_linear", "cell_size": 3},
+        "y": {"mode": "nearest_neighbor", "cell_size": 1},
+        "z": {"mode": "interpolate_linear", "cell_size": 3}});
+    // The point (1, 0, 1), weights 2/3 and 1/3 (f32) on both axes. z first: per x, the z lerps
+    // 1.6666666 and 3.3333333, then x, 2.2222223. x first: per z, 1.3333333 and 4.0, then z,
+    // 2.222222.
+    let point = |b| bind_with(f.clone(), b).sample(1, 0, 1);
+    assert_eq!(point(off), 2.222_222_3);
+    assert_eq!(point(on), 2.222_222);
+    // The volume path: the first axis by weights, the second in the step form
+    // a + ((b − a) · (1/3)) · d. At (1, 0) z first steps along x from 1 to 2, 1.3333334; x first
+    // weighs x, 1.3333333. At (0, 1) the other way about.
+    let volume = Volume::blocks([4, 1, 4], [0, 0, 0]);
+    let values = |b| bind_with(f.clone(), b).sample_volume(&volume);
+    let (x1_z0, x0_z1) = (1, 4);
+    assert_eq!(values(off)[x1_z0], 1.333_333_4);
+    assert_eq!(values(on)[x1_z0], 1.333_333_3);
+    assert_eq!(values(off)[x0_z1], 1.666_666_6);
+    assert_eq!(values(on)[x0_z1], 1.666_666_7);
+}
+
+#[test]
 fn spline_nan_is_nan_switch() {
     let mut on = Behavior::default();
     on.spline_nan_is_nan = true;

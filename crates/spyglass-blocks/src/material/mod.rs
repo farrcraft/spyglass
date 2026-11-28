@@ -1678,6 +1678,11 @@ impl NoiseColumn {
             .unwrap_or(Slot::Air)
     }
 
+    /// `maxBlockY()`: the column's highest y.
+    fn max_y(&self) -> i32 {
+        self.min_y + self.slots.len() as i32 - 1
+    }
+
     /// `setSolid(y)`, which raises the top.
     fn set_solid(&mut self, y: i32) {
         let i = y - self.min_y;
@@ -1886,14 +1891,17 @@ impl BoundMaterial {
     }
 
     /// 26.4's `SurfaceExtensions.extendErodedBadlands`: the pillar, as solid positions of the
-    /// noise column, for the rule to decide.
+    /// noise column, for the rule to decide. The top is kept within the column: 26.4-pre-2
+    /// added that cap, and before it a pillar above the column crashed the game, so every
+    /// version takes it.
     fn extend_eroded_badlands(&self, column: &mut NoiseColumn, x: i32, z: i32) {
         // dcmpg/ifgt: NaN goes on.
         let Some((pillar, roof)) = self.family.pillar(false, x, z, |p| p > 0.0 || p.is_nan())
         else {
             return;
         };
-        let top = floor_f64(64.0 + (pillar * pillar * 2.5).min((roof * 50.0).ceil() + 24.0));
+        let top = floor_f64(64.0 + (pillar * pillar * 2.5).min((roof * 50.0).ceil() + 24.0))
+            .min(column.max_y());
         if column.min_y + column.top + 1 > top {
             return;
         }
@@ -2075,6 +2083,46 @@ mod tests {
         ]});
         assert_eq!(eval(sequence, place).as_deref(), Some("minecraft:sand"));
         assert!(!holds(never, place));
+    }
+
+    /// 26.4's pillar in a column lower than the pillar's top fills the column to its top, as
+    /// `maxBlockY` caps it, instead of writing past it.
+    #[test]
+    fn a_pillar_stops_at_the_columns_top() {
+        let (settings, palette) = load(&resources(block("minecraft:stone"), &[])).unwrap();
+        let names = BiomeNames::new(vec!["minecraft:eroded_badlands".into()]);
+        let climates = [Climate {
+            temperature: 0.8,
+            frozen: false,
+        }];
+        let material = settings.bind(1, &palette, &names, &climates).unwrap();
+        // Solid to y 59, air from 60 to the column's top at 69; every pillar's top is above 64.
+        let column = || NoiseColumn {
+            min_y: 0,
+            slots: (0..70)
+                .map(|y| if y < 60 { Slot::Solid } else { Slot::Air })
+                .collect(),
+            top: 59,
+            gradient: [0, 0],
+        };
+        // A spot whose pillar would reach past y 69: 64 + pillar² · 2.5 > 69.
+        let (x, z) = (0..4096)
+            .map(|i| (i % 64, i / 64))
+            .find(|&(x, z)| {
+                material
+                    .family
+                    .pillar(false, x, z, |p| p > 0.0)
+                    .is_some_and(|(pillar, roof)| {
+                        floor_f64(64.0 + (pillar * pillar * 2.5).min((roof * 50.0).ceil() + 24.0))
+                            > 69
+                    })
+            })
+            .expect("a tall pillar near the origin");
+        let mut pillar = column();
+        material.extend_eroded_badlands(&mut pillar, x, z);
+        assert_eq!(pillar.slots.len(), 70);
+        assert!(pillar.slots.iter().all(|s| *s == Slot::Solid));
+        assert_eq!(pillar.top, 69);
     }
 
     #[test]

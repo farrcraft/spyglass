@@ -286,7 +286,7 @@ Then, with `use_expansion_hack` and an origin box at most 16 high, the box's top
 
 ### Corner constraints
 
-_Versions:_ 26.4-snapshot-6 on (`CornerConstraint`). Unused in vanilla.
+_Versions:_ 26.4-snapshot-6 on (`CornerConstraint`). Unused in vanilla. 26.4-pre-2 tests a child before its box takes the free space (below).
 
 Every element type but the empty one takes an optional `corner_constraint`: a list of 1 to 10 density predicates (`CornerConstraint.DensityPredicate`), all of which must hold. Each has:
 
@@ -298,7 +298,7 @@ Every element type but the empty one takes an optional `corner_constraint`: a li
 
 A predicate tests a box grown by `padding` on every side (`inflatedBy`). Its corners, in order: x max before min, inside y (top, then bottom, for `all`), inside z max before min. At each, the function's point value (`RandomState.getSampler`, uncached) is widened to `double` and counted if it's in the range by `Double.compareTo` (`−0.0` is below `+0.0`, NaN above everything). The predicate fails as soon as the count passes the maximum, or the count plus the corners left can't reach the minimum.
 
-The start is tested after its move and the padding check (step 8 [above](#jigsaw-starts)). A child is tested after it fits the free space **and has been taken from it**: a child the constraint rejects still blocks the space, and the placer goes on to the next of the candidate's jigsaws, as after a collision. Only the outermost element's constraint counts; a list element's members' are ignored. The functions bind with the dimension's random source and [anchors](density-functions.md#gradient-anchors), per seed; spyglass binds each once per dimension at load (`JigsawPools`, and `StructureSets` for start pools) so a check can't fail to.
+The start is tested after its move and the padding check (step 8 [above](#jigsaw-starts)). A child is tested after it fits the free space. Until 26.4-snapshot-9 that is **after it has been taken from it**: a child the constraint rejects still blocks the space. From 26.4-pre-2 the space is taken only once the child passes, so a rejected child leaves it to the candidates after it (switch `corner_constraint_before_space`). Either way the placer goes on to the next of the candidate's jigsaws, as after a collision. Only the outermost element's constraint counts; a list element's members' are ignored. The functions bind with the dimension's random source and [anchors](density-functions.md#gradient-anchors), per seed; spyglass binds each once per dimension at load (`JigsawPools`, and `StructureSets` for start pools) so a check can't fail to.
 
 ### Pool aliases
 

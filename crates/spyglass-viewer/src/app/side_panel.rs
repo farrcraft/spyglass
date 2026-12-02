@@ -590,16 +590,17 @@ impl App {
         };
         ui.horizontal(|ui| {
             let running = self.flower_heights.is_some();
-            if ui
-                .add_enabled(
-                    !running,
-                    style::button("Best height", style::ButtonKind::Primary),
-                )
-                .on_hover_text(
-                    "The heights where this flower covers most of the view: certain first, \
+            let why = running.then_some("Working out the heights…");
+            if style::add_or(
+                ui,
+                why,
+                style::button("Best height", style::ButtonKind::Primary),
+            )
+            .on_hover_text(
+                "The heights where this flower covers most of the view: certain first, \
                      then possible.",
-                )
-                .clicked()
+            )
+            .clicked()
             {
                 self.start_best_height(ui.ctx(), flower.clone());
             }
@@ -746,7 +747,8 @@ impl App {
         }
         let mut changed = containers.changed();
         let near = zoom::LOOT.shows(scale);
-        ui.add_enabled_ui(near, |ui| {
+        let far = format!("{} to see them.", zoom::LOOT.hint());
+        style::enabled_or(ui, (!near).then_some(far.as_str()), |ui| {
             ui.horizontal(|ui| {
                 ui.label("Ring those holding");
                 let edit = ui.add(
@@ -757,10 +759,9 @@ impl App {
                 if edit.lost_focus() || (edit.changed() && self.settings.loot.is_empty()) {
                     changed = true;
                 }
-            });
-        })
-        .response
-        .on_disabled_hover_text(format!("{} to see them.", zoom::LOOT.hint()));
+            })
+            .response
+        });
         if changed {
             self.select();
         }
@@ -998,13 +999,13 @@ impl App {
         // The height is the underground layers' and the flowers' too, so it stays usable for
         // them.
         let deep = self.underground().any() || self.settings.flowers;
-        ui.add_enabled_ui(!(self.settings.surface && terrain) || deep, |ui| {
-            self.height_row(ui);
-        });
-        ui.add_enabled_ui(terrain, |ui| {
+        let why = (self.settings.surface && terrain && !deep).then_some(
+            "Biomes are drawn at the surface. The height is used again with an underground or              flower layer on, or At the surface off.",
+        );
+        style::enabled_or(ui, why, |ui| ui.scope(|ui| self.height_row(ui)).response);
+        style::enabled_or(ui, (!terrain).then_some(ceiling), |ui| {
             style::toggle(ui, &mut self.settings.surface, "At the surface", |_| {})
         })
-        .inner
         .on_hover_text("Draw each column's biome at its terrain height instead of at one y.");
         if !terrain {
             style::hint(ui, ceiling);
@@ -1038,10 +1039,9 @@ impl App {
         let ceiling = "Not under a ceiling: the surface there is the ceiling.";
         let overworld_only = "Only in the Overworld.";
         let spawn_here = self.spawn_allowed();
-        ui.add_enabled_ui(spawn_here, |ui| {
+        style::enabled_or(ui, (!spawn_here).then_some(overworld_only), |ui| {
             style::toggle(ui, &mut self.settings.spawn, "World spawn", |_| {})
         })
-        .inner
         .on_hover_text("Where the game's spawn search starts.");
         if !spawn_here {
             style::hint(ui, overworld_only);
@@ -1106,10 +1106,9 @@ impl App {
         }
         style::toggle(ui, &mut self.settings.show_done, "Done things", |_| {})
             .on_hover_text("Structures, pins and markers you've marked done, dimmed.");
-        ui.add_enabled_ui(terrain, |ui| {
+        style::enabled_or(ui, (!terrain).then_some(ceiling), |ui| {
             style::toggle(ui, &mut self.settings.relief, "Relief shading", |_| {})
         })
-        .inner
         .on_hover_text("Shade the map by terrain height, lit from the north-west.");
         if terrain {
             style::hint(ui, "Slow to draw.");

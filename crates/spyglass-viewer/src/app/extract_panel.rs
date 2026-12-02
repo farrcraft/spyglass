@@ -22,22 +22,29 @@ impl App {
         };
         let mut chosen = None;
         let mut elsewhere = false;
-        ui.add_enabled_ui(self.extracting.is_none(), |ui| {
-            let mut known = false;
-            for (dir, label) in places {
-                let Some(dir) = dir else {
-                    continue;
-                };
-                known |= dir == current;
-                if ui.radio(dir == current, label).clicked() && dir != current {
-                    chosen = Some(dir.clone());
+        let why = self
+            .extracting
+            .is_some()
+            .then_some("Not while a game version is being extracted into it");
+        style::enabled_or(ui, why, |ui| {
+            ui.scope(|ui| {
+                let mut known = false;
+                for (dir, label) in places {
+                    let Some(dir) = dir else {
+                        continue;
+                    };
+                    known |= dir == current;
+                    if ui.radio(dir == current, label).clicked() && dir != current {
+                        chosen = Some(dir.clone());
+                    }
+                    path(ui, &dir);
                 }
-                path(ui, &dir);
-            }
-            elsewhere = ui.radio(!known, "Somewhere else…").clicked();
-            if !known {
-                path(ui, &current);
-            }
+                elsewhere = ui.radio(!known, "Somewhere else…").clicked();
+                if !known {
+                    path(ui, &current);
+                }
+            })
+            .response
         });
         if let Some(dir) = chosen {
             self.set_bundles(ui.ctx(), dir);
@@ -139,10 +146,15 @@ impl App {
                         );
                     }
                 });
-            let ready = chosen.is_some_and(|o| !have.contains(&o.id));
-            if ui
-                .add_enabled(ready, style::button("Extract", style::ButtonKind::Primary))
-                .clicked()
+            let why = match chosen {
+                None => Some("Pick a game version first"),
+                Some(o) if have.contains(&o.id) => Some("You have this version already"),
+                Some(_) => None,
+            };
+            if style::enabled_or(ui, why, |ui| {
+                ui.add(style::button("Extract", style::ButtonKind::Primary))
+            })
+            .clicked()
                 && let Some(offer) = chosen
             {
                 self.start_extract(ui.ctx(), offer.id.clone());

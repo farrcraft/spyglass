@@ -645,11 +645,8 @@ impl App {
     pub(super) fn share_menu(&mut self, ui: &mut egui::Ui) {
         let mut open = None;
         ui.menu_button("Share", |ui| {
-            if ui
-                .add_enabled(
-                    self.shown.is_some(),
-                    egui::Button::new("Copy the view text"),
-                )
+            let why = self.shown.is_none().then_some("Nothing is on the map yet");
+            if style::add_or(ui, why, egui::Button::new("Copy the view text"))
                 .on_hover_text("A line that opens this view in another spyglass")
                 .clicked()
             {
@@ -706,9 +703,8 @@ impl App {
                 self.toast(ui.ctx(), toast);
             }
             let key = self.world_key.clone();
-            if ui
-                .add_enabled(key.is_some(), egui::Button::new("Export this world…"))
-                .clicked()
+            let why = key.is_none().then_some("Open a seed or a save first");
+            if style::add_or(ui, why, egui::Button::new("Export this world…")).clicked()
                 && let Some(key) = key
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("spyglass data", &["json"])
@@ -720,8 +716,10 @@ impl App {
                     toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
                 self.toast(ui.ctx(), toast);
             }
-            if ui
-                .add_enabled(!self.store.read_only, egui::Button::new("Import…"))
+            let why = self.store.read_only.then_some(
+                "Not saving changes: the file was written by a newer spyglass, or couldn't be read",
+            );
+            if style::add_or(ui, why, egui::Button::new("Import…"))
                 .on_hover_text("Merge a file exported from spyglass into yours")
                 .clicked()
                 && let Some(path) = rfd::FileDialog::new()

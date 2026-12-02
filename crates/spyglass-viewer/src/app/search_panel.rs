@@ -232,13 +232,17 @@ impl App {
                 running.stop();
             }
         } else {
-            let ready =
-                matches!(parsed, Some(Ok(q)) if q.find_dimension().is_none()) && options.is_ok();
+            let why = match (parsed, &options) {
+                (None, _) => Some("Checking the query…".to_string()),
+                (Some(Err(e)), _) => Some(format!("The query isn't valid: {e}")),
+                (Some(Ok(q)), _) if q.find_dimension().is_some() => {
+                    Some("A find query searches the seed shown: switch to This seed".to_string())
+                }
+                (_, Err(e)) => Some(e.clone()),
+                _ => None,
+            };
             let button = style::button("Search", style::ButtonKind::Primary);
-            if ui
-                .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))
-                .inner
-                .clicked()
+            if style::enabled_or(ui, why.as_deref(), |ui| ui.add_sized(wide, button)).clicked()
                 && let (Some(Ok(query)), Ok(options)) = (parsed, &options)
             {
                 start = Some((query.clone(), options.clone()));
@@ -559,11 +563,14 @@ impl App {
                 .as_ref()
                 .map(|s| (s.session.seed(), s.session.world().dimension_kind()));
             let button = style::button("Find", style::ButtonKind::Primary);
-            let ready = query.is_some() && shown.is_some();
-            if ui
-                .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))
-                .inner
-                .clicked()
+            let why = if query.is_none() {
+                Some("Write a find query first, or fix the one above")
+            } else if shown.is_none() {
+                Some("Open a seed first")
+            } else {
+                None
+            };
+            if style::enabled_or(ui, why, |ui| ui.add_sized(wide, button)).clicked()
                 && let (Some(query), Some((seed, shown_in))) = (query, shown)
             {
                 self.start_find(ui.ctx(), game, query, seed, shown_in);
@@ -607,17 +614,23 @@ impl App {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let at = run.current.unwrap_or(0);
                             let last = outcome.matches.len() - 1;
-                            if ui
-                                .add_enabled(at < last, egui::Button::new("Next").small())
-                                .on_hover_text("Next (N)")
-                                .clicked()
+                            if style::add_or(
+                                ui,
+                                (at >= last).then_some("This is the last match"),
+                                egui::Button::new("Next").small(),
+                            )
+                            .on_hover_text("Next (N)")
+                            .clicked()
                             {
                                 open = Some(at + 1);
                             }
-                            if ui
-                                .add_enabled(at > 0, egui::Button::new("Previous").small())
-                                .on_hover_text("Previous (P)")
-                                .clicked()
+                            if style::add_or(
+                                ui,
+                                (at == 0).then_some("This is the first match"),
+                                egui::Button::new("Previous").small(),
+                            )
+                            .on_hover_text("Previous (P)")
+                            .clicked()
                             {
                                 open = Some(at - 1);
                             }

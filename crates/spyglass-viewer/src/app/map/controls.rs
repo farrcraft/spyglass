@@ -323,17 +323,23 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
                 copied = true;
             }
             if let Some((at, count)) = opened.step {
-                if ui
-                    .add_enabled(at > 0, egui::Button::new("Previous").small())
-                    .on_hover_text("Previous (P)")
-                    .clicked()
+                if style::add_or(
+                    ui,
+                    (at == 0).then_some("This is the first match"),
+                    egui::Button::new("Previous").small(),
+                )
+                .on_hover_text("Previous (P)")
+                .clicked()
                 {
                     step = -1;
                 }
-                if ui
-                    .add_enabled(at + 1 < count, egui::Button::new("Next").small())
-                    .on_hover_text("Next (N)")
-                    .clicked()
+                if style::add_or(
+                    ui,
+                    (at + 1 >= count).then_some("This is the last match"),
+                    egui::Button::new("Next").small(),
+                )
+                .on_hover_text("Next (N)")
+                .clicked()
                 {
                     step = 1;
                 }

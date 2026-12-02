@@ -39,4 +39,8 @@ disallowed-methods = [
   { path = "f32::powf", reason = "Java has no float pow; the game rounds a double result" },
   { path = "f32::powi", reason = "unspecified precision, unlike Java's Math.pow" },
   { path = "f32::mul_add", reason = "fused: rounds once where Java's a * b + c rounds twice" },
+  # The viewer turns a control off only through style::enabled_or, which shows why
+  # (docs/specs/viewer-design.md, Feedback).
+  { path = "egui::Ui::add_enabled", reason = "use style::add_or, which shows why it's off" },
+  { path = "egui::Ui::add_enabled_ui", reason = "use style::enabled_or, which shows why it's off" },
 ]

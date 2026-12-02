@@ -184,12 +184,13 @@ impl App {
     fn export_menu(&mut self, ui: &mut egui::Ui) {
         let export = self.export();
         let ready = export.is_some() && self.exporting.is_none();
-        ui.add_enabled_ui(export.is_some(), |ui| {
+        let why = export
+            .is_none()
+            .then_some("Nothing to export until the map draws");
+        style::enabled_or(ui, why, |ui| {
             ui.menu_button("Export", |ui| {
-                if ui
-                    .add_enabled(ready, egui::Button::new("Image of this view…"))
-                    .clicked()
-                {
+                let busy = (!ready).then_some("An image is being drawn");
+                if style::add_or(ui, busy, egui::Button::new("Image of this view…")).clicked() {
                     ui.close();
                     if let Some(export) = &export
                         && let Some(path) = rfd::FileDialog::new()
@@ -216,7 +217,8 @@ impl App {
                     );
                     ui.close();
                 }
-            });
+            })
+            .response
         });
         if self.exporting.is_some() {
             ui.spinner();

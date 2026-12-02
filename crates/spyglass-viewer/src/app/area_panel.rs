@@ -257,12 +257,14 @@ impl App {
             style::section_body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.area.auto_step, "Automatic step");
-                    ui.add_enabled(
-                        !self.area.auto_step,
-                        egui::DragValue::new(&mut self.area.step)
-                            .range(1..=spyglass::MAX_AREA_STEP)
-                            .suffix(" blocks"),
-                    );
+                    let why = self.area.auto_step.then_some("Automatic step is on");
+                    style::enabled_or(ui, why, |ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut self.area.step)
+                                .range(1..=spyglass::MAX_AREA_STEP)
+                                .suffix(" blocks"),
+                        )
+                    });
                 });
                 let height = if self.settings.surface && self.terrain_allowed() {
                     "Biomes at the surface, as the map draws them.".to_string()
@@ -316,24 +318,22 @@ impl App {
         }
         ui.add_space(4.0);
         let job = self.area_job();
+        let why = job.as_ref().err().map(String::as_str);
         ui.horizontal(|ui| {
             if self.area.running.is_some() {
                 ui.spinner();
                 if ui.button("Stop").clicked() {
                     self.stop_area();
                 }
-            } else if ui
-                .add_enabled(
-                    job.is_ok(),
-                    style::button("Count", style::ButtonKind::Primary),
-                )
-                .clicked()
+            } else if style::enabled_or(ui, why, |ui| {
+                ui.add(style::button("Count", style::ButtonKind::Primary))
+            })
+            .clicked()
                 && let Ok(job) = &job
             {
                 self.start_area(ui.ctx(), job.clone());
             }
-            if ui
-                .add_enabled(job.is_ok(), egui::Button::new("Copy command"))
+            if style::enabled_or(ui, why, |ui| ui.button("Copy command"))
                 .on_hover_text("The spyglass stats command that gives the same numbers")
                 .clicked()
                 && let Ok(job) = &job

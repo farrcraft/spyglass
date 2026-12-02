@@ -90,20 +90,17 @@ pub fn checkbox(
 ) -> egui::Response {
     let usable = unavailable.is_none() && limit.shows(scale);
     let paused = unavailable.is_none() && limit.state(*on, scale) == LayerState::Paused;
-    let response = ui
-        .add_enabled_ui(usable, |ui| {
-            style::toggle(ui, on, label, |ui| {
-                if paused {
-                    style::paused_pill(ui, limit.hint().replace(" or closer", ""));
-                }
-            })
-        })
-        .inner;
     let why = match unavailable {
         Some(reason) => reason.to_string(),
         None => format!("{} to see it.", limit.hint()),
     };
-    response.on_disabled_hover_text(why)
+    style::enabled_or(ui, (!usable).then_some(why.as_str()), |ui| {
+        style::toggle(ui, on, label, |ui| {
+            if paused {
+                style::paused_pill(ui, limit.hint().replace(" or closer", ""));
+            }
+        })
+    })
 }
 
 /// What a folded section of layers says: how many are on, and which are paused, `on` of them

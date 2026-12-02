@@ -30,7 +30,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [ ] Every screen's hand-set sizes (`.size(n)`, 32 of them) switched to the named styles.
 - [x] Decide the line icons' source in the ADR below (our own), and add the SVGs.
 - [x] Widgets: buttons, switch, toggle row, segmented, paused pill, info, progress.
-- [ ] `enabled_or` and `Reason`; every `add_enabled` moved to it, with a reason; the clippy rule.
+- [x] `enabled_or` (and `add_or` for one widget); every `add_enabled` moved to it, with a reason; the clippy rule.
 - [x] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors, save notes and user data problems.
 - [ ] One progress style for search, find, count and best height.
 - [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: reasons in. `style::enabled_or` takes `Option<&str>` rather than a `Reason` type; it debug-asserts the reason isn't blank. All 19 places that turned a control off now say why on hover, among them Export ("Nothing to export until the map draws", F3), Search (the query's own error, so a folded query still explains itself, F3), Previous and Next, Extract, and the layers past their zoom or outside the Overworld. `clippy.toml` disallows `egui::Ui::add_enabled` and `add_enabled_ui`; the helper's one use is under `#[expect]`.
 
 - 2026-12-01: toasts in (`app/toast.rs`), with four tests of the queue. `export_note`, `data_note` and the Area tab's copied note are gone; the seed copies (toolbar, hit card) and Copy coordinates, which said nothing before, now answer too. Coordinates copy as `x ~ z`, ready for `/tp`. Still open: a test that calls each copy handler, which needs an `App` built without eframe's creation context. That split comes with the shell plan's top bar rewrite; until then the handlers were checked by eye.
 

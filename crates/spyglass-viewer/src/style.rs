@@ -535,6 +535,35 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     response
 }
 
+/// Adds what `add` draws, turned off when there's a reason it can't be used, and that reason
+/// shown on hover (the viewer design's feedback: a control that's off says why). The one place
+/// the viewer turns a control off: `clippy.toml` disallows egui's `add_enabled` elsewhere.
+pub fn enabled_or(
+    ui: &mut egui::Ui,
+    why: Option<&str>,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    debug_assert!(
+        why.is_none_or(|w| !w.trim().is_empty()),
+        "a reason can't be empty"
+    );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place a control is turned off, always with a reason"
+    )]
+    let response = ui.add_enabled_ui(why.is_none(), add).inner;
+    match why {
+        Some(why) => response.on_disabled_hover_text(why),
+        None => response,
+    }
+}
+
+/// Adds `widget`, turned off with `why` on hover when there's a reason: [`enabled_or`] for one
+/// widget.
+pub fn add_or(ui: &mut egui::Ui, why: Option<&str>, widget: impl egui::Widget) -> egui::Response {
+    enabled_or(ui, why, |ui| ui.add(widget))
+}
+
 /// A row that turns something on: its label, then anything `extra` adds (a pill, an "i"), then
 /// a switch at the right. Clicking the label flips it too.
 pub fn toggle(

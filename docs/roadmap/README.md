@@ -60,6 +60,7 @@ Work that completed milestones deferred, waiting for a milestone of its own:
 
 - **The final spawn block:** needs generated blocks (the surface and features), not only the generator's heights ([spawn.md](../specs/spawn.md)). Surface rules are now [18](completed/18-surface-veins-and-carvers.md)'s and features [19](completed/19-features.md)'s; what's left is for after them.
 - **Quad monuments:** a once-only scan of all 2⁴⁸ lower-48 values for monument quad bases (about a day on 16 threads), cached next to the bundles, and the 90% and 95% spawning shares ([ADR 0081](../adr/0081-quad-monuments-wait-for-a-base-list.md)). Milestone [34](completed/34-quad-structures.md) left them out.
+- **Icon sets beyond the viewer:** [ADR 0084](../adr/0084-map-icon-sets.md) keeps icon sets in the viewer. Later: icon sets in exports (`spyglass render` and Export image), which needs pixel-exact placement in [render.md](../specs/render.md); icons for the viewer's other markers (spawn, containers, portals); and installing a set from a zip file, in Settings.
 - **More game versions:** Chunkbase covers Java back to 1.7 and Bedrock. Older 1.18+ versions are a matter of [the guide](../adding-a-version.md) and version switches, once [37](37-1-21-versions.md) handles obfuscated jars; pre-1.18 and Bedrock stay out of scope (below).
 
 ## Stretch

@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use egui::{Align2, ColorImage, FontId, Stroke, StrokeKind, TextureHandle};
+use egui::{Align2, ColorImage, Stroke, StrokeKind, TextureHandle};
 use spyglass::{
     Border, Destination, LinkMap, LinkOutcome, MapArea, PixelLink, Portal, PortalFlag,
     SavePortalLink, SavePortals, portal_destination, portal_search_radius,
@@ -367,7 +367,7 @@ impl App {
                         shown.center_bottom() + Vec2::new(0.0, 4.0),
                         Align2::CENTER_TOP,
                         "new portal",
-                        FontId::proportional(11.0),
+                        style::font(painter.ctx(), egui::TextStyle::Small),
                         style::ERROR,
                     );
                 }

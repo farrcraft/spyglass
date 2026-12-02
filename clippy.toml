@@ -43,4 +43,10 @@ disallowed-methods = [
   # (docs/specs/viewer-design.md, Feedback).
   { path = "egui::Ui::add_enabled", reason = "use style::add_or, which shows why it's off" },
   { path = "egui::Ui::add_enabled_ui", reason = "use style::enabled_or, which shows why it's off" },
+  # Viewer text takes a style from the type scale, never a size (docs/specs/viewer-design.md,
+  # Visual system).
+  { path = "egui::RichText::size", reason = "use a named text style: .small(), .heading(), style::label" },
+  { path = "egui::FontId::new", reason = "use style::font with a named text style" },
+  { path = "egui::FontId::proportional", reason = "use style::font with a named text style" },
+  { path = "egui::FontId::monospace", reason = "use style::font with a named text style" },
 ]

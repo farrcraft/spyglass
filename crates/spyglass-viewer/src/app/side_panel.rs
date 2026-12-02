@@ -37,20 +37,19 @@ pub(super) enum Badge {
 
 /// How wide a tab is: its name, its badge, and the frame's margins.
 fn tab_width(ui: &egui::Ui, name: &str, badge: Badge) -> f32 {
-    let text = |text: String, size: f32| {
-        ui.fonts_mut(|f| {
-            f.layout_no_wrap(text, egui::FontId::proportional(size), style::TEXT)
-                .size()
-                .x
-        })
+    let text = |text: String, text_style: egui::TextStyle| {
+        let font = style::font(ui.ctx(), text_style);
+        ui.fonts_mut(|f| f.layout_no_wrap(text, font, style::TEXT).size().x)
     };
     let badge = match badge {
         Badge::Busy => 5.0 + 11.0,
-        Badge::Count(n) | Badge::Warnings(n) if n > 0 => 5.0 + 10.0 + text(n.to_string(), 11.0),
+        Badge::Count(n) | Badge::Warnings(n) if n > 0 => {
+            5.0 + 10.0 + text(n.to_string(), egui::TextStyle::Small)
+        }
         _ => 0.0,
     };
     // The margins, and a point for rounding.
-    text(name.to_string(), 13.5) + badge + 2.0 * 8.0 + 1.0
+    text(name.to_string(), egui::TextStyle::Body) + badge + 2.0 * 8.0 + 1.0
 }
 
 /// The side panel's tabs, each its name and badge, wrapping onto another line when the panel is
@@ -83,7 +82,7 @@ pub(super) fn tab_row(
                 .inner_margin(egui::Margin::symmetric(8, 4));
             let shown = frame.show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
-                let text = egui::RichText::new(name).size(13.5);
+                let text = egui::RichText::new(name);
                 let text = if selected {
                     text.family(style::semibold()).strong().color(style::TEXT)
                 } else {
@@ -108,7 +107,7 @@ pub(super) fn tab_row(
                                 let colour = if warns { style::WARN } else { style::MUTED };
                                 ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new(n.to_string()).size(11.0).color(colour),
+                                        egui::RichText::new(n.to_string()).small().color(colour),
                                     )
                                     .selectable(false)
                                     .extend(),
@@ -1318,7 +1317,7 @@ impl App {
                     toggle_open = ui
                         .add(
                             egui::Button::new(
-                                egui::RichText::new(text).size(11.5).color(style::ACCENT),
+                                egui::RichText::new(text).small().color(style::ACCENT),
                             )
                             .frame(false),
                         )
@@ -1378,8 +1377,8 @@ fn hit_table(ui: &mut egui::Ui, id: &str, hits: &[locate::Hit]) -> Option<[i32; 
         .spacing([12.0, 4.0])
         .striped(true)
         .show(ui, |ui| {
-            ui.label(egui::RichText::new("Where").size(11.0).color(style::MUTED));
-            ui.label(egui::RichText::new("Away").size(11.0).color(style::MUTED));
+            ui.label(style::label("Where"));
+            ui.label(style::label("Away"));
             ui.label("");
             ui.end_row();
             for hit in hits {

@@ -212,6 +212,10 @@ pub const LABEL: &str = "label";
 
 /// The type scale (the viewer design's visual system): screens ask for one of these styles,
 /// never a size.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the type scale is where the sizes are set"
+)]
 fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
     [
         (TextStyle::Name(TITLE.into()), FontId::new(20.0, semibold())),
@@ -232,6 +236,30 @@ fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
         ),
     ]
     .into()
+}
+
+/// The font of one of the type scale's styles, for text a painter draws or a layout measures.
+pub fn font(ctx: &egui::Context, style: TextStyle) -> FontId {
+    style.resolve(&ctx.global_style())
+}
+
+/// The label style, by name.
+fn label_style() -> TextStyle {
+    TextStyle::Name(LABEL.into())
+}
+
+/// A label over a group of controls or a table's column: small, spaced SemiBold capitals in the
+/// muted color.
+pub fn label(text: &str) -> RichText {
+    RichText::new(text.to_uppercase())
+        .text_style(label_style())
+        .extra_letter_spacing(0.8)
+        .color(MUTED)
+}
+
+/// A short mark in the label style, as written: Yes, Likely, No.
+pub fn mark(text: impl Into<String>) -> RichText {
+    RichText::new(text).text_style(label_style())
 }
 
 /// Text in SemiBold, in the text color: what egui's `strong` should be. egui's own only
@@ -368,25 +396,15 @@ pub fn section(
             ui.painter()
                 .add(egui::Shape::convex_polygon(points, colour, Stroke::NONE));
             let title = ui.add(
-                egui::Label::new(
-                    RichText::new(section.title)
-                        .size(14.5)
-                        .family(semibold())
-                        .strong()
-                        .color(TEXT),
-                )
-                .sense(egui::Sense::click())
-                .selectable(false),
+                egui::Label::new(RichText::new(section.title).heading().color(TEXT))
+                    .sense(egui::Sense::click())
+                    .selectable(false),
             );
             if was_folded && !section.summary.text.is_empty() {
                 let colour = if section.summary.warns { WARN } else { MUTED };
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(&section.summary.text)
-                            .size(12.0)
-                            .color(colour),
-                    )
-                    .truncate(),
+                    egui::Label::new(RichText::new(&section.summary.text).small().color(colour))
+                        .truncate(),
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
@@ -416,21 +434,14 @@ pub fn section_body<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R)
 /// A heading within a section, such as a list's: small, spaced capitals in the muted colour.
 pub fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
-    ui.label(
-        RichText::new(text.to_uppercase())
-            .size(11.0)
-            .family(semibold())
-            .strong()
-            .extra_letter_spacing(0.8)
-            .color(MUTED),
-    );
+    ui.label(label(text));
 }
 
 /// A line under a control saying what it does, or why it's off.
 pub fn hint(ui: &mut egui::Ui, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-        ui.add(egui::Label::new(RichText::new(text).size(12.0).color(FAINT)).wrap());
+        ui.add(egui::Label::new(RichText::new(text).small().color(FAINT)).wrap());
     });
 }
 
@@ -641,7 +652,7 @@ pub fn paused_pill(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response
         .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::symmetric(7, 2))
         .show(ui, |ui| {
-            ui.add(egui::Label::new(RichText::new(text).size(11.0).color(color)).selectable(false))
+            ui.add(egui::Label::new(RichText::new(text).small().color(color)).selectable(false))
         })
         .inner
 }
@@ -656,7 +667,7 @@ pub fn info(ui: &mut egui::Ui, explanation: &str) -> egui::Response {
         rect.center(),
         egui::Align2::CENTER_CENTER,
         "i",
-        FontId::new(10.0, semibold()),
+        font(ui.ctx(), label_style()),
         color,
     );
     response.on_hover_text(explanation)
@@ -672,7 +683,7 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
     ui.add(bar.desired_height(4.0).fill(ACCENT).corner_radius(2));
     let mut stop = false;
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::Label::new(RichText::new(what).size(12.0).color(MUTED)).wrap());
+        ui.add(egui::Label::new(RichText::new(what).small().color(MUTED)).wrap());
         if can_stop {
             stop = ui
                 .add(button("Stop", ButtonKind::Secondary).small())
@@ -684,7 +695,7 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
 
 /// Numbers: coordinates, seeds, scores.
 pub fn mono(text: impl Into<String>) -> RichText {
-    RichText::new(text).font(FontId::monospace(12.5))
+    RichText::new(text).monospace()
 }
 
 /// The frame of something floating over the map.

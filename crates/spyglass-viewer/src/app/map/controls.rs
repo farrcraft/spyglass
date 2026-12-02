@@ -77,7 +77,7 @@ impl App {
                         if self.goto_error {
                             ui.add(egui::Label::new(
                                 egui::RichText::new("Type x z or x y z, in blocks.")
-                                    .size(12.0)
+                                    .small()
                                     .color(style::ERROR),
                             ));
                             ui.add_space(6.0);
@@ -122,8 +122,8 @@ impl App {
                         .size()
                         .x
                 };
-                let symbol = egui::FontId::proportional(17.0);
-                let number = egui::FontId::monospace(11.5);
+                let symbol = style::font(ui.ctx(), egui::TextStyle::Heading);
+                let number = style::font(ui.ctx(), egui::TextStyle::Monospace);
                 let scale_text = format!("1:{}", self.settings.view.scale);
                 let minus = egui::vec2(text_width("−", symbol.clone()) + 2.0 * PAD, HEIGHT);
                 let plus = egui::vec2(text_width("+", symbol.clone()) + 2.0 * PAD, HEIGHT);
@@ -190,7 +190,7 @@ impl App {
             return;
         }
         let painter = ui.painter_at(rect);
-        let font = egui::FontId::proportional(12.5);
+        let font = style::font(ui.ctx(), egui::TextStyle::Small);
         let galleys: Vec<_> = rows
             .iter()
             .map(|(_, text)| painter.layout_no_wrap(text.clone(), font.clone(), style::TEXT))
@@ -359,17 +359,12 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
                 };
                 ui.add_sized(
                     egui::vec2(40.0, 16.0),
-                    egui::Label::new(
-                        egui::RichText::new(mark)
-                            .size(11.5)
-                            .family(style::semibold())
-                            .strong()
-                            .color(colour),
-                    ),
+                    egui::Label::new(style::mark(mark).color(colour)),
                 )
                 .on_hover_text(what);
                 ui.add(
-                    egui::Label::new(search_panel::highlight(&constraint.line, 12.0)).truncate(),
+                    egui::Label::new(search_panel::highlight(ui.ctx(), &constraint.line))
+                        .truncate(),
                 );
             });
         }
@@ -381,7 +376,11 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
 pub(super) fn scale_bar(painter: &egui::Painter, rect: Rect, scale: u32) {
     let (blocks, length) = bar_length(scale, SCALE_BAR);
     let text = format!("{} blocks", thousands(blocks));
-    let galley = painter.layout_no_wrap(text, egui::FontId::monospace(11.0), style::TEXT);
+    let galley = painter.layout_no_wrap(
+        text,
+        style::font(painter.ctx(), egui::TextStyle::Monospace),
+        style::TEXT,
+    );
     let width = length.max(galley.size().x);
     let frame = Rect::from_min_size(
         Pos2::new(rect.left() + 12.0, rect.bottom() - 12.0 - 30.0),

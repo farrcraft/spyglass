@@ -99,7 +99,7 @@ impl App {
         if open {
             style::section_body(ui, |ui| {
                 let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
-                    let mut job = highlight(text.as_str(), 13.0);
+                    let mut job = highlight(ui.ctx(), text.as_str());
                     job.wrap.max_width = wrap;
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
@@ -273,7 +273,7 @@ impl App {
                     // The run button above is the search's Stop.
                     style::progress(ui, done, &what, false);
                 } else {
-                    ui.label(egui::RichText::new(what).size(12.0).color(style::MUTED));
+                    ui.label(egui::RichText::new(what).small().color(style::MUTED));
                 }
             } else if running {
                 style::progress(ui, None, "Starting…", false);
@@ -306,9 +306,9 @@ impl App {
                     .spacing([10.0, 2.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        ui.label(egui::RichText::new("#").size(11.0).color(style::MUTED));
-                        ui.label(egui::RichText::new("Seed").size(11.0).color(style::MUTED));
-                        ui.label(egui::RichText::new("Score").size(11.0).color(style::MUTED));
+                        ui.label(style::label("#"));
+                        ui.label(style::label("Seed"));
+                        ui.label(style::label("Score"));
                         ui.end_row();
                         for (rank, (seed, score, evaluation)) in hits.into_iter().enumerate() {
                             ui.label(style::mono((rank + 1).to_string()).color(style::MUTED));
@@ -468,7 +468,7 @@ impl App {
         if open {
             style::section_body(ui, |ui| {
                 let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
-                    let mut job = highlight(text.as_str(), 13.0);
+                    let mut job = highlight(ui.ctx(), text.as_str());
                     job.wrap.max_width = wrap;
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
@@ -542,7 +542,7 @@ impl App {
                     );
                 ui.label(
                     egui::RichText::new("Searches around the view's centre, nearest first.")
-                        .size(12.0)
+                        .small()
                         .color(style::MUTED),
                 );
             });
@@ -597,7 +597,7 @@ impl App {
                             p.matches,
                             p.elapsed.as_secs_f64()
                         ))
-                        .size(12.0)
+                        .small()
                         .color(style::MUTED),
                     );
                 });
@@ -642,7 +642,7 @@ impl App {
                         .striped(true)
                         .show(ui, |ui| {
                             for head in ["#", "Where", "Away", "Score"] {
-                                ui.label(egui::RichText::new(head).size(11.0).color(style::MUTED));
+                                ui.label(style::label(head));
                             }
                             ui.end_row();
                             for (i, found) in outcome.matches.iter().enumerate() {
@@ -833,9 +833,9 @@ fn range_summary(settings: &SearchSettings) -> Summary {
     Summary::new(text)
 }
 
-pub(super) fn highlight(text: &str, size: f32) -> egui::text::LayoutJob {
+pub(super) fn highlight(ctx: &egui::Context, text: &str) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
-    let font = egui::FontId::monospace(size);
+    let font = style::font(ctx, egui::TextStyle::Monospace);
     let keywords = [
         "require",
         "prefer",

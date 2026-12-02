@@ -8,8 +8,7 @@
 //! map draws hundreds of them, and picks the one under the pointer itself (`pick`).
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
-    Vec2,
+    self, Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2,
 };
 use spyglass::{FoundFeature, SpawnOrigin, StructureStart, feature_colour, structure_colour};
 
@@ -202,7 +201,11 @@ pub fn structure(
 
 /// `text` on a dark chip, starting at `left` and centred on its height.
 pub fn label(painter: &Painter, left: Pos2, text: &str) {
-    let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(12.5), style::TEXT);
+    let galley = painter.layout_no_wrap(
+        text.to_string(),
+        style::font(painter.ctx(), egui::TextStyle::Small),
+        style::TEXT,
+    );
     let rect = Align2::LEFT_CENTER.anchor_size(left, galley.size() + Vec2::new(12.0, 6.0));
     painter.rect_filled(
         rect,

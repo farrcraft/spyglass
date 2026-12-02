@@ -679,7 +679,6 @@ impl App {
         ui.label(
             egui::RichText::new(self.store.path().display().to_string())
                 .monospace()
-                .size(11.5)
                 .color(style::MUTED),
         )
         .on_hover_text("Markers, done places and saved worlds are kept here.");

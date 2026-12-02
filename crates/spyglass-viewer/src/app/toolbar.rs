@@ -12,14 +12,8 @@ impl App {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("spyglass")
-                    .size(15.0)
-                    .family(style::semibold())
-                    .strong()
-                    .color(style::TEXT),
-            )
-            .on_hover_text(spyglass::build::version());
+            ui.label(egui::RichText::new("spyglass").heading().color(style::TEXT))
+                .on_hover_text(spyglass::build::version());
             ui.separator();
             self.seed_field(ui);
             self.worlds_menu(ui);
@@ -301,7 +295,7 @@ impl App {
             if data_problems {
                 ui.small_button("Details").on_hover_ui(|ui| {
                     for problem in self.store.problems.iter().take(30) {
-                        ui.label(style::mono(problem.clone()).size(11.5));
+                        ui.label(style::mono(problem.clone()));
                     }
                     if self.store.problems.len() > 30 {
                         ui.label(format!("and {} more", self.store.problems.len() - 30));

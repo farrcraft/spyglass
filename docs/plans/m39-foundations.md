@@ -27,7 +27,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 
 - [x] Tokens in `style.rs`, and every color outside it moved in.
 - [x] Fonts embedded and named text styles; bold text in real SemiBold.
-- [ ] Every screen's hand-set sizes (`.size(n)`, 32 of them) switched to the named styles.
+- [x] Every screen's hand-set sizes (`.size(n)`, 32 of them) switched to the named styles.
 - [x] Decide the line icons' source in the ADR below (our own), and add the SVGs.
 - [x] Widgets: buttons, switch, toggle row, segmented, paused pill, info, progress.
 - [x] `enabled_or` (and `add_or` for one widget); every `add_enabled` moved to it, with a reason; the clippy rule.
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: sizes in. Every hand-set size is gone: text asks for a style (`.small()`, `.heading()`, `style::label` for group and column labels, `style::mark` for Yes, Likely and No), and painters and measurements ask `style::font`. `clippy.toml` disallows `RichText::size` and `FontId`'s constructors, with the type scale's one use under `#[expect]`. Sizes moved to the nearest step: section titles 14.5 to 15, tab names 13.5 to 13, the query editor 13 to 12.5, map labels and the legend 12.5 to 12, small mono 11 and 11.5 to 12.5, and the zoom buttons' + and − 17 to the heading's 15. Checked by eye on the Layers and Search tabs.
 
 - 2026-12-01: reasons in. `style::enabled_or` takes `Option<&str>` rather than a `Reason` type; it debug-asserts the reason isn't blank. All 19 places that turned a control off now say why on hover, among them Export ("Nothing to export until the map draws", F3), Search (the query's own error, so a folded query still explains itself, F3), Previous and Next, Extract, and the layers past their zoom or outside the Overworld. `clippy.toml` disallows `egui::Ui::add_enabled` and `add_enabled_ui`; the helper's one use is under `#[expect]`.
 

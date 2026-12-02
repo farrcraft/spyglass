@@ -175,7 +175,7 @@ impl Toasts {
                         && let Some(details) = &shown.toast.details
                     {
                         ui.add(
-                            egui::Label::new(RichText::new(details).size(12.0).color(style::MUTED))
+                            egui::Label::new(RichText::new(details).small().color(style::MUTED))
                                 .wrap(),
                         );
                     }

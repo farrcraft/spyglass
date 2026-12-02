@@ -58,8 +58,6 @@ const TEXTURES_PER_FRAME: usize = 12;
 const SCROLL_PER_STEP: f32 = 50.0;
 /// Points the arrow keys pan by.
 const KEY_PAN: f32 = 64.0;
-/// What the map shows where there's no tile yet.
-const EMPTY: Color32 = Color32::from_rgb(0x20, 0x20, 0x20);
 /// Regions of structure starts, features or loot containers kept, each kind: more than a 4K
 /// view's regions at its scale, ring included (about 600 at 1:2 for features, or at 1:4 for
 /// starts), so drawing the view never evicts what it's drawing.

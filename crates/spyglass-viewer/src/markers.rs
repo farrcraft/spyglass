@@ -108,12 +108,12 @@ pub fn container(painter: &Painter, centre: Pos2, mark: &LootMark, hovered: bool
     painter.rect(
         square,
         CornerRadius::same(1),
-        Color32::from_rgb(0x9c, 0x6a, 0x2c),
+        style::CONTAINER,
         Stroke::new(1.0, style::GROUND),
         StrokeKind::Outside,
     );
     if mark.ringed {
-        let gold = Color32::from_rgb(0xff, 0xc8, 0x30);
+        let gold = style::LOOT_RING;
         let width = if mark.container.contents_certain() {
             3.0
         } else {
@@ -267,11 +267,7 @@ pub fn spawn_sized(painter: &Painter, centre: Pos2, radius: f32) {
 /// A locate hit: a pin with its point on the block, yellow if the game certainly stops there.
 pub fn pin(painter: &Painter, tip: Pos2, certain: bool) {
     let (fill, line, dot) = if certain {
-        (
-            Color32::from_rgb(0xff, 0xd0, 0x40),
-            style::GROUND,
-            style::GROUND,
-        )
+        (style::PIN_CERTAIN, style::GROUND, style::GROUND)
     } else {
         (style::GROUND, Color32::WHITE, Color32::WHITE)
     };

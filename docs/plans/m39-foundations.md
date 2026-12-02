@@ -1,8 +1,8 @@
 # m39. Foundations
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-01
 - Completed: —
 
 ## Goal
@@ -25,7 +25,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 
 ## Tasks
 
-- [ ] Tokens in `style.rs`, and every color outside it moved in.
+- [x] Tokens in `style.rs`, and every color outside it moved in.
 - [ ] Fonts embedded, named text styles, every screen's sizes switched to styles.
 - [ ] Decide the line icons' source (our own, or Lucide under ISC) in the ADR below, and add the SVGs.
 - [ ] Widgets: buttons, switch, segmented, pill, info, progress.
@@ -51,3 +51,5 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [ ] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: tokens kept today's names where the meaning held (`MUTED` is the spec's Text 2, `GOOD` its Certain, `BORDER` its Line strong) and added `LINE`, `FAINT`, `LIKELY` and `IN_WORLD`, so screens didn't churn. Colors computed from data (biome, structure and marker colors) stay where they're computed; only fixed colors moved, under a "what the map draws" heading in `style.rs`. A test checks every text color's contrast on every background.

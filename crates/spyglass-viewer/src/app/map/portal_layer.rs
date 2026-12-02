@@ -14,14 +14,6 @@ use spyglass::{
 
 use super::*;
 
-/// A save portal's colour, and a portal marker's footprint outline when it has none of its own.
-const PORTAL: Color32 = Color32::from_rgb(0xb0, 0x60, 0xf0);
-/// A save portal with a flag.
-const FLAGGED: Color32 = Color32::from_rgb(0xf0, 0x80, 0x40);
-/// The exit blocks a portal aims at.
-const EXITS: Color32 = Color32::from_rgba_premultiplied(0x58, 0x30, 0x78, 0x78);
-/// The search square around them.
-const SQUARE: Color32 = Color32::from_rgba_premultiplied(0x90, 0x60, 0xc0, 0xa0);
 /// The link area's shades: where a new portal links to the chosen one, builds one, depends
 /// where the player stands or ties, and links elsewhere.
 const AREA_LINKS: [u8; 4] = [0x50, 0xc0, 0x60, 0x70];
@@ -271,7 +263,11 @@ impl App {
                     name: format!("save portal #{} at {x} {y} {z}", i + 1),
                     dimension: portal.dimension,
                     pieces: portal.pieces.clone(),
-                    colour: if flags.is_empty() { PORTAL } else { FLAGGED },
+                    colour: if flags.is_empty() {
+                        style::PORTAL
+                    } else {
+                        style::PORTAL_FLAGGED
+                    },
                     flags,
                     save_outcomes: outcomes,
                 });
@@ -342,9 +338,14 @@ impl App {
             if !canvas.rect.intersects(square) {
                 continue;
             }
-            painter.rect_stroke(square, 0.0, Stroke::new(1.0, SQUARE), StrokeKind::Inside);
+            painter.rect_stroke(
+                square,
+                0.0,
+                Stroke::new(1.0, style::PORTAL_SQUARE),
+                StrokeKind::Inside,
+            );
             let shown = exits.expand(((4.0 - exits.width()) / 2.0).max(0.0));
-            painter.rect_filled(shown, 0.0, EXITS);
+            painter.rect_filled(shown, 0.0, style::PORTAL_EXITS);
             painter.rect_stroke(
                 shown,
                 0.0,
@@ -422,7 +423,7 @@ impl App {
                         ui.label(line);
                     }
                     for flag in &group.flags {
-                        ui.colored_label(FLAGGED, flag_text(known, flag));
+                        ui.colored_label(style::PORTAL_FLAGGED, flag_text(known, flag));
                     }
                 }
                 ui.label(

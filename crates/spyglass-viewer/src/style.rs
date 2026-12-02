@@ -9,29 +9,68 @@ use eframe::egui::{
 };
 
 /// Behind everything: the map's surround and text fields.
-pub const GROUND: Color32 = Color32::from_rgb(0x14, 0x15, 0x18);
+pub const GROUND: Color32 = Color32::from_rgb(0x0f, 0x10, 0x12);
 /// Panels, the toolbar and the status bar.
-pub const PANEL: Color32 = Color32::from_rgb(0x1c, 0x1d, 0x21);
+pub const PANEL: Color32 = Color32::from_rgb(0x17, 0x18, 0x1b);
 /// Buttons and other raised controls.
-pub const SURFACE: Color32 = Color32::from_rgb(0x25, 0x26, 0x2b);
+pub const SURFACE: Color32 = Color32::from_rgb(0x1f, 0x20, 0x24);
 /// A control under the pointer, or a selected row.
-pub const RAISED: Color32 = Color32::from_rgb(0x33, 0x35, 0x3b);
+pub const RAISED: Color32 = Color32::from_rgb(0x28, 0x2a, 0x2f);
+/// Rules between groups in a panel: quieter than `BORDER`.
+pub const LINE: Color32 = Color32::from_rgb(0x2a, 0x2c, 0x31);
 /// Lines between panels and around controls.
-pub const BORDER: Color32 = Color32::from_rgb(0x3a, 0x3c, 0x42);
+pub const BORDER: Color32 = Color32::from_rgb(0x3a, 0x3d, 0x43);
 /// Text.
-pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xe6, 0xe6);
-/// Labels and hints: still 7:1 on `PANEL`.
-pub const MUTED: Color32 = Color32::from_rgb(0xa3, 0xa6, 0xad);
-/// The one accent: the selected tab, the main button, the spawn.
-pub const ACCENT: Color32 = Color32::from_rgb(0xe5, 0xa8, 0x4b);
-/// Text that says something holds.
-pub const GOOD: Color32 = Color32::from_rgb(0x8f, 0xdc, 0x9f);
-/// Text that warns: something only maybe holds, or needs the user's attention.
-pub const WARN: Color32 = Color32::from_rgb(0xf2, 0xc2, 0x7a);
+pub const TEXT: Color32 = Color32::from_rgb(0xec, 0xec, 0xee);
+/// Labels: 7.6:1 on `PANEL`.
+pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xac, 0xb3);
+/// Hints and placeholders, the quietest text: still 4.9:1 on `PANEL`.
+pub const FAINT: Color32 = Color32::from_rgb(0x86, 0x8a, 0x92);
+/// The one accent: the main action and what's selected, never decoration.
+pub const ACCENT: Color32 = Color32::from_rgb(0xe8, 0xa9, 0x4c);
+/// Certain: an answer that holds whatever is undecided, or something that succeeded.
+pub const GOOD: Color32 = Color32::from_rgb(0x7f, 0xd6, 0x9a);
+/// Likely: an answer that holds only in the best case.
+pub const LIKELY: Color32 = Color32::from_rgb(0xe8, 0xc3, 0x6a);
+/// In your world: what the shown Minecraft world has generated.
+pub const IN_WORLD: Color32 = Color32::from_rgb(0x7d, 0xb4, 0xf5);
+/// Text that warns: something needs the user's attention.
+pub const WARN: Color32 = Color32::from_rgb(0xf0, 0xc0, 0x70);
 /// Text that says something failed.
-pub const ERROR: Color32 = Color32::from_rgb(0xf0, 0x80, 0x78);
+pub const ERROR: Color32 = Color32::from_rgb(0xf2, 0x86, 0x7d);
 /// Floating frames over the map: `PANEL`, nearly opaque.
-pub const OVERLAY: Color32 = Color32::from_rgba_premultiplied(0x1a, 0x1b, 0x1f, 0xf0);
+pub const OVERLAY: Color32 = Color32::from_rgba_premultiplied(0x15, 0x16, 0x18, 0xeb);
+
+// What the map draws: fixed colors of its layers, kept here with the rest.
+
+/// The map where no tile is drawn yet.
+pub const MAP_EMPTY: Color32 = Color32::from_rgb(0x20, 0x20, 0x20);
+/// The hatching over `MAP_EMPTY`.
+pub const MAP_HATCH: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
+/// The outline of where features or loot were looked for, past their zoom limit.
+pub const MAP_FOUND_OUTLINE: Color32 = Color32::from_rgba_premultiplied(0xd0, 0xd0, 0xd0, 0xc0);
+/// The light veil inside the Area rectangle.
+pub const MAP_AREA_FILL: Color32 = Color32::from_rgba_premultiplied(0x18, 0x18, 0x18, 0x18);
+/// The shade over where features or loot weren't looked for, past their zoom limit.
+pub const MAP_NOT_LOOKED: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 0x60);
+/// A Nether portal's footprint.
+pub const PORTAL: Color32 = Color32::from_rgb(0xb0, 0x60, 0xf0);
+/// A portal flagged as mislinked, split or unlinked.
+pub const PORTAL_FLAGGED: Color32 = Color32::from_rgb(0xf0, 0x80, 0x40);
+/// The area a portal's exits land in.
+pub const PORTAL_EXITS: Color32 = Color32::from_rgba_premultiplied(0x58, 0x30, 0x78, 0x78);
+/// A portal's exit square.
+pub const PORTAL_SQUARE: Color32 = Color32::from_rgba_premultiplied(0x90, 0x60, 0xc0, 0xa0);
+/// A loot container.
+pub const CONTAINER: Color32 = Color32::from_rgb(0x9c, 0x6a, 0x2c);
+/// The ring around a container holding the Loot item.
+pub const LOOT_RING: Color32 = Color32::from_rgb(0xff, 0xc8, 0x30);
+/// A certain locate pin.
+pub const PIN_CERTAIN: Color32 = Color32::from_rgb(0xff, 0xd0, 0x40);
+/// Ids in the query editor.
+pub const QUERY_ID: Color32 = Color32::from_rgb(0xc7, 0xb0, 0xff);
+/// Numbers in the query editor.
+pub const QUERY_NUMBER: Color32 = Color32::from_rgb(0x7f, 0xd4, 0xc8);
 
 /// Sets the viewer's look on `ctx`: dark whatever the system prefers.
 /// The space around a button's or a text box's text.
@@ -76,7 +115,7 @@ pub fn apply(ctx: &egui::Context) {
         let widgets = &mut visuals.widgets;
         widgets.noninteractive.bg_fill = PANEL;
         widgets.noninteractive.weak_bg_fill = PANEL;
-        widgets.noninteractive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x2c, 0x2e, 0x33));
+        widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
         widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
         widgets.noninteractive.corner_radius = radius;
         for (state, fill, stroke) in [
@@ -205,7 +244,7 @@ pub fn section(
         ui.add_space(SECTION_GAP / 2.0);
         let (rule, _) =
             ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
-        ui.painter().rect_filled(rule, 0.0, BORDER);
+        ui.painter().rect_filled(rule, 0.0, LINE);
         ui.add_space(SECTION_GAP / 2.0 - ui.spacing().item_spacing.y);
     }
     let toggled = ui
@@ -286,7 +325,7 @@ pub fn heading(ui: &mut egui::Ui, text: &str) {
 pub fn hint(ui: &mut egui::Ui, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-        ui.add(egui::Label::new(RichText::new(text).size(12.0).color(MUTED)).wrap());
+        ui.add(egui::Label::new(RichText::new(text).size(12.0).color(FAINT)).wrap());
     });
 }
 
@@ -356,6 +395,54 @@ pub fn overlay() -> egui::Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WCAG 2's contrast ratio between two opaque colors, from 1 to 21.
+    fn contrast(a: Color32, b: Color32) -> f64 {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "WCAG's luminance formula for a test, not game math"
+        )]
+        fn channel(c: u8) -> f64 {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.039_28 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        let luminance = |c: Color32| {
+            0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+        };
+        let (l1, l2) = (luminance(a), luminance(b));
+        (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
+    }
+
+    #[test]
+    fn text_meets_contrast_on_every_background() {
+        let backgrounds = [GROUND, PANEL, SURFACE, RAISED];
+        for (name, text) in [
+            ("TEXT", TEXT),
+            ("MUTED", MUTED),
+            ("GOOD", GOOD),
+            ("LIKELY", LIKELY),
+            ("IN_WORLD", IN_WORLD),
+            ("WARN", WARN),
+            ("ERROR", ERROR),
+            ("ACCENT", ACCENT),
+        ] {
+            for background in backgrounds {
+                let ratio = contrast(text, background);
+                assert!(ratio >= 4.5, "{name} on {background:?}: {ratio:.2}");
+            }
+        }
+        // Hints and placeholders sit on panels and text fields, not on raised controls.
+        for background in [GROUND, PANEL, SURFACE] {
+            let ratio = contrast(FAINT, background);
+            assert!(ratio >= 4.5, "FAINT on {background:?}: {ratio:.2}");
+        }
+        // The main button's dark text on amber.
+        assert!(contrast(GROUND, ACCENT) >= 4.5);
+    }
 
     /// Where a text box's text sits in it, `[left, above, below]`, in a menu or not.
     fn padding(in_menu: bool, text_box: impl Fn(&mut String) -> egui::TextEdit<'_>) -> [f32; 3] {

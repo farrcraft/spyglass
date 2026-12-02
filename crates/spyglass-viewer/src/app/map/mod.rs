@@ -24,9 +24,6 @@ pub(in crate::app) mod portal_layer;
 use controls::scale_bar;
 pub(super) use marker_layer::contents_lines;
 
-/// What the map shows behind tiles not drawn yet: faint diagonal lines, so a gap reads as
-/// unfinished. Not a checker, which means tied biomes.
-const HATCH: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
 /// Points between the hatch's lines.
 const HATCH_GAP: f32 = 14.0;
 
@@ -51,7 +48,7 @@ impl App {
         let keys = self.map_input(ui, &response, centre);
 
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, EMPTY);
+        painter.rect_filled(rect, 0.0, style::MAP_EMPTY);
         draw_hatch(&painter, rect);
         if let Some(text) = &keys.pasted {
             self.open_view_text(ui.ctx(), text);
@@ -556,19 +553,11 @@ fn draw_hatch(painter: &egui::Painter, rect: Rect) {
                 Pos2::new(rect.left() + x, rect.bottom()),
                 Pos2::new(rect.left() + x + rect.height(), rect.top()),
             ],
-            egui::Stroke::new(1.0, HATCH),
+            egui::Stroke::new(1.0, style::MAP_HATCH),
         );
         x += HATCH_GAP;
     }
 }
-
-/// Where regions drawn past their limit were looked for: an outline where one meets a region
-/// not looked at.
-const FOUND_OUTLINE: Color32 = Color32::from_rgba_premultiplied(0xd0, 0xd0, 0xd0, 0xc0);
-/// The inside of the Area tab's rectangle: a light veil, so the map still reads through it.
-const AREA_FILL: Color32 = Color32::from_rgba_premultiplied(0x18, 0x18, 0x18, 0x18);
-/// Over regions not looked at past the limit: a faint hatch, darker than the empty map's.
-const NOT_LOOKED: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 0x60);
 
 impl App {
     /// Past the features' or loot's limit, the regions looked for and those not
@@ -596,11 +585,11 @@ impl App {
             at([max[0].saturating_add(1), max[1].saturating_add(1)]),
         );
         let painter = canvas.painter.with_clip_rect(canvas.rect);
-        painter.rect_filled(rect, 0.0, AREA_FILL);
+        painter.rect_filled(rect, 0.0, style::MAP_AREA_FILL);
         painter.rect_stroke(
             rect,
             0.0,
-            egui::Stroke::new(1.5, FOUND_OUTLINE),
+            egui::Stroke::new(1.5, style::MAP_FOUND_OUTLINE),
             egui::StrokeKind::Middle,
         );
     }
@@ -632,8 +621,8 @@ impl App {
             Rect::from_min_max(min, max)
         };
         let painter = canvas.painter.with_clip_rect(canvas.rect);
-        let stroke = egui::Stroke::new(1.5, FOUND_OUTLINE);
-        let hatch = egui::Stroke::new(1.0, NOT_LOOKED);
+        let stroke = egui::Stroke::new(1.5, style::MAP_FOUND_OUTLINE);
+        let hatch = egui::Stroke::new(1.0, style::MAP_NOT_LOOKED);
         let map = canvas.rect;
         for &region in &frame.regions {
             let rect = square(region);

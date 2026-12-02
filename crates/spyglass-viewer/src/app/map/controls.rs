@@ -335,7 +335,7 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
                     Outcome::Met => ("Met", style::GOOD, "It holds whatever is undecided."),
                     Outcome::PossiblyMet => (
                         "Maybe",
-                        style::WARN,
+                        style::LIKELY,
                         "It holds only in the best case: it depends on terrain, a tied biome or \
                          the platform.",
                     ),

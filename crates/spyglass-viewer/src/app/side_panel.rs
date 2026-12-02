@@ -1389,7 +1389,7 @@ fn hit_table(ui: &mut egui::Ui, id: &str, hits: &[locate::Hit]) -> Option<[i32; 
                 }
                 ui.label(style::mono(hit.blocks_away.to_string()));
                 if hit.saved {
-                    ui.colored_label(style::GOOD, "Saved")
+                    ui.colored_label(style::IN_WORLD, "Saved")
                         .on_hover_text("Your world has generated it: it's there.");
                 } else if hit.certain {
                     ui.colored_label(style::GOOD, "Certain");

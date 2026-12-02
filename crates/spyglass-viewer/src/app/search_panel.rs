@@ -887,9 +887,9 @@ pub(super) fn highlight(text: &str, size: f32) -> egui::text::LayoutJob {
                 style::MUTED
             }
         } else if word.contains(':') {
-            Color32::from_rgb(0xc7, 0xb0, 0xff)
+            style::QUERY_ID
         } else if word.trim_end_matches('%').parse::<f64>().is_ok() {
-            Color32::from_rgb(0x7f, 0xd4, 0xc8)
+            style::QUERY_NUMBER
         } else {
             style::TEXT
         };

@@ -65,4 +65,4 @@ The **Area** tab counts the part of the map you see, at the height the map draws
 - **Patches of** takes biome ids or tags, separated by commas.
 - **This seed**, **Saved seeds** or **Search results** chooses the seeds. For many seeds, the tab lists a row for each: click a seed to open it.
 
-Press **Count**. For the seed shown, the tab lists the biomes with their colors and shares, the structures with their counts, and each patch: click a structure to go to its first start, or a patch to go to its center. **Copy command** copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.
+Press **Count**. A large area takes a while: **Stop** under it ends the count. For the seed shown, the tab lists the biomes with their colors and shares, the structures with their counts, and each patch: click a structure to go to its first start, or a patch to go to its center. **Copy command** copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.

@@ -166,6 +166,8 @@ Markers on the map keep their meaning in every icon set ([ADR 0084](../adr/0084-
 
 ## Feedback
 
+Built: toasts for copies, exports and imports; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts. Still to come: **Undo** and **Show** in toasts, the map's error card, **Stop** for the other jobs, and confirmations.
+
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.
 - **Progress** has one look: a thin bar, what's happening, and **Stop**. Seed search, find in a seed, nearest, area counts, best flower height, getting a game version.
@@ -203,6 +205,8 @@ Map keys work when no text field has focus. The **Keys** rail item and `?` open 
 - **About**.
 
 ## Visual system
+
+Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Still to come: the control heights and corners, and pixel icons from an icon set.
 
 The viewer's charcoal and amber stay; what changes is a type scale, one control height and color held back for meaning. All colors are named in `style.rs` and nowhere else.
 

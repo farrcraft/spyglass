@@ -21,6 +21,8 @@ The status bar shows the block, chunk, biome and terrain height under the pointe
 
 Right-click the map for a menu: locate from there, center the map there, copy the coordinates, add a marker or a portal, or copy the view text.
 
+Whenever you copy or export something, a short message at the bottom of the map says what happened. A button or switch that's turned off says why when you hover it.
+
 ## Seeds, saves and versions
 
 - **A seed:** type it in **Seed** in the toolbar and press Enter. **Copy** copies it, and **Random** picks a new one.
@@ -30,7 +32,7 @@ Right-click the map for a menu: locate from there, center the map there, copy th
 
 ## The side panel
 
-The side panel has a tab for each job: **Layers**, **Search**, **Locate**, **Markers** and **Area**, plus **World** while a save is open. A small count beside a tab's name shows what it holds: the search's results, locate's results, your markers in this dimension, or the save's warnings (in amber). A spinner shows there while a search, locate or count is running.
+The side panel has a tab for each job: **Layers**, **Search**, **Locate**, **Markers** and **Area**, plus **World** while a save is open. A small count beside a tab's name shows what it holds: the search's results, locate's results, your markers in this dimension, or the save's warnings (in amber). A spinner shows there while a search, locate or count is running, and the tab itself shows a thin progress bar with what's happening.
 
 Each tab is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **on, paused** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
 
@@ -61,13 +63,13 @@ Some layers take a lot of work, so they're drawn only when you zoom in close eno
 | Outlines of villages and other structures built from pieces | 1:4 or closer  |
 | Slime chunks, a world's generated chunks                    | 1:16 or closer |
 
-When you zoom out past a layer's limit, its checkbox turns gray and says **paused**. Hover it to see how far to zoom in. The layer stays on, and draws again when you zoom back in.
+When you zoom out past a layer's limit, a tag beside its switch says how far to zoom in, such as **Zoom to 1:4**, and its section sums it up as **paused**. The layer stays on, and draws again when you zoom back in.
 
 Features and loot containers you've already found stay visible one step further out, at 1:4. The area that was searched is outlined, and the rest of the map is hatched. So an empty outlined patch has none, and a hatched patch just hasn't been looked at.
 
 Seed 8675309 in 26.3 at 1:4, after finding dungeons at 1:2:
 
-![The viewer at 1:4 with Dungeons paused: the dungeons found closer in are drawn inside an outlined area, the rest of the map is hatched, and the Features section says how far to zoom in](images/viewer-zoom.png)
+![The viewer at 1:4 with Dungeons paused: the dungeons found closer in are drawn inside an outlined area, the rest of the map is hatched, and Dungeons' switch is tagged Zoom to 1:2](images/viewer-zoom.png)
 
 Zooming reuses work already done. Zoom in from 1:2 to 1:1 and the features are all there at once. Zoom out over tiles already drawn and they're reused, not worked out again.
 
@@ -105,7 +107,7 @@ Seed 12345 in 26.3 at 1:1, centered on 0, 200, with every container marked and t
 ## Markers and done places
 
 - **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. The **Markers** tab lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
-- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, untick **Done things** in the Layers tab. A structure stays done when you switch game versions.
+- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done things** in the Layers tab. A structure stays done when you switch game versions.
 - **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height. In its window, set its height, direction and size. In the other dimension, the viewer then draws where the portal leads and which portal it lands at, or _new portal_ if it would build one. Right-click a portal and choose **Show its link area** to see where a portal on the other side would link to it. See [Nether portals](portals.md).
 - **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in the **Markers** tab to keep it, and open any of them from **Worlds** in the toolbar. **Forget this world** removes one.
 
@@ -154,7 +156,7 @@ Click a seed to open it. The map opens in its first constraint's dimension, cent
 
 Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Confirm with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 
-![The Search tab listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Maybe and Met](images/viewer-search.png)
+![The Search tab listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
 
 ### This seed
 

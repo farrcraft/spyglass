@@ -35,7 +35,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] One progress style for search, find, count and best height.
 - [x] `Certainty`, and its words and marks everywhere an answer's sureness shows.
 - [x] Primary buttons for each panel's main action.
-- [ ] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
+- [x] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
 
 ## Verification
 
@@ -48,10 +48,12 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 ## Durable outputs
 
 - [x] ADR: the viewer's typefaces (Inter, JetBrains Mono, embedded, OFL) and line icons (source and license), and how their licenses ship in release archives.
-- [ ] [viewer-design.md](../specs/viewer-design.md): the visual system and feedback sections marked as built.
+- [x] [viewer-design.md](../specs/viewer-design.md): the visual system and feedback sections marked as built.
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: guide and spec. The viewer page says copies answer with a message and off controls say why; switches replace "untick" and "the checkbox" (viewer, flower farms); paused layers are tagged "Zoom to 1:N"; Count's Stop is in area statistics. `viewer-search.png` (its card said Maybe and Met) and `viewer-zoom.png` (the paused tag) are retaken; the other six show only the old styling and are retaken with the shell plan's layout. The spec's visual system and feedback sections each open with what's built and what's still to come: the control heights and corners (32 and 26) aren't in this plan's tasks, and are left for the shell plan, which rebuilds the controls they apply to.
 
 - 2026-12-01: certainty in (`certainty.rs`, with tests from each library answer). Certain is a filled dot, Likely a ring (as the map rings likely markers), No a dash, In your world a blue square; the word follows in the label style and its color, with the meaning on hover. It replaces Candidate, Possible, Saved, Met and Maybe in the hover card, container window, locate table and hit card, and the Area tab's `*` on tied biome shares. The flower key and Best height say "12% certain · up to 30%" rather than certain and possible. The CLI keeps its own words (candidate, possibly met); the guide's answers page now says how the viewer's map onto them, and the viewer, area statistics, flower farms and worlds pages use the new words. The legend's certainty key comes with the map edges in the shell plan. Checked by eye: a Likely village's hover card and a locate's table.
 

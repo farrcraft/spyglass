@@ -67,19 +67,17 @@ impl App {
             self.offering = Some(Pending::spawn(ui.ctx(), extract::fetch_offers));
         }
         if let Some(running) = &self.extracting {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(format!("{}: {}", running.version, running.step()));
-            });
-            ui.weak("This takes a minute or two.");
+            let what = format!(
+                "{}: {}. This takes a minute or two.",
+                running.version,
+                running.step()
+            );
+            style::progress(ui, None, &what, false);
             return;
         }
         match &self.offers {
             None => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Getting the list of game versions…");
-                });
+                style::progress(ui, None, "Getting the list of game versions…", false);
             }
             Some(Err(e)) => {
                 ui.colored_label(ui.visuals().error_fg_color, e);

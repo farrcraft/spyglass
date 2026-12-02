@@ -585,24 +585,22 @@ impl App {
                 ui.colored_label(style::ERROR, e);
             }
             if let Some(p) = finished.map(|o| &o.progress).or(live.as_ref()) {
-                ui.horizontal_wrapped(|ui| {
-                    if running {
-                        ui.spinner();
-                    }
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} of {} places checked · {} found · {:.1} s",
-                            p.judged,
-                            p.targets,
-                            p.matches,
-                            p.elapsed.as_secs_f64()
-                        ))
-                        .small()
-                        .color(style::MUTED),
-                    );
-                });
+                let what = format!(
+                    "{} of {} places checked · {} found · {:.1} s",
+                    p.judged,
+                    p.targets,
+                    p.matches,
+                    p.elapsed.as_secs_f64()
+                );
+                if running {
+                    let done = (p.targets > 0).then(|| p.judged as f32 / p.targets as f32);
+                    // The run button above is the find's Stop.
+                    style::progress(ui, done, &what, false);
+                } else {
+                    ui.label(egui::RichText::new(what).small().color(style::MUTED));
+                }
             } else if running {
-                ui.spinner();
+                style::progress(ui, None, "Starting…", false);
             }
             if let Some(outcome) = finished {
                 ui.add_space(6.0);

@@ -320,12 +320,12 @@ impl App {
         let job = self.area_job();
         let why = job.as_ref().err().map(String::as_str);
         ui.horizontal(|ui| {
-            if self.area.running.is_some() {
-                ui.spinner();
-                if ui.button("Stop").clicked() {
-                    self.stop_area();
-                }
-            } else if style::enabled_or(ui, why, |ui| {
+            let count_why = if self.area.running.is_some() {
+                Some("Counting already: stop it first")
+            } else {
+                why
+            };
+            if style::enabled_or(ui, count_why, |ui| {
                 ui.add(style::button("Count", style::ButtonKind::Primary))
             })
             .clicked()
@@ -346,6 +346,9 @@ impl App {
                 );
             }
         });
+        if self.area.running.is_some() && style::progress(ui, None, "Counting…", true) {
+            self.stop_area();
+        }
         if let Err(why) = &job {
             style::hint(ui, why);
         }

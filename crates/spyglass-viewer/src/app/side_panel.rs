@@ -370,10 +370,7 @@ impl App {
     /// right-click menu.
     pub(super) fn locate_section(&mut self, ui: &mut egui::Ui) {
         if self.locating.is_some() {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label("Searching…");
-            });
+            style::progress(ui, None, "Locating…", false);
             return;
         }
         let mut go = None;
@@ -587,8 +584,8 @@ impl App {
             );
             return;
         };
+        let running = self.flower_heights.is_some();
         ui.horizontal(|ui| {
-            let running = self.flower_heights.is_some();
             let why = running.then_some("Working out the heights…");
             if style::add_or(
                 ui,
@@ -603,10 +600,10 @@ impl App {
             {
                 self.start_best_height(ui.ctx(), flower.clone());
             }
-            if running {
-                ui.spinner();
-            }
         });
+        if running {
+            style::progress(ui, None, "Working out the heights…", false);
+        }
         let mut go = None;
         match &self.best_heights {
             Some(Ok(best)) if best.flower == flower => {

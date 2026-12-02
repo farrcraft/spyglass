@@ -32,7 +32,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Widgets: buttons, switch, toggle row, segmented, paused pill, info, progress.
 - [x] `enabled_or` (and `add_or` for one widget); every `add_enabled` moved to it, with a reason; the clippy rule.
 - [x] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors, save notes and user data problems.
-- [ ] One progress style for search, find, count and best height.
+- [x] One progress style for search, find, count and best height.
 - [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
 - [x] Primary buttons for each panel's main action.
 - [ ] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: one progress style. Find, Count, Best height, a locate, an extraction and getting the list of game versions use `style::progress`, as the seed search did. Find fills its bar by places checked; the others don't know how far they are, so theirs moves. Count's Stop is in its progress line, and Count is off while it runs; Find's and the seed search's Stop stay on their run buttons until Find is rebuilt. The spinners left are short waits in the toolbar, status bar and query editor (loading, exporting, drawing, checking the query), which the shell plan re-homes. Checked by eye on the Area tab.
 
 - 2026-12-01: sizes in. Every hand-set size is gone: text asks for a style (`.small()`, `.heading()`, `style::label` for group and column labels, `style::mark` for Yes, Likely and No), and painters and measurements ask `style::font`. `clippy.toml` disallows `RichText::size` and `FontId`'s constructors, with the type scale's one use under `#[expect]`. Sizes moved to the nearest step: section titles 14.5 to 15, tab names 13.5 to 13, the query editor 13 to 12.5, map labels and the legend 12.5 to 12, small mono 11 and 11.5 to 12.5, and the zoom buttons' + and − 17 to the heading's 15. Checked by eye on the Layers and Search tabs.
 

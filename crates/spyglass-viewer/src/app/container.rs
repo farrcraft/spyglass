@@ -26,9 +26,12 @@ impl App {
                 ui.label(style::mono(format!("Loot seed {seed}")).color(style::MUTED));
             }
             if c.contents_certain() {
-                ui.colored_label(style::GOOD, "Certain, contents included");
-            } else if let Some(why) = c.reason.as_ref().or(c.contents_doubt.as_ref()) {
-                ui.label(format!("Not certain: {why}."));
+                Certainty::Certain.show_with(ui, ", contents included");
+            } else {
+                Certainty::Likely.show(ui);
+                if let Some(why) = c.reason.as_ref().or(c.contents_doubt.as_ref()) {
+                    ui.label(egui::RichText::new(format!("{why}.")).color(style::MUTED));
+                }
             }
             ui.separator();
             match &c.contents {

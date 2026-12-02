@@ -347,21 +347,11 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
         });
         for constraint in &opened.constraints {
             ui.horizontal(|ui| {
-                let (mark, colour, what) = match constraint.outcome {
-                    Outcome::Met => ("Met", style::GOOD, "It holds whatever is undecided."),
-                    Outcome::PossiblyMet => (
-                        "Maybe",
-                        style::LIKELY,
-                        "It holds only in the best case: it depends on terrain, a tied biome or \
-                         the platform.",
-                    ),
-                    Outcome::Failed => ("No", style::MUTED, "It doesn't hold."),
-                };
-                ui.add_sized(
-                    egui::vec2(40.0, 16.0),
-                    egui::Label::new(style::mark(mark).color(colour)),
-                )
-                .on_hover_text(what);
+                // A fixed width, so the constraints' lines start in one column.
+                ui.allocate_ui(egui::vec2(64.0, 16.0), |ui| {
+                    ui.set_min_width(64.0);
+                    Certainty::of_outcome(constraint.outcome).show(ui);
+                });
                 ui.add(
                     egui::Label::new(search_panel::highlight(ui.ctx(), &constraint.line))
                         .truncate(),

@@ -52,7 +52,7 @@ The viewer shows the same report in its **World** tab, with a count of what the 
 
 ## What the world already holds
 
-Once your world has generated a chunk, the game uses what it saved there, not the seed, and so does spyglass. A structure in a chunk your world has saved is marked **saved**: it's really there, even if an older version, a data pack or a mod put it there. A saved chunk with no structure has none, whatever the seed would put there. Everywhere else, spyglass predicts from the seed as usual. Chunks saved before 1.18.2 are predicted too, since the game renames their structures when it loads them.
+Once your world has generated a chunk, the game uses what it saved there, not the seed, and so does spyglass. A structure in a chunk your world has saved is marked **In your world** in the viewer and **saved** by `locate`: it's really there, even if an older version, a data pack or a mod put it there. A saved chunk with no structure has none, whatever the seed would put there. Everywhere else, spyglass predicts from the seed as usual. Chunks saved before 1.18.2 are predicted too, since the game renames their structures when it loads them.
 
 ```text
 #village from 0 64 0 (My World, seed -4893098694207956070, Minecraft 26.3)

@@ -31,7 +31,7 @@ spyglass stats --seed 12345 --centre 0,0 --radius 3000 --patches minecraft:mushr
 
 ### Tied biomes
 
-At a few points, about 1 in 1,200 in 26.3, two biomes are equally close to the climate there, and which one the game uses depends on what it looked up before ([certain and candidate](answers.md#certain-and-candidate)). spyglass counts such a point for the biome the map draws, and says how many of each biome's points are tied: in the text answer as "certain" and "possible" counts, and in the viewer as a `*` beside the share.
+At a few points, about 1 in 1,200 in 26.3, two biomes are equally close to the climate there, and which one the game uses depends on what it looked up before ([certain and candidate](answers.md#certain-and-candidate)). spyglass counts such a point for the biome the map draws, and says how many of each biome's points are tied: in the text answer as "certain" and "possible" counts, and in the viewer as a **Likely** mark beside the share.
 
 ## Many seeds
 

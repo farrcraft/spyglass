@@ -9,6 +9,8 @@ Each answer is **certain** or a **candidate**:
 - **Certain** means the game generates it there, exactly as shown.
 - A **candidate** is where the game tries to put something, but spyglass can't decide whether it generates there. The answer says why.
 
+The viewer says it in one word with a mark beside it: **Certain** (a filled dot), **Likely** for a candidate (a ring), **No** for a search constraint that isn't met (a dash), and **In your world** for what your world has already generated (a blue square). Hover over the word for what it means.
+
 **Structures.** Whether a structure really generates often depends on the ground where the game tries to build it. `locate` checks the ground, as the game does, so its answers are almost always certain, and then they're exactly what the game's `/locate` says. A few stay candidates: where two biomes fit a spot exactly as well, so the game's choice can't be predicted, or where a stronghold's position can differ between computers. Then the game's answer is the first of the candidates that generates, usually the first listed.
 
 Checking the ground takes time. Without it (`--unconfirmed`, and maps and searches unless you give `--confirm`), most surface structures, such as villages, temples and monuments, are candidates.

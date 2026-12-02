@@ -545,17 +545,17 @@ impl App {
             let selected = self.settings.flower.as_ref() == Some(&count.flower);
             let note = if count.certain > 0 {
                 format!(
-                    "{} · certain {}",
-                    percent(count.possible, pixels),
-                    percent(count.certain, pixels)
+                    "{} certain · up to {}",
+                    percent(count.certain, pixels),
+                    percent(count.possible, pixels)
                 )
             } else {
-                percent(count.possible, pixels)
+                format!("up to {}", percent(count.possible, pixels))
             };
             if flower_row(ui, &count.flower, selected, &note)
                 .on_hover_text(
-                    "The share of the view it can grow in, and is certain in. Click to show \
-                     only it.",
+                    "The share of the view it's certain to grow in, and the most it could grow \
+                     in. Click to show only it.",
                 )
                 .clicked()
             {
@@ -628,10 +628,10 @@ impl App {
                                 {
                                     go = Some(share.y);
                                 }
-                                ui.label(format!("certain {}", percent(share.certain)));
+                                ui.label(format!("{} certain", percent(share.certain)));
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "possible {}",
+                                        "up to {}",
                                         percent(share.possible)
                                     ))
                                     .color(style::MUTED),
@@ -1388,14 +1388,7 @@ fn hit_table(ui: &mut egui::Ui, id: &str, hits: &[locate::Hit]) -> Option<[i32; 
                     go = Some([hit.x, hit.z]);
                 }
                 ui.label(style::mono(hit.blocks_away.to_string()));
-                if hit.saved {
-                    ui.colored_label(style::IN_WORLD, "Saved")
-                        .on_hover_text("Your world has generated it: it's there.");
-                } else if hit.certain {
-                    ui.colored_label(style::GOOD, "Certain");
-                } else {
-                    ui.colored_label(style::MUTED, "Candidate");
-                }
+                Certainty::found(hit.saved, hit.certain).show(ui);
                 ui.end_row();
             }
         });

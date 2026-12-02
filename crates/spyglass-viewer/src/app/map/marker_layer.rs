@@ -404,17 +404,19 @@ pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: boo
             if let Some(answer) = hit.answer {
                 ui.label(answer);
             }
-            if !hit.certain {
-                ui.label("Candidate: the game's answer is the first of these it confirms.");
+            Certainty::found(hit.saved, hit.certain).show(ui);
+            if !hit.certain && !hit.saved {
+                ui.label(
+                    egui::RichText::new("The game's answer is the first of these it confirms.")
+                        .color(style::MUTED),
+                );
             }
         }
         Picked::Match(m) => {
             ui.label(style::strong(&m.what));
             ui.label(style::mono(format!("{}, {}", m.at[0], m.at[1])));
             ui.label(egui::RichText::new(&m.constraint).color(style::MUTED));
-            if !m.certain {
-                ui.label("Possible: it depends on terrain, a tied biome or the platform.");
-            }
+            Certainty::of(m.certain).show(ui);
         }
         Picked::Marker(m) => {
             if m.name.is_empty() {
@@ -442,14 +444,15 @@ pub(super) fn describe_structure(ui: &mut egui::Ui, start: &StructureStart) {
         start.chunk[0], start.chunk[1]
     )));
     ui.label(egui::RichText::new(&start.set).color(style::MUTED));
-    if start.from_save {
-        ui.colored_label(style::GOOD, "Saved: your world has generated it");
-    } else if start.certain {
-        ui.colored_label(style::GOOD, "Certain");
-    } else {
+    let certainty = Certainty::found(start.from_save, start.certain);
+    certainty.show(ui);
+    if certainty == Certainty::Likely {
         ui.label(
-            "Candidate: whether it generates depends on terrain (unless confirmed), a \
-             tied biome or a platform-dependent ring position.",
+            egui::RichText::new(
+                "Whether it generates depends on terrain (unless confirmed), a tied biome or a \
+                 platform-dependent ring position.",
+            )
+            .color(style::MUTED),
         );
     }
 }
@@ -476,10 +479,15 @@ pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
     ui.label(style::strong(icons::feature_name(&f.feature)));
     ui.label(style::mono(format!("{x} {y} {z}")));
     ui.label(egui::RichText::new(&f.feature).color(style::MUTED));
-    if f.certain {
-        ui.colored_label(style::GOOD, "Certain");
-    } else {
-        ui.label("Likely: it places on spyglass's blocks, but something spyglass can't know could change that.");
+    Certainty::of(f.certain).show(ui);
+    if !f.certain {
+        ui.label(
+            egui::RichText::new(
+                "It places on spyglass's blocks, but something spyglass can't know could change \
+                 that.",
+            )
+            .color(style::MUTED),
+        );
     }
     if let Some(reason) = &f.reason {
         ui.label(egui::RichText::new(reason).color(style::MUTED));
@@ -504,11 +512,11 @@ pub(super) fn describe_container(ui: &mut egui::Ui, mark: &LootMark) {
     ui.label(format!("In {by}"));
     ui.label(egui::RichText::new(&c.table).color(style::MUTED));
     if c.contents_certain() {
-        ui.colored_label(style::GOOD, "Certain, contents included");
+        Certainty::Certain.show_with(ui, ", contents included");
     } else if c.certain {
-        ui.label("Certain, but its contents may not be the game's.");
+        Certainty::Certain.show_with(ui, ", but its contents may not be the game's");
     } else {
-        ui.label("Candidate: something spyglass can't know could change it.");
+        Certainty::Likely.show(ui);
     }
     if let Some(reason) = c.reason.as_ref().or(c.contents_doubt.as_ref()) {
         ui.label(egui::RichText::new(reason).color(style::MUTED));

@@ -417,21 +417,26 @@ fn one_seed(
                                 .rect_filled(swatch, 2.0, Color32::from_rgb(r, g, bl));
                             ui.label(short(&b.biome));
                         });
-                        // A share with tied samples is marked; how many are is in its hover.
+                        // A share with tied samples is Likely; how many are is in its hover.
                         let tied = b.samples - b.certain;
                         let share = percent(b.samples, stats.samples);
-                        let text = if tied > 0 { format!("{share}*") } else { share };
-                        ui.label(style::mono(text)).on_hover_text(format!(
-                            "{} samples, {tied} tied; one of the candidates in {}",
-                            b.samples, b.possible
-                        ));
+                        ui.horizontal(|ui| {
+                            ui.label(style::mono(share)).on_hover_text(format!(
+                                "{} samples, {tied} tied; one of the candidates in {}",
+                                b.samples, b.possible
+                            ));
+                            if tied > 0 {
+                                Certainty::Likely.show_mark(ui);
+                            }
+                        });
                         ui.end_row();
                     }
                 });
             if stats.biomes.iter().any(|b| b.certain < b.samples) {
                 style::hint(
                     ui,
-                    "* Some samples are tied: the game may give another biome there.",
+                    "Shares marked Likely have tied samples: the game may give another biome \
+                     there.",
                 );
             }
         });

@@ -33,7 +33,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] `enabled_or` (and `add_or` for one widget); every `add_enabled` moved to it, with a reason; the clippy rule.
 - [x] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors, save notes and user data problems.
 - [x] One progress style for search, find, count and best height.
-- [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
+- [x] `Certainty`, and its words and marks everywhere an answer's sureness shows.
 - [x] Primary buttons for each panel's main action.
 - [ ] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
 
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: certainty in (`certainty.rs`, with tests from each library answer). Certain is a filled dot, Likely a ring (as the map rings likely markers), No a dash, In your world a blue square; the word follows in the label style and its color, with the meaning on hover. It replaces Candidate, Possible, Saved, Met and Maybe in the hover card, container window, locate table and hit card, and the Area tab's `*` on tied biome shares. The flower key and Best height say "12% certain · up to 30%" rather than certain and possible. The CLI keeps its own words (candidate, possibly met); the guide's answers page now says how the viewer's map onto them, and the viewer, area statistics, flower farms and worlds pages use the new words. The legend's certainty key comes with the map edges in the shell plan. Checked by eye: a Likely village's hover card and a locate's table.
 
 - 2026-12-01: one progress style. Find, Count, Best height, a locate, an extraction and getting the list of game versions use `style::progress`, as the seed search did. Find fills its bar by places checked; the others don't know how far they are, so theirs moves. Count's Stop is in its progress line, and Count is off while it runs; Find's and the seed search's Stop stay on their run buttons until Find is rebuilt. The spinners left are short waits in the toolbar, status bar and query editor (loading, exporting, drawing, checking the query), which the shell plan re-homes. Checked by eye on the Area tab.
 

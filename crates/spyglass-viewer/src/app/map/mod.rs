@@ -3,8 +3,6 @@
 
 use std::collections::HashSet;
 
-use spyglass::Outcome;
-
 use super::markers_panel::MenuTarget;
 use super::search_panel::Opened;
 use super::*;

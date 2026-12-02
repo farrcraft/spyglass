@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 
 mod app;
+mod certainty;
 mod export;
 mod extract;
 mod icons;

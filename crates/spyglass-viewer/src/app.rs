@@ -18,6 +18,7 @@ use spyglass::{
     StructureLayout, StructureQuery, StructureStart, World,
 };
 
+use crate::certainty::Certainty;
 use crate::export::{Export, Source, visible_area};
 use crate::extract::{self, Offer};
 use crate::icons;

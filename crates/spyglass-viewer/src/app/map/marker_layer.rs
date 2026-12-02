@@ -10,7 +10,6 @@ impl App {
     /// Returns what the pointer is on.
     pub(super) fn draw_marker_layer(
         &mut self,
-        ui: &egui::Ui,
         canvas: &Canvas<'_>,
         frame: &Frame,
         world: &World,
@@ -21,6 +20,8 @@ impl App {
         let (starts, found_features, loot_marks) = self.markers_in_view(frame);
         let (user, done) = self.user_markers(world);
         let size = Size::at(view.scale);
+        let icon_size = self.settings.icon_size;
+        let icons = self.icons.chosen(&self.settings.icon_set);
         let spawn_at = (self.settings.spawn && self.spawn_allowed())
             .then(|| markers::pixel_centre(&view, centre, spawn.map_block()));
         let opened = self
@@ -32,6 +33,7 @@ impl App {
             centre,
             rect,
             size,
+            icon_size,
             starts: &starts,
             features: &found_features,
             loot: &loot_marks,
@@ -71,13 +73,20 @@ impl App {
                 )
             })
             .map(|(i, _)| i);
-        draw_markers(ui, canvas.painter, &placed, &faded, hovered, size);
+        draw_markers(
+            canvas.painter,
+            &icons,
+            &placed,
+            &faded,
+            hovered,
+            (size, icon_size),
+        );
         if let Some(i) = hovered {
             let what = &placed[i].2;
             canvas
                 .response
                 .clone()
-                .on_hover_ui_at_pointer(|ui| describe(ui, what, faded[i]));
+                .on_hover_ui_at_pointer(|ui| describe(ui, &icons, what, faded[i]));
         }
         // What a click or right-click is on, if anything.
         let target = hovered.and_then(|i| match &placed[i].2 {
@@ -221,6 +230,7 @@ pub(super) struct Placing<'a> {
     centre: Pos2,
     rect: Rect,
     size: Size,
+    icon_size: IconSize,
     starts: &'a [StructureStart],
     features: &'a [FoundFeature],
     loot: &'a [LootMark],
@@ -242,13 +252,14 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
         centre,
         rect,
         size,
+        icon_size,
         ..
     } = *placing;
     let mut placed: Vec<(Pos2, f32, Picked<'a>)> = Vec::new();
     for start in placing.starts {
         let at = markers::pixel_centre(view, centre, [start.position[0], start.position[2]]);
         if rect.expand(12.0).contains(at) {
-            placed.push((at, size.reach(), Picked::Structure(start)));
+            placed.push((at, size.reach(icon_size), Picked::Structure(start)));
         }
     }
     for feature in placing.features {
@@ -294,14 +305,14 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
 
 /// Draws `placed`, those `faded` dimmed: rings first, so the icons they surround stay
 /// readable; then icons, the spawn and pins; the user's markers over everything; and last the
-/// `hovered` one, large.
+/// `hovered` one, large. Structures and features are drawn from `icons` at `size`.
 pub(super) fn draw_markers(
-    ui: &egui::Ui,
     painter: &egui::Painter,
+    icons: &Chosen<'_>,
     placed: &[(Pos2, f32, Picked<'_>)],
     faded: &[bool],
     hovered: Option<usize>,
-    size: Size,
+    (size, icon_size): (Size, IconSize),
 ) {
     let mut dimmed = painter.clone();
     dimmed.multiply_opacity(DONE_OPACITY);
@@ -314,10 +325,11 @@ pub(super) fn draw_markers(
     for (i, (at, _, what)) in placed.iter().enumerate() {
         match what {
             Picked::Structure(start) if Some(i) != hovered => {
-                markers::structure(ui, painter_for(i), *at, start, size, false, faded[i]);
+                let painter = painter_for(i);
+                markers::structure(painter, icons, *at, start, size, icon_size, false);
             }
             Picked::Feature(f) if Some(i) != hovered => {
-                markers::feature(painter_for(i), *at, f, false);
+                markers::feature(painter_for(i), icons, *at, f, false);
             }
             Picked::Container(mark) if Some(i) != hovered => {
                 markers::container(painter_for(i), *at, mark, false);
@@ -341,9 +353,9 @@ pub(super) fn draw_markers(
         let (at, _, what) = &placed[i];
         match what {
             Picked::Structure(start) => {
-                markers::structure(ui, painter_for(i), *at, start, size, true, faded[i]);
+                markers::structure(painter_for(i), icons, *at, start, size, icon_size, true);
             }
-            Picked::Feature(f) => markers::feature(painter_for(i), *at, f, true),
+            Picked::Feature(f) => markers::feature(painter_for(i), icons, *at, f, true),
             Picked::Container(mark) => markers::container(painter_for(i), *at, mark, true),
             _ => {}
         }
@@ -384,15 +396,20 @@ pub(super) fn draw_area(painter: &egui::Painter, view: &View, centre: Pos2, area
     painter.extend(egui::Shape::dashed_line(&points, stroke, 8.0, 6.0));
 }
 
-/// A marker's tooltip; `done` if it's marked done.
-pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: bool) {
+/// A marker's tooltip, with its icon from `icons`; `done` if it's marked done.
+pub(in crate::app) fn describe(
+    ui: &mut egui::Ui,
+    icons: &Chosen<'_>,
+    picked: &Picked<'_>,
+    done: bool,
+) {
     if done {
         ui.colored_label(style::GOOD, "Done");
     }
     match picked {
-        Picked::Structure(start) => describe_structure(ui, start),
+        Picked::Structure(start) => describe_structure(ui, icons, start),
         Picked::Spawn(origin) => describe_spawn(ui, origin),
-        Picked::Feature(f) => describe_feature(ui, f),
+        Picked::Feature(f) => describe_feature(ui, icons, f),
         Picked::Container(mark) => describe_container(ui, mark),
         Picked::Hit(hit) => {
             ui.label(style::strong(&hit.what));
@@ -430,15 +447,21 @@ pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: boo
     }
 }
 
-/// A structure start's tooltip: what may start there, where, its set, and how sure it is.
-pub(super) fn describe_structure(ui: &mut egui::Ui, start: &StructureStart) {
+/// A structure start's tooltip: its icon and what may start there, where, its set, and how
+/// sure it is.
+pub(super) fn describe_structure(ui: &mut egui::Ui, icons: &Chosen<'_>, start: &StructureStart) {
     let [x, _, z] = start.position;
     let names: Vec<String> = start
         .structures
         .iter()
         .map(|s| spyglass::display_name(s))
         .collect();
-    ui.label(style::strong(names.join(" or ")));
+    ui.horizontal(|ui| {
+        let id = start.structures.first().map_or("", String::as_str);
+        let look = icons.structure(id, &start.set);
+        map_icons::show(ui, look, &start.set, 2, 1.0);
+        ui.label(style::strong(names.join(" or ")));
+    });
     ui.label(style::mono(format!(
         "{x}, {z} · chunk {}, {}",
         start.chunk[0], start.chunk[1]
@@ -474,9 +497,14 @@ pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
 }
 
 /// A feature's tooltip: which, where, and how sure.
-pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
+pub(super) fn describe_feature(ui: &mut egui::Ui, icons: &Chosen<'_>, f: &FoundFeature) {
     let [x, y, z] = f.position;
-    ui.label(style::strong(icons::feature_name(&f.feature)));
+    ui.horizontal(|ui| {
+        if let Some(look) = icons.feature(&f.feature) {
+            map_icons::show(ui, look, "", 2, 1.0);
+        }
+        ui.label(style::strong(icons::feature_name(&f.feature)));
+    });
     ui.label(style::mono(format!("{x} {y} {z}")));
     ui.label(egui::RichText::new(&f.feature).color(style::MUTED));
     Certainty::of(f.certain).show(ui);

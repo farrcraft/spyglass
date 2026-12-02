@@ -23,6 +23,7 @@ use crate::export::{Export, Source, visible_area};
 use crate::extract::{self, Offer};
 use crate::icons;
 use crate::locate::{self, Found, Target};
+use crate::map_icons;
 use crate::markers::{self, Picked};
 use crate::search::{self, FindRun, Match, Running, SearchSettings, SeedRun};
 use crate::style;
@@ -34,6 +35,7 @@ use crate::userdata::{Marker, Store, WorldKey};
 use crate::view::{FEATURE_REGION, Region, TILE, Tile, View};
 use crate::zoom;
 
+mod appearance;
 mod area_panel;
 mod container;
 mod extract_panel;
@@ -130,6 +132,10 @@ struct Settings {
     /// The side panel's sections not folded as they are by default, by id
     /// (`layers.underground`, `world.packs`): see `style::is_folded`.
     folded: BTreeSet<String>,
+    /// The icon set the map's structures are drawn from (ADR 0084).
+    icon_set: map_icons::Choice,
+    /// How large icons are on the map.
+    icon_size: map_icons::IconSize,
 }
 
 impl Default for Settings {
@@ -163,6 +169,8 @@ impl Default for Settings {
             show_done: true,
             export_markers: true,
             folded: BTreeSet::new(),
+            icon_set: map_icons::Choice::default(),
+            icon_size: map_icons::IconSize::default(),
         }
     }
 }
@@ -416,6 +424,8 @@ pub struct App {
     fill: crate::timing::Fill,
     /// The zoom still to make while timing (`SPYGLASS_VIEWER_TIMING_ZOOM`).
     timing_zoom: Option<crate::timing::Zoom>,
+    /// The icon sets there are to choose from, built in and from the icon sets folder.
+    icons: map_icons::Icons,
     /// The user's markers, done places and worlds (`docs/specs/user-data.md`).
     store: Store,
     /// The world shown, as the user data keys it.
@@ -555,6 +565,7 @@ impl App {
             expanded: std::collections::HashSet::new(),
             fill: crate::timing::Fill::default(),
             timing_zoom: crate::timing::zoom(),
+            icons: map_icons::Icons::new(data_dir.as_deref()),
             store: data_dir.map_or_else(Store::detached, |dir| Store::open(&dir)),
             world_key: None,
             editing: None,

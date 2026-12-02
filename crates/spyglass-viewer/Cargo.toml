@@ -14,6 +14,9 @@ workspace = true
 eframe.workspace = true
 egui_extras.workspace = true
 mimalloc.workspace = true
+# Icon sets' PNG files, and checking their SVG files (ADR 0084).
+png.workspace = true
+resvg.workspace = true
 rfd.workspace = true
 serde.workspace = true
 # The user data file (ADR 0048).

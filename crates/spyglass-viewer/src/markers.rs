@@ -16,6 +16,7 @@ use crate::tiles::LootMark;
 
 use crate::icons;
 use crate::locate::Hit;
+use crate::map_icons::{self, Chosen, IconSize, Marks};
 use crate::style;
 use crate::userdata::{Kind, Marker, Place};
 use crate::view::View;
@@ -32,15 +33,15 @@ pub fn pixel_centre(view: &View, map_centre: Pos2, block: [i32; 2]) -> Pos2 {
     map_centre + Vec2::new(at(0), at(1))
 }
 
-/// How big structure icons are drawn: dots when they're too many and small to read, badges
-/// with their glyph up close.
+/// How big structure icons are drawn: dots when they're too many and small to read, icons
+/// from the chosen set up close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
     /// A dot in the set's colour, far out.
     Dot,
-    /// A small badge.
+    /// A small icon: ×1 (×2 at Large).
     Small,
-    /// A badge large enough to read its glyph, up close.
+    /// An icon large enough to read: ×2 (×3 at Large).
     Full,
 }
 
@@ -54,25 +55,52 @@ impl Size {
         }
     }
 
-    /// The badge's side, or the dot's diameter, in points.
-    fn side(self) -> f32 {
+    /// The icon's size as a multiple of `map_icons::UNIT`, at `icon_size`; one more when
+    /// hovered. A dot's is its diameter's.
+    pub fn multiple(self, icon_size: IconSize, hovered: bool) -> u32 {
+        let base = match self {
+            Size::Dot => 0,
+            Size::Small => 1,
+            Size::Full => 2,
+        };
+        base + u32::from(icon_size == IconSize::Large) + u32::from(hovered)
+    }
+
+    /// The icon's side, or the dot's diameter, in points.
+    fn side(self, icon_size: IconSize) -> f32 {
         match self {
             Size::Dot => 7.0,
-            Size::Small => 14.0,
-            Size::Full => 22.0,
+            _ => map_icons::UNIT * self.multiple(icon_size, false) as f32,
         }
     }
 
     /// How close, in points, the pointer must be to a marker's centre to pick it.
-    pub fn reach(self) -> f32 {
-        self.side() / 2.0 + 3.0
+    pub fn reach(self, icon_size: IconSize) -> f32 {
+        self.side(icon_size) / 2.0 + 3.0
     }
 }
 
-/// A feature's icon (a dungeon, geode, well, fossil or lava lake): a diamond in its colour,
-/// filled if it's certain and outlined if it's a likely candidate, larger and ringed when
-/// hovered. Features are drawn only up close, so it has one size.
-pub fn feature(painter: &Painter, centre: Pos2, found: &FoundFeature, hovered: bool) {
+/// A feature's icon (a dungeon, geode, well, fossil or lava lake): the chosen set's picture if
+/// it has one, else a diamond in its colour, filled if it's certain and outlined if it's a
+/// likely candidate, larger and ringed when hovered. Features are drawn only up close, so
+/// they have one size.
+pub fn feature(
+    painter: &Painter,
+    icons: &Chosen<'_>,
+    centre: Pos2,
+    found: &FoundFeature,
+    hovered: bool,
+) {
+    if let Some(look) = icons.feature(&found.feature) {
+        let marks = Marks {
+            likely: !found.certain,
+            in_world: false,
+            hovered,
+        };
+        let multiple = if hovered { 3 } else { 2 };
+        map_icons::paint(painter, look, "", centre, multiple, marks);
+        return;
+    }
     let [r, g, b] = feature_colour(&found.feature);
     let colour = Color32::from_rgb(r, g, b);
     let half = if hovered { 13.0 } else { 9.0 };
@@ -131,63 +159,41 @@ pub fn container(painter: &Painter, centre: Pos2, mark: &LootMark, hovered: bool
     }
 }
 
-/// A structure start's icon: its family's glyph on a badge in its set's colour, filled if it's
-/// certain and hollow if it's a candidate. The hovered one is drawn larger, with a halo and its
-/// name. A done one is dimmed: `painter` should be too.
+/// A structure start's icon from the chosen set, with what it means drawn over it: a dashed
+/// ring if it's likely, a blue corner if the user's world has it. The hovered one is drawn
+/// larger, with a halo and its name. A done one is faded: `painter` should be.
 pub fn structure(
-    ui: &egui::Ui,
     painter: &Painter,
+    icons: &Chosen<'_>,
     centre: Pos2,
     start: &StructureStart,
     size: Size,
+    icon_size: IconSize,
     hovered: bool,
-    done: bool,
 ) {
-    let glyph_opacity = if done { DONE_OPACITY } else { 1.0 };
-    let badge = icons::badge(&start.set);
     if size == Size::Dot && !hovered {
-        let (fill, stroke) = if start.certain {
-            (badge.fill, Stroke::new(1.5, style::GROUND))
+        let [r, g, b] = structure_colour(&start.set);
+        let colour = Color32::from_rgb(r, g, b);
+        let (fill, stroke) = if start.certain || start.from_save {
+            (colour, Stroke::new(1.5, style::GROUND))
         } else {
-            (style::GROUND, Stroke::new(1.5, badge.tint))
+            (
+                style::GROUND,
+                Stroke::new(1.5, icons::badge(&start.set).tint),
+            )
         };
-        painter.circle(centre, size.side() / 2.0, fill, stroke);
+        painter.circle(centre, size.side(icon_size) / 2.0, fill, stroke);
         return;
     }
-    let side = if hovered { 28.0 } else { size.side() };
-    let rect = Rect::from_center_size(centre, Vec2::splat(side));
-    let radius = CornerRadius::same((side / 3.5) as u8);
-    if hovered {
-        painter.rect_stroke(
-            rect.expand(2.0),
-            radius,
-            Stroke::new(2.0, Color32::WHITE),
-            StrokeKind::Outside,
-        );
-    }
-    let ink = if start.certain {
-        painter.rect(
-            rect,
-            radius,
-            badge.fill,
-            Stroke::new(1.5, style::GROUND),
-            StrokeKind::Inside,
-        );
-        badge.ink
-    } else {
-        painter.rect(
-            rect,
-            radius,
-            style::GROUND.gamma_multiply(0.88),
-            Stroke::new(2.0, badge.tint),
-            StrokeKind::Inside,
-        );
-        badge.tint
-    };
     let id = start.structures.first().map_or("", String::as_str);
-    icons::glyph(id)
-        .tint(ink.gamma_multiply(glyph_opacity))
-        .paint_at(ui, Rect::from_center_size(centre, Vec2::splat(side * 0.68)));
+    let marks = Marks {
+        likely: !start.certain && !start.from_save,
+        in_world: start.from_save,
+        hovered,
+    };
+    let multiple = size.multiple(icon_size, hovered).max(1);
+    let look = icons.structure(id, &start.set);
+    let rect = map_icons::paint(painter, look, &start.set, centre, multiple, marks);
     if hovered {
         let name = start
             .structures
@@ -195,7 +201,7 @@ pub fn structure(
             .map(|s| spyglass::display_name(s))
             .collect::<Vec<_>>()
             .join(" or ");
-        label(painter, centre + Vec2::new(side / 2.0 + 8.0, 0.0), &name);
+        label(painter, Pos2::new(rect.right() + 10.0, centre.y), &name);
     }
 }
 
@@ -434,8 +440,19 @@ mod tests {
         assert_eq!(Size::at(32), Size::Small);
         assert_eq!(Size::at(64), Size::Dot);
         assert_eq!(Size::at(spyglass::MAX_SCALE), Size::Dot);
-        assert!(Size::Dot.reach() < Size::Small.reach());
-        assert!(Size::Small.reach() < Size::Full.reach());
+        let normal = IconSize::Normal;
+        assert!(Size::Dot.reach(normal) < Size::Small.reach(normal));
+        assert!(Size::Small.reach(normal) < Size::Full.reach(normal));
+        assert!(Size::Full.reach(normal) < Size::Full.reach(IconSize::Large));
+    }
+
+    #[test]
+    fn pixel_icons_are_x2_up_close_and_x3_at_large() {
+        assert_eq!(Size::Full.multiple(IconSize::Normal, false), 2);
+        assert_eq!(Size::Full.multiple(IconSize::Normal, true), 3);
+        assert_eq!(Size::Full.multiple(IconSize::Large, false), 3);
+        assert_eq!(Size::Small.multiple(IconSize::Normal, false), 1);
+        assert_eq!(Size::Small.multiple(IconSize::Large, false), 2);
     }
 
     #[test]

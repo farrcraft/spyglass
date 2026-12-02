@@ -13,11 +13,22 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+# The viewer's icon set reader, compiled in from its source, and what it reads with.
+png = "0.18.1"
+resvg = { version = "0.45.1", default-features = false }
+serde_json = "1"
 spyglass-data = { path = "../crates/spyglass-data" }
 spyglass-world = { path = "../crates/spyglass-world" }
 
 [workspace]
 members = ["."]
+
+[[bin]]
+name = "icon_set"
+path = "fuzz_targets/icon_set.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "nbt"

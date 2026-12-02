@@ -1289,20 +1289,13 @@ impl App {
             flip = ui
                 .add(egui::Checkbox::new(&mut all, "").indeterminate(on > 0 && on < ids.len()))
                 .changed();
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-            if let Some(badge) = world.structure_set(ids[0]).map(icons::badge) {
-                let dim = if on > 0 { 1.0 } else { 0.45 };
-                ui.painter().rect(
-                    rect,
-                    egui::CornerRadius::same(5),
-                    badge.fill.gamma_multiply(dim),
-                    egui::Stroke::new(1.0, style::GROUND),
-                    egui::StrokeKind::Inside,
-                );
-                icons::glyph(ids[0])
-                    .tint(badge.ink.gamma_multiply(dim))
-                    .paint_at(ui, rect.shrink(3.0));
-            }
+            let set = world.structure_set(ids[0]).unwrap_or_default();
+            let look = self
+                .icons
+                .chosen(&self.settings.icon_set)
+                .structure(ids[0], set);
+            let opacity = if on > 0 { 1.0 } else { 0.45 };
+            map_icons::show(ui, look, set, 2, opacity);
             ui.label(name);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ids.len() > 1 {

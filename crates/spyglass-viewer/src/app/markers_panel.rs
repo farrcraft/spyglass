@@ -552,6 +552,15 @@ impl App {
                 }
                 for place in &done {
                     ui.horizontal(|ui| {
+                        if place.kind == Kind::Structure {
+                            // Faded, as done things are on the map.
+                            let member = set_member(world, &place.id);
+                            let look = self
+                                .icons
+                                .chosen(&self.settings.icon_set)
+                                .structure(&member, &place.id);
+                            map_icons::show(ui, look, &place.id, 2, markers::DONE_OPACITY);
+                        }
                         let what = match place.kind {
                             Kind::Structure => icons::family_name(&set_member(world, &place.id)),
                             Kind::Biome => spyglass::display_name(&place.id),

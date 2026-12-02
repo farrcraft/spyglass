@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use super::markers_panel::MenuTarget;
 use super::search_panel::Opened;
 use super::*;
+use crate::map_icons::{self, Chosen, IconSize};
 use crate::markers::{DONE_OPACITY, Size};
 use crate::search::Area;
 use crate::style;
@@ -89,7 +90,7 @@ impl App {
         let (portals, portal_hover) = self.draw_portal_layer(ui, &canvas, &frame, world);
         self.draw_found_regions(&canvas, &frame);
         self.draw_area_rect(&canvas, &frame);
-        let pointed = self.draw_marker_layer(ui, &canvas, &frame, world, &session, &spawn);
+        let pointed = self.draw_marker_layer(&canvas, &frame, world, &session, &spawn);
         if pointed.target.is_none()
             && let Some(hover) = &portal_hover
         {

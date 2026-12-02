@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "name": "Pixel",
+  "author": "spyglass",
+  "license": "MIT",
+  "pixelated": true,
+  "sets": {
+    "minecraft:abandoned_camp": "abandoned_camp.png",
+    "minecraft:ancient_cities": "ancient_city.png",
+    "minecraft:buried_treasures": "buried_treasure.png",
+    "minecraft:desert_pyramids": "desert_pyramid.png",
+    "minecraft:end_cities": "end_city.png",
+    "minecraft:igloos": "igloo.png",
+    "minecraft:jungle_temples": "jungle_temple.png",
+    "minecraft:mineshafts": "mineshaft.png",
+    "minecraft:nether_fossils": "nether_fossil.png",
+    "minecraft:ocean_monuments": "ocean_monument.png",
+    "minecraft:ocean_ruins": "ocean_ruins.png",
+    "minecraft:pillager_outposts": "pillager_outpost.png",
+    "minecraft:ruined_portals": "ruined_portal.png",
+    "minecraft:shipwrecks": "shipwreck.png",
+    "minecraft:strongholds": "stronghold.png",
+    "minecraft:swamp_huts": "swamp_hut.png",
+    "minecraft:trail_ruins": "trail_ruins.png",
+    "minecraft:trial_chambers": "trial_chambers.png",
+    "minecraft:villages": "village.png",
+    "minecraft:woodland_mansions": "woodland_mansion.png"
+  },
+  "structures": {
+    "minecraft:bastion_remnant": "bastion_remnant.png",
+    "minecraft:fortress": "nether_fortress.png"
+  }
+}

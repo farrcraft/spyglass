@@ -1,6 +1,6 @@
-//! The viewer's map icons (ADRs 0044 and 0045): a pictogram per structure family, kept as SVG
-//! files in `icons/`, and the colours of the badge it sits on. Glyphs are white strokes that
-//! are tinted to the ink their badge needs.
+//! Structure families and their names, the Classic icon set's pictograms (ADRs 0044 and 0045:
+//! a white-stroke SVG per family in `icons/`, tinted to the ink of the badge it sits on), and
+//! the tool line icons. Which set draws the map is `map_icons`' business (ADR 0084).
 
 use eframe::egui::{self, Color32, ImageSource};
 use spyglass::structure_colour;
@@ -151,9 +151,22 @@ fn find(id: &str) -> Option<&'static Family> {
     FAMILIES.iter().find(|f| name.starts_with(f.prefix))
 }
 
-/// The family icon of structure `id`, e.g. `minecraft:village_taiga`.
-fn family(id: &str) -> (&'static str, &'static [u8]) {
+/// The Classic set's glyph for structure `id`, e.g. `minecraft:village_taiga`: its family's,
+/// or the generic one. The URI for egui, and the SVG file.
+pub fn family(id: &str) -> (&'static str, &'static [u8]) {
     find(id).map_or(UNKNOWN, |f| f.icon)
+}
+
+/// Each family's glyph file name, without `.svg`: what a built-in set's picture of the family
+/// is named too.
+#[cfg(test)]
+pub fn family_files() -> impl Iterator<Item = &'static str> {
+    FAMILIES.iter().map(|f| {
+        f.icon
+            .0
+            .trim_start_matches("bytes://icons/")
+            .trim_end_matches(".svg")
+    })
 }
 
 /// The features the Layers tab offers, each a name and the placed features it marks.
@@ -198,15 +211,6 @@ pub fn feature_name(placed: &str) -> String {
 /// name if no family covers it.
 pub fn family_name(id: &str) -> String {
     find(id).map_or_else(|| spyglass::display_name(id), |f| f.name.to_string())
-}
-
-/// The glyph for structure `id`, to tint and draw.
-pub fn glyph(id: &str) -> egui::Image<'static> {
-    let (uri, bytes) = family(id);
-    egui::Image::new(ImageSource::Bytes {
-        uri: uri.into(),
-        bytes: bytes.into(),
-    })
 }
 
 /// A line icon for a tool or an action (ADR 0085): white strokes in `icons/ui/`, tinted where

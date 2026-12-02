@@ -195,7 +195,9 @@ impl App {
             .iter()
             .map(|(_, text)| painter.layout_no_wrap(text.clone(), font.clone(), style::TEXT))
             .collect();
-        let (swatch, gap, row, pad) = (14.0, 8.0, 20.0, 10.0);
+        // Icons at ×2, as on the map.
+        let (swatch, gap, row, pad) = (map_icons::UNIT * 2.0, 8.0, 28.0, 8.0);
+        let icons = self.icons.chosen(&self.settings.icon_set);
         let width = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + swatch + gap;
         let size = Vec2::new(width + 2.0 * pad, row * rows.len() as f32 + 2.0 * pad - 6.0);
         let frame = Rect::from_min_size(rect.right_bottom() - Vec2::splat(12.0) - size, size);
@@ -210,7 +212,7 @@ impl App {
             let top = frame.top() + pad + row * i as f32;
             let swatch_rect =
                 Rect::from_min_size(Pos2::new(frame.left() + pad, top), Vec2::splat(swatch));
-            paint_swatch(ui, &painter, world, key, swatch_rect);
+            paint_swatch(&painter, &icons, world, key, swatch_rect);
             let colour = if matches!(key, LegendKey::More) {
                 style::MUTED
             } else {
@@ -271,34 +273,27 @@ pub(super) enum LegendKey<'a> {
     More,
 }
 
-/// Paints a legend row's swatch for `key` in `swatch_rect`: a structure's badge, a biome's colour, or
-/// the spawn's marker.
+/// Paints a legend row's swatch for `key` in `swatch_rect`: a structure's icon from `icons`, a
+/// biome's colour, or the spawn's marker.
 pub(super) fn paint_swatch(
-    ui: &egui::Ui,
     painter: &egui::Painter,
+    icons: &Chosen<'_>,
     world: &World,
     key: &LegendKey<'_>,
     swatch_rect: Rect,
 ) {
     match key {
         LegendKey::Structure(id) => {
-            if let Some(badge) = world.structure_set(id).map(icons::badge) {
-                painter.rect(
-                    swatch_rect,
-                    egui::CornerRadius::same(4),
-                    badge.fill,
-                    egui::Stroke::new(1.0, style::GROUND),
-                    egui::StrokeKind::Inside,
-                );
-                icons::glyph(id)
-                    .tint(badge.ink)
-                    .paint_at(ui, swatch_rect.shrink(2.5));
+            if let Some(set) = world.structure_set(id) {
+                let look = icons.structure(id, set);
+                let centre = swatch_rect.center();
+                map_icons::paint(painter, look, set, centre, 2, Default::default());
             }
         }
         LegendKey::Biome(id) => {
             let [red, green, blue] = spyglass::biome_colour(id);
             painter.rect_filled(
-                swatch_rect.shrink(1.5),
+                Rect::from_center_size(swatch_rect.center(), Vec2::splat(12.0)),
                 2.0,
                 Color32::from_rgb(red, green, blue),
             );

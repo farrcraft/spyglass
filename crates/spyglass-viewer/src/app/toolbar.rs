@@ -333,6 +333,9 @@ impl App {
                 style::heading(ui, "Add a game version");
                 self.extract_section(ui);
                 ui.add_space(8.0);
+                style::heading(ui, "Appearance");
+                self.appearance_section(ui);
+                ui.add_space(8.0);
                 style::heading(ui, "Your markers and worlds");
                 self.data_section(ui);
                 ui.add_space(8.0);

@@ -16,7 +16,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - **Top bar** (`app/topbar.rs`, replacing `toolbar.rs`): the app name; the world switcher; the notes chip; the dimension switch (`style::segmented`); the command bar's field, which in this plan only goes to coordinates (the go-to box moves here; [m39-command-bar](m39-command-bar.md) does the rest); Share; the Settings gear.
 - **World switcher** (`app/world_switcher.rs`): one popover for what the Seed box, Copy, Random, Version, the Worlds menu and the Open save menu do today. Pinned seeds and recent seeds come from the user data ([user-data.md](../specs/user-data.md)'s saved and recent worlds: new words, same file). Removing a recent seed is new, in `userdata.rs`. Minecraft worlds list by their level name, with the folder name where two match (D4), launcher, last played, and version. Closing a shown world by changing seed or version answers with a toast and Undo.
 - **Share** merges the Share and Export menus. Each item that can't run says why.
-- **The notices row goes.** Each line moves: load and seed errors to a card on the map; the unchecked-version warning to the world switcher's version and the status bar; a shown world's warnings to the notes chip, which opens World; receipts already moved to toasts in [m39-foundations](m39-foundations.md); problems reading the user data to a toast with Details and to Settings.
+- **The notices row goes.** Each line moves: load and seed errors to a card on the map; the unchecked-version warning to the world switcher's version and the status bar; a shown world's warnings to the notes chip, which opens World; receipts already moved to toasts in [m39-foundations](completed/m39-foundations.md); problems reading the user data to a toast with Details and to Settings.
 - **Rail and panel** (`app/rail.rs`): Layers, Find, Places, Area, World, Keys. Today's tabs map onto them: Search and Locate both under Find (as two views until [m39-layers-and-find](m39-layers-and-find.md)), Markers under Places. World is always there, with an empty state. Clicking the selected item or `[` folds the panel; the fold and width are kept in the settings.
 - **Map edges**: zoom, then the height slider with Surface (moved from Layers › Biomes, S5; it tells why it's greyed), then center on spawn, shown only in the Overworld. The legend's rows hide and show their structure. The scale bar as today.
 - **Loading and blocking errors** (F2): the map keeps its controls and shows a card while a world loads, and a card with the error when it can't draw.
@@ -26,6 +26,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 ## Tasks
 
 - [ ] Top bar and Share.
+- [ ] A test that calls each copy and export handler and checks it answers with a toast, with an `App` built without eframe's creation context (moved from m39-foundations).
 - [ ] World switcher, with pinned, recent (removable) and Minecraft worlds by name.
 - [ ] The notices row's lines re-homed; the row removed.
 - [ ] Rail and foldable panel, World always present, fold and width kept.

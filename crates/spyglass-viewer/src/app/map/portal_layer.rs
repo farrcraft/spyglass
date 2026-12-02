@@ -412,7 +412,7 @@ impl App {
         response.clone().on_hover_ui_at_pointer(|ui| match hover {
             PortalHover::Portal(i) => {
                 let group = &known.groups[*i];
-                ui.strong(capitalise(&group.name));
+                ui.label(style::strong(capitalise(&group.name)));
                 let [x, z] = group.bounds();
                 ui.label(
                     style::mono(format!("x {} to {}, z {} to {}", x[0], x[1], z[0], z[1]))
@@ -438,7 +438,7 @@ impl App {
             PortalHover::Exits(i) => {
                 let link = &links[*i];
                 let group = &known.groups[link.group];
-                ui.strong(format!("Where {} aims", group.name));
+                ui.label(style::strong(format!("Where {} aims", group.name)));
                 if let Some(([x, z], radius)) = link.exits {
                     ui.label(
                         style::mono(format!(
@@ -597,7 +597,7 @@ impl App {
             .show(ui.ctx(), |ui| {
                 ui.set_width(360.0);
                 ui.horizontal(|ui| {
-                    ui.strong(format!("Link area for {}", group.name));
+                    ui.label(style::strong(format!("Link area for {}", group.name)));
                     if ui.small_button("Hide").clicked() {
                         clear = true;
                     }

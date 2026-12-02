@@ -514,9 +514,9 @@ fn many_seeds(ui: &mut egui::Ui, results: &[AreaStatistics]) -> Option<i64> {
         .num_columns(3)
         .striped(true)
         .show(ui, |ui| {
-            ui.strong("Seed");
-            ui.strong("Largest biome");
-            ui.strong("Structures");
+            ui.label(style::strong("Seed"));
+            ui.label(style::strong("Largest biome"));
+            ui.label(style::strong("Structures"));
             ui.end_row();
             for stats in results.iter().take(ROWS_SHOWN) {
                 if ui

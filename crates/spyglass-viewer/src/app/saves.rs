@@ -110,13 +110,13 @@ impl App {
              extract a bundle for you. That needs Java.",
         );
         ui.add_space(12.0);
-        ui.strong("Where to keep game data");
+        ui.label(style::strong("Where to keep game data"));
         self.bundles_folder_choice(ui);
         if let Err(e) = &self.bundles {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
         ui.add_space(12.0);
-        ui.strong("Game version");
+        ui.label(style::strong("Game version"));
         self.extract_section(ui);
         ui.add_space(12.0);
         ui.horizontal(|ui| {

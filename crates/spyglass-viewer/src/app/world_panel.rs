@@ -32,7 +32,11 @@ impl App {
             Section::new(part.id(), part.title()).summary(world_summary(details, part))
         };
         let mut go: Option<(Dimension, [i32; 2])> = None;
-        ui.label(egui::RichText::new(&report.save.name).strong());
+        ui.label(
+            egui::RichText::new(&report.save.name)
+                .family(style::semibold())
+                .strong(),
+        );
         style::hint(ui, &report.save.dir.display().to_string());
         ui.add_space(4.0);
 
@@ -130,7 +134,11 @@ impl App {
                 for dimension in &details.dimensions {
                     let d = dimension.dimension;
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new(d.name()).strong());
+                        ui.label(
+                            egui::RichText::new(d.name())
+                                .family(style::semibold())
+                                .strong(),
+                        );
                         let (text, colour) = if dimension.answerable {
                             ("answered", style::GOOD)
                         } else {

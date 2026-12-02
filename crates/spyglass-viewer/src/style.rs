@@ -4,8 +4,11 @@
 
 use std::collections::BTreeSet;
 
+use std::sync::Arc;
+
 use eframe::egui::{
-    self, Color32, CornerRadius, FontId, Margin, RichText, Shadow, Stroke, Theme, Vec2,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, RichText,
+    Shadow, Stroke, TextStyle, Theme, Vec2,
 };
 
 /// Behind everything: the map's surround and text fields.
@@ -77,8 +80,10 @@ pub const QUERY_NUMBER: Color32 = Color32::from_rgb(0x7f, 0xd4, 0xc8);
 const BUTTON_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 
 pub fn apply(ctx: &egui::Context) {
+    ctx.set_fonts(fonts());
     ctx.set_theme(Theme::Dark);
     ctx.style_mut_of(Theme::Dark, |style| {
+        style.text_styles = text_styles();
         let spacing = &mut style.spacing;
         spacing.item_spacing = Vec2::new(8.0, 6.0);
         spacing.button_padding = BUTTON_PADDING;
@@ -140,6 +145,99 @@ pub fn apply(ctx: &egui::Context) {
             state.expansion = 0.0;
         }
     });
+}
+
+/// The interface's typeface, Inter, and its SemiBold, and the monospace one for numbers,
+/// JetBrains Mono (ADR 0085). egui's own fonts stay behind each as fallbacks, for glyphs ours
+/// don't have.
+const INTER: &str = "Inter";
+const INTER_SEMIBOLD: &str = "Inter SemiBold";
+const MONO: &str = "JetBrains Mono";
+
+/// The font family for SemiBold text: headings, titles, labels and `strong`. egui reads no
+/// weight axis, so each weight is a family of its own.
+pub fn semibold() -> FontFamily {
+    FontFamily::Name(INTER_SEMIBOLD.into())
+}
+
+/// egui's fonts with ours in front.
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    for (name, bytes) in [
+        (INTER, &include_bytes!("../fonts/Inter-Regular.ttf")[..]),
+        (
+            INTER_SEMIBOLD,
+            &include_bytes!("../fonts/Inter-SemiBold.ttf")[..],
+        ),
+        (
+            MONO,
+            &include_bytes!("../fonts/JetBrainsMono-Regular.ttf")[..],
+        ),
+    ] {
+        fonts
+            .font_data
+            .insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+    }
+    let proportional = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let in_front = |first: &str, rest: &[String]| {
+        std::iter::once(first.to_owned())
+            .chain(rest.iter().cloned())
+            .collect::<Vec<_>>()
+    };
+    fonts
+        .families
+        .insert(FontFamily::Proportional, in_front(INTER, &proportional));
+    fonts
+        .families
+        .insert(semibold(), in_front(INTER_SEMIBOLD, &proportional));
+    let monospace = fonts
+        .families
+        .get(&FontFamily::Monospace)
+        .cloned()
+        .unwrap_or_default();
+    fonts
+        .families
+        .insert(FontFamily::Monospace, in_front(MONO, &monospace));
+    fonts
+}
+
+/// A title: a dialog's or the first-run card's.
+pub const TITLE: &str = "title";
+/// A label over a group of controls: small, SemiBold capitals.
+pub const LABEL: &str = "label";
+
+/// The type scale (the viewer design's visual system): screens ask for one of these styles,
+/// never a size.
+fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
+    [
+        (TextStyle::Name(TITLE.into()), FontId::new(20.0, semibold())),
+        (TextStyle::Heading, FontId::new(15.0, semibold())),
+        (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
+        (
+            TextStyle::Button,
+            FontId::new(13.0, FontFamily::Proportional),
+        ),
+        (
+            TextStyle::Small,
+            FontId::new(12.0, FontFamily::Proportional),
+        ),
+        (TextStyle::Name(LABEL.into()), FontId::new(11.0, semibold())),
+        (
+            TextStyle::Monospace,
+            FontId::new(12.5, FontFamily::Monospace),
+        ),
+    ]
+    .into()
+}
+
+/// Text in SemiBold, in the text color: what egui's `strong` should be. egui's own only
+/// brightens the color.
+pub fn strong(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(semibold()).color(TEXT)
 }
 
 /// Space between a panel's sections, split around the rule above each.
@@ -270,9 +368,15 @@ pub fn section(
             ui.painter()
                 .add(egui::Shape::convex_polygon(points, colour, Stroke::NONE));
             let title = ui.add(
-                egui::Label::new(RichText::new(section.title).size(14.5).strong().color(TEXT))
-                    .sense(egui::Sense::click())
-                    .selectable(false),
+                egui::Label::new(
+                    RichText::new(section.title)
+                        .size(14.5)
+                        .family(semibold())
+                        .strong()
+                        .color(TEXT),
+                )
+                .sense(egui::Sense::click())
+                .selectable(false),
             );
             if was_folded && !section.summary.text.is_empty() {
                 let colour = if section.summary.warns { WARN } else { MUTED };
@@ -315,6 +419,7 @@ pub fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text.to_uppercase())
             .size(11.0)
+            .family(semibold())
             .strong()
             .extra_letter_spacing(0.8)
             .color(MUTED),

@@ -85,7 +85,7 @@ pub(super) fn tab_row(
                 ui.spacing_mut().item_spacing.x = 5.0;
                 let text = egui::RichText::new(name).size(13.5);
                 let text = if selected {
-                    text.strong().color(style::TEXT)
+                    text.family(style::semibold()).strong().color(style::TEXT)
                 } else {
                     text.color(style::MUTED)
                 };
@@ -383,7 +383,7 @@ impl App {
         match &self.found {
             Some(Ok(found)) => {
                 let [x, y, z] = found.from;
-                ui.strong(found.target.name());
+                ui.label(style::strong(found.target.name()));
                 ui.label(egui::RichText::new(format!("from {x} {y} {z}")).color(style::MUTED));
                 ui.add_space(4.0);
                 if found.nearest.is_empty() {

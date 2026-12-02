@@ -233,9 +233,13 @@ impl App {
         } else {
             let ready =
                 matches!(parsed, Some(Ok(q)) if q.find_dimension().is_none()) && options.is_ok();
-            let button =
-                egui::Button::new(egui::RichText::new("Search").strong().color(style::GROUND))
-                    .fill(style::ACCENT);
+            let button = egui::Button::new(
+                egui::RichText::new("Search")
+                    .family(style::semibold())
+                    .strong()
+                    .color(style::GROUND),
+            )
+            .fill(style::ACCENT);
             if ui
                 .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))
                 .inner
@@ -568,9 +572,13 @@ impl App {
                 .shown
                 .as_ref()
                 .map(|s| (s.session.seed(), s.session.world().dimension_kind()));
-            let button =
-                egui::Button::new(egui::RichText::new("Find").strong().color(style::GROUND))
-                    .fill(style::ACCENT);
+            let button = egui::Button::new(
+                egui::RichText::new("Find")
+                    .family(style::semibold())
+                    .strong()
+                    .color(style::GROUND),
+            )
+            .fill(style::ACCENT);
             let ready = query.is_some() && shown.is_some();
             if ui
                 .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))

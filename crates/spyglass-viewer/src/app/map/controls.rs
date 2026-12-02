@@ -307,7 +307,7 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
     style::overlay().show(ui, |ui| {
         ui.set_max_width(460.0);
         ui.horizontal(|ui| {
-            ui.strong(&opened.title);
+            ui.label(style::strong(&opened.title));
             ui.label(style::mono(opened.seed.to_string()).color(style::MUTED));
             if ui.small_button("Copy seed").clicked() {
                 ui.ctx().copy_text(opened.seed.to_string());
@@ -343,7 +343,13 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
                 };
                 ui.add_sized(
                     egui::vec2(40.0, 16.0),
-                    egui::Label::new(egui::RichText::new(mark).size(11.5).strong().color(colour)),
+                    egui::Label::new(
+                        egui::RichText::new(mark)
+                            .size(11.5)
+                            .family(style::semibold())
+                            .strong()
+                            .color(colour),
+                    ),
                 )
                 .on_hover_text(what);
                 ui.add(

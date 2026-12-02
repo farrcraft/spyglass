@@ -15,6 +15,7 @@ impl App {
             ui.label(
                 egui::RichText::new("spyglass")
                     .size(15.0)
+                    .family(style::semibold())
                     .strong()
                     .color(style::TEXT),
             )

@@ -26,8 +26,9 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 ## Tasks
 
 - [x] Tokens in `style.rs`, and every color outside it moved in.
-- [ ] Fonts embedded, named text styles, every screen's sizes switched to styles.
-- [ ] Decide the line icons' source (our own, or Lucide under ISC) in the ADR below, and add the SVGs.
+- [x] Fonts embedded and named text styles; bold text in real SemiBold.
+- [ ] Every screen's hand-set sizes (`.size(n)`, 32 of them) switched to the named styles.
+- [x] Decide the line icons' source in the ADR below (our own), and add the SVGs.
 - [ ] Widgets: buttons, switch, segmented, pill, info, progress.
 - [ ] `enabled_or` and `Reason`; every `add_enabled` moved to it, with a reason; the clippy rule.
 - [ ] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors and save notes.
@@ -46,10 +47,12 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 
 ## Durable outputs
 
-- [ ] ADR: the viewer's typefaces (Inter, JetBrains Mono, embedded, OFL) and line icons (source and license), and how their licenses ship in release archives.
+- [x] ADR: the viewer's typefaces (Inter, JetBrains Mono, embedded, OFL) and line icons (source and license), and how their licenses ship in release archives.
 - [ ] [viewer-design.md](../specs/viewer-design.md): the visual system and feedback sections marked as built.
-- [ ] Release archives carry the fonts' OFL texts beside the other notices.
+- [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: fonts in ([ADR 0085](../adr/0085-viewer-typefaces-and-line-icons.md)). egui's `RichText::strong` only brightens the color, so bold text goes through `style::strong` and the `Inter SemiBold` family. The 30 line icons are in `icons/ui/`; their Rust names come with the first screen that draws them. Release archives gain `FONT-LICENSES.txt`.
 
 - 2026-12-01: tokens kept today's names where the meaning held (`MUTED` is the spec's Text 2, `GOOD` its Certain, `BORDER` its Line strong) and added `LINE`, `FAINT`, `LIKELY` and `IN_WORLD`, so screens didn't churn. Colors computed from data (biome, structure and marker colors) stay where they're computed; only fixed colors moved, under a "what the map draws" heading in `style.rs`. A test checks every text color's contrast on every background.

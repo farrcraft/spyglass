@@ -395,7 +395,7 @@ pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: boo
         Picked::Feature(f) => describe_feature(ui, f),
         Picked::Container(mark) => describe_container(ui, mark),
         Picked::Hit(hit) => {
-            ui.strong(&hit.what);
+            ui.label(style::strong(&hit.what));
             let y = hit.y.map_or("~".to_string(), |y| y.to_string());
             ui.label(style::mono(format!(
                 "{} {y} {} · {} blocks away",
@@ -409,7 +409,7 @@ pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: boo
             }
         }
         Picked::Match(m) => {
-            ui.strong(&m.what);
+            ui.label(style::strong(&m.what));
             ui.label(style::mono(format!("{}, {}", m.at[0], m.at[1])));
             ui.label(egui::RichText::new(&m.constraint).color(style::MUTED));
             if !m.certain {
@@ -418,9 +418,9 @@ pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: boo
         }
         Picked::Marker(m) => {
             if m.name.is_empty() {
-                ui.strong("Marker");
+                ui.label(style::strong("Marker"));
             } else {
-                ui.strong(&m.name);
+                ui.label(style::strong(&m.name));
             }
             ui.label(style::mono(format!("{}, {}", m.x, m.z)));
             ui.label(egui::RichText::new("Click to edit").color(style::MUTED));
@@ -436,7 +436,7 @@ pub(super) fn describe_structure(ui: &mut egui::Ui, start: &StructureStart) {
         .iter()
         .map(|s| spyglass::display_name(s))
         .collect();
-    ui.strong(names.join(" or "));
+    ui.label(style::strong(names.join(" or ")));
     ui.label(style::mono(format!(
         "{x}, {z} · chunk {}, {}",
         start.chunk[0], start.chunk[1]
@@ -456,7 +456,7 @@ pub(super) fn describe_structure(ui: &mut egui::Ui, start: &StructureStart) {
 
 /// The spawn's tooltip: where the game's spawn search starts, and what decides it.
 pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
-    ui.strong("World spawn");
+    ui.label(style::strong("World spawn"));
     let [cx, cz] = origin.chunk;
     ui.label(format!(
         "The game's spawn search starts in chunk {cx}, {cz}; the spawn is in the 11 × 11 \
@@ -473,7 +473,7 @@ pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
 /// A feature's tooltip: which, where, and how sure.
 pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
     let [x, y, z] = f.position;
-    ui.strong(icons::feature_name(&f.feature));
+    ui.label(style::strong(icons::feature_name(&f.feature)));
     ui.label(style::mono(format!("{x} {y} {z}")));
     ui.label(egui::RichText::new(&f.feature).color(style::MUTED));
     if f.certain {
@@ -493,7 +493,7 @@ pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
 pub(super) fn describe_container(ui: &mut egui::Ui, mark: &LootMark) {
     let c = &mark.container;
     let [x, y, z] = c.position;
-    ui.strong(spyglass::display_name(&c.holder));
+    ui.label(style::strong(spyglass::display_name(&c.holder)));
     ui.label(style::mono(format!("{x} {y} {z}")));
     let by = match &c.source {
         spyglass::ContainerSource::Structure(id) | spyglass::ContainerSource::Feature(id) => {

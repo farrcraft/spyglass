@@ -1,0 +1,232 @@
+# Viewer design
+
+Status: draft. The design the viewer is moving to, part by part (see the [roadmap](../roadmap/README.md)). Where this spec and the viewer differ, the viewer hasn't caught up yet; where they should differ, change this spec in the same change. Icon sets are [ADR 0084](../adr/0084-map-icon-sets.md); the viewer's user data file is [user-data.md](user-data.md) and doesn't change with this design.
+
+The goal: the viewer looks good, feels polished, and is easy to understand and use.
+
+## Principles
+
+1. **The map is the product.** Chrome recedes. Map controls live on the map's edges, the panel folds to a rail, and color is saved for what's on the map.
+2. **One home for each thing.** Every setting has exactly one place, chosen by what it's about: which world, the map's layers, finding, places, an area.
+3. **Say it once, plainly.** One word per idea. Labels short enough to scan. The why sits behind an "i" or a hover, never in a paragraph under every control.
+4. **Every action answers.** Copies, exports and deletions confirm in one place, a toast, with Undo where something was removed. Long jobs show progress and can be stopped. A control that's off says why, on the control.
+5. **Show what's possible.** A command bar finds anything, empty states teach the next step, and shortcuts are one key away.
+
+The design must pass these tests:
+
+- A first-time user gets game data, finds a village near spawn and marks it, without reading a hint.
+- Every action answers: a copy, an export, a deletion or a long job shows that it happened.
+- A control that's off says why, on the control.
+- Each idea has one name and one home.
+- The panel folds away, leaving the map the whole window but the top and status bars.
+- Nothing needs reading a paragraph to use.
+
+## Vocabulary
+
+| Idea                                                             | Word                                                   | Not                                                 |
+| ---------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- |
+| A seed and version the user named to keep                        | **pinned seed** (Pin, Unpin)                           | saved world, Worlds › Saved                         |
+| A seed and version shown lately                                  | **recent**                                             |                                                     |
+| A Minecraft save folder                                          | **Minecraft world**, or the world's name               | save, Open save…                                    |
+| A structure the user's world has generated                       | **In your world**                                      | Saved                                               |
+| How sure an answer is                                            | **Certain**, **Likely**, **No**                        | Candidate, Possible, Met, Maybe, \*                 |
+| Deciding structures with terrain (map, Find, and search default) | **Check with terrain**                                 | Confirm with terrain                                |
+| Places marked done, dimmed on the map                            | **Done**                                               | Done things, Show done things on the map            |
+| Locating, finding in a seed, searching seeds                     | **Find** › Nearest, In this seed, Seeds                | Locate tab, Search tab                              |
+| A game version's data on disk                                    | **game version**                                       | bundle (the docs keep "bundle" for the CLI and API) |
+| The line that opens a view in another spyglass                   | **view link**                                          | view text                                           |
+| Biomes, items and structures in text the user types              | **ids** (`minecraft:diamond`), with autocomplete names | display names in typed text                         |
+| Biomes, items and structures the viewer shows                    | **names** (Diamond), the id on hover                   | bare ids such as "plains"                           |
+| A block position                                                 | `x 352  z −144` (`x y z` with a height), monospace     | `352, -144`, `x ~ z`, `bx bz`                       |
+| A position copied for the game                                   | `352 ~ -144`, ready for `/tp`                          |                                                     |
+| Spelling                                                         | American: center, color                                | centre, colour                                      |
+
+Typed text uses ids because the user types what they'd type in a game command. Query syntax is unchanged ([search.md](search.md)).
+
+## Layout
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ spyglass │ [World switcher ▾] [notes] [Overworld|Nether|End]  [ Command bar ] Share ⚙ │  top bar, 52
+├────┬────────────────┬────────────────────────────────────────────────────────┤
+│rail│ panel          │ map                                      zoom ▢ ┐      │
+│ 68 │ 328, folds     │                                          height │      │
+│    │ away           │                                          spawn  ┘      │
+│    │                │                                                         │
+│    │                │ scale                                         legend    │
+├────┴────────────────┴────────────────────────────────────────────────────────┤
+│ x 176  y 64  z −176 · chunk 11, −11 · ■ Lush caves      drawing · terrain checked · ? │  status, 30
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Top bar**, left to right: the app name; the **world switcher**; a **notes** chip when the shown Minecraft world has warnings, which opens the World panel; the **dimension** switch; the **command bar**, centered; **Share**; **Settings** (a gear). Nothing else. Errors and receipts never add a row under it.
+- **Rail**: Layers, Find, Places, Area, World, and Keys at the bottom. Icons with a label under each. Always the same five panels in the same places. The selected one has an accent bar; Find shows its result count, Places its marker count, World its notes count. Clicking the selected panel folds it away ( `[` does too).
+- **Panel**: 328 wide by default, resizable from 280 to 460. A header with the panel's name and its one or two actions. Groups inside, each with a small uppercase title, a summary when folded, and its folds kept in the settings.
+- **Map**: fills the rest. Its controls float on its edges (below).
+- **Status bar**: what's under the pointer (position, chunk, biome, and a flower when flowers are on); then, on the right, work in progress ("Drawing, 31 tiles left"), whether terrain checking is on, and **? Shortcuts**.
+
+At 640 × 400, the smallest window, the command bar shrinks to an icon and the panel starts folded.
+
+## Top bar
+
+### World switcher
+
+A button showing what's on the map: a seed icon and the seed in monospace, or a world icon and a Minecraft world's name, then the game version. It opens a popover:
+
+- **Seed** (a number or any text, applied on Enter), with **Copy** and **Random**, and **Game version**, a list of the versions on this computer plus "Get another version…", which opens Settings › Game versions.
+- **Pinned seeds**: name, seed, version and marker count. Pinning happens in Places.
+- **Recent**: seed, version and when; each can be removed.
+- **Your Minecraft worlds**: a filter, then each world's name (its folder name too when two match), launcher, when it was last played, and its version, marked when there's no game version for it yet ("26.1 · get it"). **Open a world folder…** at the end.
+
+Changing the seed or version while a Minecraft world is shown closes it, and a toast says so with **Undo**.
+
+### Command bar
+
+`Ctrl K`, or a click, focuses it. As the user types it lists, in groups:
+
+- **Go to**: `x z` or `x y z` moves the map there (`G` focuses the bar with this hint).
+- **Find nearest**: structures, features, biomes, and the Loot item, from the view's center. Enter runs it in Find › Nearest.
+- **Layers**: show or hide a structure, highlight a biome, turn a layer on.
+- **Actions**: copy the seed, copy the view link, get a game version, open a Minecraft world, open Settings.
+- **Seed search examples**: the presets of Find › In this seed.
+
+Arrow keys choose, Enter runs, Esc closes. The right-click menu's **Find nearest from here…** opens the bar aimed from that block.
+
+### Share
+
+One menu for sharing and exporting: **Copy view link**, a line saying a view link pasted on the map opens it, **Save as image…** with **Include markers**, and **Copy as a spyglass command**. An item that can't run yet says why ("Nothing to save until the map draws"). Each answers with a toast.
+
+## Panels
+
+### Layers
+
+Groups, in this order. A group's summary says what in it is on when folded ("3 on · 19 in view", "Relief", "Off", "Zoom to 1:4").
+
+1. **Structures**, open by default: a filter; one row per family with a checkbox (mixed when some kinds are on), its icon, its name, a kinds disclosure ("2 of 5 kinds") and the count in view; the first rows, then "Show all 19". Then **Check with terrain**, a switch with an "i".
+2. **Biomes**: highlighted biomes as chips, "+ Highlight a biome", **Show tied cells**.
+3. **Terrain and caves**: relief shading, ore veins, noise caves, carvers and ravines, surface biomes.
+4. **Features and loot**: the five feature kinds, **Containers**, and **Ring those holding** an item id.
+5. **Flowers**: bone meal flowers and the flower key, as today.
+6. **Overlays**: world spawn, slime chunks, generated chunks (and by time played), **Done**.
+
+Rows are switches for layers and checkboxes for picking structures. A layer past its zoom limit keeps its state and shows a "Zoom to 1:N" pill ([zoom limits](render.md)). A layer that can't show here says why in its row ("Open a Minecraft world"). Explanations live behind each row's "i", not under it.
+
+The height the map is drawn at is no longer in Layers: it's the map's height slider.
+
+### Find
+
+A three-way switch at the top: **Nearest**, **In this seed**, **Seeds**. The Find rail item shows the active mode's result count.
+
+- **Nearest**: **Nearest** (a list of structures, features, biomes and the Loot item, with their icons), **From** (the view's center, or **Pick…** a block on the map), and **Find nearest**. Results are numbered rows, `x z`, distance, and Certain or Likely, numbered pins on the map to match. When Minecraft's `/locate` would answer differently from the nearest, a line says which one it gives. **Clear**. A running find can be stopped.
+- **In this seed**: the query editor (ids, with autocomplete), **Examples**, options, and **Find**. Results as today, with Previous and Next (`P`, `N`).
+- **Seeds**: the query editor; options as one summary line ("Keep the best 20 · stop after 60 s · all seeds · terrain checked") with **Edit**; **Search seeds**. While it runs: a progress bar, the seeds looked at and the rate, and **Stop**. After: what it did ("Looked at 189,431 seeds in 45 s · 1,588 fit · stopped by you"), **Search again** and **Continue**. Results: rank, seed, and the score with a bar. Up and down move through them.
+
+The **query editor** completes ids as the user types (Tab accepts), shows each completion's name, and marks errors on their line. A button that's off says why beside it ("Line 2: `minecraft:cherry_grov` isn't a biome").
+
+The **hit card** on the map, for a seed or a match: rank ("#1 of 20"), the seed, Previous, Next and close; one row per condition with Certain, Likely or No; **Copy seed**, **Pin**.
+
+Search options **Check with terrain** follows the map's setting unless the user changes it for this search.
+
+### Places
+
+- **This seed**: **Pin** (with a name), or, when pinned, its name and **Unpin**. Pinned seeds wait in the world switcher.
+- **Markers**, with **+ Marker** (`M`): color, name (or "Unnamed"), `x z`. Clicking goes there; the editor opens on the map.
+- **Portals**: the Nether portal markers, with whether each links.
+- **Done**: what's marked done, with its icon, faded.
+
+The **marker editor** opens beside the marker: name, eight colors (named on hover), Pin or Nether portal (with its height, axis and size), Done, **Delete**, **Copy /tp**. Deleting answers with a toast and **Undo**.
+
+Empty states invite the next step: "No markers in this seed yet", **Add at the center**, "or press M over the map".
+
+### Area
+
+**Count in**: Visible map or Rectangle (Shift-drag on the map, from any panel; the rectangle shows whichever panel is open). **For**: This seed, Pinned, or Results. **What to count**: biomes (at the map's height), the structures on the map, slime chunks, and the largest patches of biomes, chosen as chips. **Detail**: how fine the grid is ("Fine · every 16 blocks"). **Count** is the panel's main action; **Copy command** is in its header. Biome results are bars in each biome's color, with names.
+
+### World
+
+Always in the rail. With no Minecraft world shown, it invites opening one. With one shown:
+
+1. The world's name, launcher and seed; where the map is and **Go to player**.
+2. **How spyglass answers here**: each dimension, its chunks generated, and **Exact** or why not.
+3. **Notes**: each warning as a short sentence, the serious ones first.
+4. **From the world**: seed (Copy), player (Go), spawn (Go), structures.
+5. Folded: **Data packs**, and **Where each answer comes from** (the file and field behind each value, today's detail).
+
+## Map
+
+- **Top right**: zoom (+, the scale, −), then the **height slider** (the y the map is drawn at, with a **Surface** button), then **center on the world spawn** (Overworld only).
+- **Bottom right**: the **legend**, each structure family with its icon and count in view; clicking a row hides or shows it. Under it, the certainty key (Certain, Likely).
+- **Bottom left**: the scale bar.
+- **Hover card**: what's under the pointer, with its icon, Certain or Likely, `x z`, its distance from the view's center, and "Right-click to mark it done, add a marker or copy it".
+- **Loading**: the map keeps its controls, shows "Loading 26.3 for seed 12345…" in a card, and fills in as tiles arrive. It's never blank.
+- **Toasts**: bottom center over the map, one at a time, newest wins. Never move the layout.
+- **Right-click menu**: the block (`x z` and its biome); **Find nearest from here…** (`F`), **Add a marker** (`M`), **Add a Nether portal**; then **Center here**, **Copy coordinates** (`Ctrl C`). On something: **Mark done** (`D`), **Edit marker**, **Delete marker**, **Show its link area**. Keys are shown beside items.
+
+Markers on the map keep their meaning in every icon set ([ADR 0084](../adr/0084-map-icon-sets.md)): **Certain** as drawn, **Likely** muted in a dashed ring, **In your world** with a blue corner, **Done** faded.
+
+## Feedback
+
+- **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
+- **Off controls say why**, beside or on hover, every time.
+- **Progress** has one look: a thin bar, what's happening, and **Stop**. Seed search, find in a seed, nearest, area counts, best flower height, getting a game version.
+- **Confirmation** only for what Undo can't bring back: forgetting a pinned seed's markers, removing a game version.
+
+## Keyboard
+
+| Keys       | Does                                  |
+| ---------- | ------------------------------------- |
+| `Ctrl K`   | Focus the command bar                 |
+| `G`        | Go to coordinates                     |
+| `M`        | Add a marker at the pointer           |
+| `F`        | Find nearest from the pointer         |
+| `D`        | Mark the thing under the pointer done |
+| `N`, `P`   | Next, previous result                 |
+| Arrows     | Move the map                          |
+| `+`, `−`   | Zoom                                  |
+| Shift-drag | Count a rectangle                     |
+| `Ctrl V`   | Open a pasted view link               |
+| `[`        | Fold or unfold the panel              |
+| `?`        | Show this list                        |
+
+Map keys work when no text field has focus. The **Keys** rail item and `?` open the list.
+
+## First run and Settings
+
+**First run**, before any game version: a welcome card over a blurred map. "Welcome to spyglass", one line on what it does, and step 1, **Get a game version**: what happens (Minecraft's server from Mojang, about 60 MB, read on this computer with Java, about a minute), the version (latest release first), **Get 26.3**, whether Java was found, where it's saved (**Change**), and "Already have game data? Choose its folder". While it runs: a progress bar, each step with a check as it finishes, **Cancel**, and three things to try when it's ready.
+
+**Settings** is a dialog with sections down the left:
+
+- **Game versions**: get another version (with whether this build was checked against it), and the versions on this computer, each with Release, Pre-release or Snapshot, Checked or Not checked, and **Remove**; one being fetched shows its progress and **Stop**. The game data folder and **Change…**.
+- **Appearance**: **Map icons** (Pixel, Classic, and sets from the icon sets folder, [ADR 0084](../adr/0084-map-icon-sets.md)), **Icon size on the map** (Normal, Large).
+- **Your markers and seeds**: where they're kept, Export, Import.
+- **Keyboard**: the list above.
+- **About**.
+
+## Visual system
+
+The viewer's charcoal and amber stay; what changes is a type scale, one control height and color held back for meaning. All colors are named in `style.rs` and nowhere else.
+
+| Token         | Value     | Use                                          |
+| ------------- | --------- | -------------------------------------------- |
+| Ground        | `#0f1012` | behind the map, text fields                  |
+| Panel         | `#17181b` | top bar, rail, panel, status bar, dialogs    |
+| Surface       | `#1f2024` | controls, cards                              |
+| Raised        | `#282a2f` | hover, selected                              |
+| Line          | `#2a2c31` | rules between groups                         |
+| Line strong   | `#3a3d43` | control outlines                             |
+| Text          | `#ececee` |                                              |
+| Text 2        | `#a9acb3` | labels                                       |
+| Text 3        | `#868a92` | hints (4.9:1 on Panel)                       |
+| Amber         | `#e8a94c` | the main action, selection; never decoration |
+| Certain       | `#7fd69a` |                                              |
+| Likely        | `#e8c36a` |                                              |
+| In your world | `#7db4f5` |                                              |
+| Warning       | `#f0c070` |                                              |
+| Error         | `#f2867d` |                                              |
+
+- **Type**: Inter for the interface, JetBrains Mono for numbers (seeds, coordinates, scores). Title 20/650, heading 15/650, body 13/400, small 12/400, label 11/650 uppercase with 0.07em tracking, mono 12.5.
+- **Controls**: 32 high, 26 small; corners 8 (controls), 10 (floating cards), 12 (popovers, dialogs). Spacing on a 4-pixel grid.
+- **Buttons**: one **primary** per panel or dialog (amber, dark text): Search seeds, Find, Find nearest, Count, Get. Others are secondary (outlined), ghost (text) or danger (red text).
+- **Switches** turn things on; **checkboxes** pick things.
+- **Icons**: pixel art for Minecraft things (structures, seeds, worlds), from the chosen icon set; line icons for tools and actions (search, share, settings, rail items). The two never mix in one control.
+- **Contrast**: text at least 4.5:1 on its background; things told apart by color also differ in lightness or shape.

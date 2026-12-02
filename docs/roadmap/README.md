@@ -44,6 +44,7 @@ The milestones build toward the goals in the [README](../../README.md#goals): co
 | 36  | [Area statistics](completed/36-area-statistics.md)                                    | Biome shares, patches and structure counts over an area, for many seeds.   | Completed   |
 | 37  | [1.21 versions](37-1-21-versions.md)                                                  | 1.21.1 and the last 1.21 release, from obfuscated jars.                    | Planned     |
 | 38  | [Features in biomes](completed/38-features-in-biomes.md)                              | Features in a biome, such as a shallow dungeon on a mushroom island.       | Completed   |
+| 39  | [Viewer experience](39-viewer-experience.md)                                          | A viewer that looks good, feels polished and is easy to use; icon sets.    | Planned     |
 
 ## Follow-ups
 

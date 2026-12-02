@@ -1,0 +1,53 @@
+# m39. Foundations
+
+- Status: Draft
+- Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
+- Started: —
+- Completed: —
+
+## Goal
+
+The pieces every later plan builds with: the visual system, line icons, toasts, one progress style, reasons on every control that's off, and the certainty words and marks. Screens keep their layout in this plan; they take on the new look and feedback. Covers findings H1 (in part), H2, H4, L2, F1, F3 and F5 (progress) of the milestone, and its exit criteria on toasts and on reasons.
+
+## Approach
+
+Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its [feedback](../specs/viewer-design.md#feedback) section. All in `spyglass-viewer`; no library changes.
+
+- **Tokens.** `style.rs` keeps its role as the only place colors are named ([style.rs](../../crates/spyglass-viewer/src/style.rs)'s rule), with the spec's values. New names: `TEXT_2`, `TEXT_3`, `LINE_STRONG`, `CERTAIN`, `LIKELY`, `IN_WORLD`. The colors defined outside it today move in: the query editor's id and number colors, the map's hatch and empty colors, the portal, container and pin colors.
+- **Type.** Inter (Regular, SemiBold) and JetBrains Mono (Regular), static TTFs embedded with `include_bytes!` from `crates/spyglass-viewer/fonts/`, with their OFL texts. egui doesn't read variable-font weights, so each weight is its own `FontFamily::Name`. Named `TextStyle`s for title, heading, body, small, label and mono, so screens ask for a style, never a size.
+- **Line icons.** About 25 tool icons (rail items, search, share, settings, copy, close, chevrons, pin, folder) as SVGs in `crates/spyglass-viewer/icons/ui/`, drawn by the existing loader ([ADR 0045](../adr/0045-viewer-icons-are-svgs.md)), tinted like today's glyphs.
+- **Widgets** in `style.rs`: `button(kind)` for primary, secondary, ghost and danger; `switch`; `segmented` (the dimension switch, Find's modes, Area's choices); `pill`; `info` (an "i" whose hover holds the explanation a hint line gives today); `progress` (a thin bar, a line of what's happening, Stop).
+- **Reasons.** `style::enabled_or(ui, Option<Reason>, add)`: disabled with the reason on hover, or beside the control where the spec says so. `Reason` can't be empty. `clippy.toml` disallows `egui::Ui::add_enabled` and `add_enabled_ui` in the viewer, with the helper's one use under `#[expect]`, so every disabled control goes through it ([ADR 0068](../adr/0068-float-functions-and-more-clippy-lints.md) set up `disallowed-methods`).
+- **Toasts.** `app/toast.rs`: a `Toasts` queue of `Toast { text, kind, action }`, where `kind` is done, info or failure, and `action` is Undo (with what to restore), Show (a path) or Details (text). One shows at a time, bottom center over the map, for 4 seconds, 8 with Undo. Every copy and export answers through it (F1), and the receipts of the notices row (export results, copied commands, import and export notes) move to it. Errors that block the map stay in the notices row until [m39-shell](m39-shell.md) gives them the map card.
+- **Progress.** Seed search, find in a seed, the area count and best flower height use `style::progress`. Locate and getting a game version gain Stop in later plans; this plan gives them the same look.
+- **Certainty.** `Certainty { Certain, Likely, No, InYourWorld }` maps the library's answers (certain starts, candidates, the save's starts, a constraint's best and worst case) to one word and one mark, used in tooltips, the locate table, the hit card and the flower key (L2).
+- **Primary actions.** Each panel's one main action uses the primary button (H2): Search, Find, Count, Best height; Extract already does.
+
+## Tasks
+
+- [ ] Tokens in `style.rs`, and every color outside it moved in.
+- [ ] Fonts embedded, named text styles, every screen's sizes switched to styles.
+- [ ] Decide the line icons' source (our own, or Lucide under ISC) in the ADR below, and add the SVGs.
+- [ ] Widgets: buttons, switch, segmented, pill, info, progress.
+- [ ] `enabled_or` and `Reason`; every `add_enabled` moved to it, with a reason; the clippy rule.
+- [ ] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors and save notes.
+- [ ] One progress style for search, find, count and best height.
+- [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
+- [ ] Primary buttons for each panel's main action.
+- [ ] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
+
+## Verification
+
+- Tests: each text token's contrast against its backgrounds (4.5:1, computed); `Certainty` from each library answer; the toast queue (one at a time, newest wins, Undo restores and expires).
+- A test that each copy and export action produces a toast, by calling the handlers.
+- `cargo clippy` with the new rule passes, so no control is disabled without a reason.
+- `cargo xtask viewer-timing`: cold starts no slower (fonts load once).
+- By eye, with the `run-viewer` skill: every tab before and after.
+
+## Durable outputs
+
+- [ ] ADR: the viewer's typefaces (Inter, JetBrains Mono, embedded, OFL) and line icons (source and license), and how their licenses ship in release archives.
+- [ ] [viewer-design.md](../specs/viewer-design.md): the visual system and feedback sections marked as built.
+- [ ] Release archives carry the fonts' OFL texts beside the other notices.
+
+## Notes

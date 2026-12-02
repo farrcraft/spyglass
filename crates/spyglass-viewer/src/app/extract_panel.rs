@@ -141,7 +141,7 @@ impl App {
                 });
             let ready = chosen.is_some_and(|o| !have.contains(&o.id));
             if ui
-                .add_enabled(ready, egui::Button::new("Extract"))
+                .add_enabled(ready, style::button("Extract", style::ButtonKind::Primary))
                 .clicked()
                 && let Some(offer) = chosen
             {

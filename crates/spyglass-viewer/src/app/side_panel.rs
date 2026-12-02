@@ -522,11 +522,10 @@ impl App {
     /// view (click one to show only it), and the heights where the one shown covers most of
     /// the view.
     fn flowers_section(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.settings.flowers, "Bone meal flowers")
-            .on_hover_text(
-                "The flower bone meal grows on grass at each block, at the height above: the \
+        style::toggle(ui, &mut self.settings.flowers, "Bone meal flowers", |_| {}).on_hover_text(
+            "The flower bone meal grows on grass at each block, at the height above: the \
                  flower's own block, one above the grass.",
-            );
+        );
         if !self.settings.flowers {
             return;
         }
@@ -593,7 +592,10 @@ impl App {
         ui.horizontal(|ui| {
             let running = self.flower_heights.is_some();
             if ui
-                .add_enabled(!running, egui::Button::new("Best height"))
+                .add_enabled(
+                    !running,
+                    style::button("Best height", style::ButtonKind::Primary),
+                )
                 .on_hover_text(
                     "The heights where this flower covers most of the view: certain first, \
                      then possible.",
@@ -835,7 +837,10 @@ impl App {
         let structures =
             Section::new("layers.structures", "Structures").summary(self.structures_summary());
         let open = style::section(ui, &mut self.settings.folded, structures, |ui| {
-            clear = chosen && ui.small_button("Clear").clicked();
+            clear = chosen
+                && ui
+                    .add(style::button("Clear", style::ButtonKind::Ghost).small())
+                    .clicked();
         });
         if clear {
             self.settings.structures.clear();
@@ -861,18 +866,19 @@ impl App {
     /// The Confirm with terrain section: whether to, and whether the bounds it draws are
     /// paused.
     fn confirm_section(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(
+        let why = format!(
+            "Decides structure starts and locates with the seed's terrain, as the game does. \
+             Off, most surface structures are candidates. Jigsaw and mineshaft bounds are drawn \
+             when confirmed, at 1:{} or closer.",
+            zoom::BOUNDS.0
+        );
+        style::toggle(
+            ui,
             &mut self.settings.confirm,
             "Confirm structures with terrain",
-        );
-        style::hint(
-            ui,
-            &format!(
-                "Decides structure starts and locates with the seed's terrain, as the game does. \
-                 Off, most surface structures are candidates. Jigsaw and mineshaft bounds are \
-                 drawn when confirmed, at 1:{} or closer.",
-                zoom::BOUNDS.0
-            ),
+            |ui| {
+                style::info(ui, &why);
+            },
         );
         let bounds = self.settings.confirm && !self.settings.structures.is_empty();
         if zoom::BOUNDS.state(bounds, self.settings.view.scale) == zoom::LayerState::Paused {
@@ -996,10 +1002,10 @@ impl App {
         ui.add_enabled_ui(!(self.settings.surface && terrain) || deep, |ui| {
             self.height_row(ui);
         });
-        ui.add_enabled(
-            terrain,
-            egui::Checkbox::new(&mut self.settings.surface, "At the surface"),
-        )
+        ui.add_enabled_ui(terrain, |ui| {
+            style::toggle(ui, &mut self.settings.surface, "At the surface", |_| {})
+        })
+        .inner
         .on_hover_text("Draw each column's biome at its terrain height instead of at one y.");
         if !terrain {
             style::hint(ui, ceiling);
@@ -1020,7 +1026,7 @@ impl App {
                 "The void between the End's islands shows with biomes at the surface or relief: the biome alone is the same over it.",
             );
         }
-        ui.checkbox(&mut self.settings.ties, "Tied biome cells").on_hover_text(
+        style::toggle(ui, &mut self.settings.ties, "Tied biome cells", |_| {}).on_hover_text(
             "Where the game's biome depends on lookup history, show a checker of the biomes it may give.",
         );
         self.highlight_chips(ui);
@@ -1033,10 +1039,10 @@ impl App {
         let ceiling = "Not under a ceiling: the surface there is the ceiling.";
         let overworld_only = "Only in the Overworld.";
         let spawn_here = self.spawn_allowed();
-        ui.add_enabled(
-            spawn_here,
-            egui::Checkbox::new(&mut self.settings.spawn, "World spawn"),
-        )
+        ui.add_enabled_ui(spawn_here, |ui| {
+            style::toggle(ui, &mut self.settings.spawn, "World spawn", |_| {})
+        })
+        .inner
         .on_hover_text("Where the game's spawn search starts.");
         if !spawn_here {
             style::hint(ui, overworld_only);
@@ -1099,12 +1105,12 @@ impl App {
         if paused {
             zoom::paused_hint(ui, zoom::SLIME_CHUNKS);
         }
-        ui.checkbox(&mut self.settings.show_done, "Done things")
+        style::toggle(ui, &mut self.settings.show_done, "Done things", |_| {})
             .on_hover_text("Structures, pins and markers you've marked done, dimmed.");
-        ui.add_enabled(
-            terrain,
-            egui::Checkbox::new(&mut self.settings.relief, "Relief shading"),
-        )
+        ui.add_enabled_ui(terrain, |ui| {
+            style::toggle(ui, &mut self.settings.relief, "Relief shading", |_| {})
+        })
+        .inner
         .on_hover_text("Shade the map by terrain height, lit from the north-west.");
         if terrain {
             style::hint(ui, "Slow to draw.");

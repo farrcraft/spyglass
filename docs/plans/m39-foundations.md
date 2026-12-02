@@ -29,12 +29,12 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Fonts embedded and named text styles; bold text in real SemiBold.
 - [ ] Every screen's hand-set sizes (`.size(n)`, 32 of them) switched to the named styles.
 - [x] Decide the line icons' source in the ADR below (our own), and add the SVGs.
-- [ ] Widgets: buttons, switch, segmented, pill, info, progress.
+- [x] Widgets: buttons, switch, toggle row, segmented, paused pill, info, progress.
 - [ ] `enabled_or` and `Reason`; every `add_enabled` moved to it, with a reason; the clippy rule.
 - [ ] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors and save notes.
 - [ ] One progress style for search, find, count and best height.
 - [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
-- [ ] Primary buttons for each panel's main action.
+- [x] Primary buttons for each panel's main action.
 - [ ] The guide's viewer pages updated where a word or a control changed, and their screenshots retaken.
 
 ## Verification
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: widgets in. Layer toggles became switch rows (`style::toggle`), all through `zoom::checkbox` or the Layers panel's own rows; structures keep checkboxes. The pill has one tone, paused, until another is needed. The seed search's progress uses `style::progress`; its Stop stays on the run button until Find is rebuilt.
 
 - 2026-12-01: fonts in ([ADR 0085](../adr/0085-viewer-typefaces-and-line-icons.md)). egui's `RichText::strong` only brightens the color, so bold text goes through `style::strong` and the `Inter SemiBold` family. The 30 line icons are in `icons/ui/`; their Rust names come with the first screen that draws them. Release archives gain `FONT-LICENSES.txt`.
 

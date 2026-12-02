@@ -76,8 +76,8 @@ impl Limit {
     }
 }
 
-/// A layer's checkbox, by the zoom rule: greyed past `limit` at `scale`, with hover text saying
-/// how far to zoom in, and "paused" beside it while it's on there. `unavailable` is another
+/// A layer's switch, by the zoom rule: greyed past `limit` at `scale`, with hover text saying
+/// how far to zoom in, and a "Zoom to 1:N" pill beside it while it's on there. `unavailable` is another
 /// reason it can't be drawn here (only in the Overworld, say), which comes first. Hover text the
 /// caller adds shows while it's usable.
 pub fn checkbox(
@@ -91,12 +91,12 @@ pub fn checkbox(
     let usable = unavailable.is_none() && limit.shows(scale);
     let paused = unavailable.is_none() && limit.state(*on, scale) == LayerState::Paused;
     let response = ui
-        .horizontal(|ui| {
-            let response = ui.add_enabled(usable, egui::Checkbox::new(on, label));
-            if paused {
-                ui.label(egui::RichText::new("paused").size(12.0).color(style::MUTED));
-            }
-            response
+        .add_enabled_ui(usable, |ui| {
+            style::toggle(ui, on, label, |ui| {
+                if paused {
+                    style::paused_pill(ui, limit.hint().replace(" or closer", ""));
+                }
+            })
         })
         .inner;
     let why = match unavailable {

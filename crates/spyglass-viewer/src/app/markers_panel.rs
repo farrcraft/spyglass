@@ -353,7 +353,9 @@ impl App {
                 ui.checkbox(&mut marker.done, "Done");
                 ui.horizontal(|ui| {
                     go = ui.button("Go to it").clicked();
-                    delete = ui.button("Delete").clicked();
+                    delete = ui
+                        .add(style::button("Delete", style::ButtonKind::Danger))
+                        .clicked();
                 });
             });
         if go {
@@ -419,7 +421,7 @@ impl App {
         }
         if named
             && ui
-                .small_button("Forget this world")
+                .add(style::button("Forget this world", style::ButtonKind::Danger).small())
                 .on_hover_text("Remove its name, markers and done places from your data")
                 .clicked()
         {
@@ -531,8 +533,13 @@ impl App {
             .summary(Summary::new(format!("{} here", done.len())));
         if self.section(ui, header) {
             style::section_body(ui, |ui| {
-                ui.checkbox(&mut self.settings.show_done, "Show done things on the map")
-                    .on_hover_text("Done things are drawn dimmed; off, they're hidden.");
+                style::toggle(
+                    ui,
+                    &mut self.settings.show_done,
+                    "Show done things on the map",
+                    |_| {},
+                )
+                .on_hover_text("Done things are drawn dimmed; off, they're hidden.");
                 if done.is_empty() {
                     style::hint(
                         ui,

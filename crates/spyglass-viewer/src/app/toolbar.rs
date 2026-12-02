@@ -113,27 +113,8 @@ impl App {
 
     fn dimension_toggles(&mut self, ui: &mut egui::Ui) {
         let here = self.settings.dimension();
-        let mut picked = None;
-        egui::Frame::new()
-            .fill(style::GROUND)
-            .stroke(egui::Stroke::new(1.0, style::BORDER))
-            .corner_radius(egui::CornerRadius::same(7))
-            .inner_margin(egui::Margin::same(2))
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                ui.horizontal(|ui| {
-                    for dimension in Dimension::ALL {
-                        if ui
-                            .selectable_label(dimension == here, dimension_label(dimension))
-                            .clicked()
-                            && dimension != here
-                        {
-                            picked = Some(dimension);
-                        }
-                    }
-                });
-            });
-        if let Some(dimension) = picked {
+        let choices = Dimension::ALL.map(|d| (d, dimension_label(d)));
+        if let Some(dimension) = style::segmented(ui, here, &choices) {
             self.switch_dimension(ui.ctx(), dimension);
         }
     }

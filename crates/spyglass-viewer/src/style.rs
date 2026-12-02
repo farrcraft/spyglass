@@ -477,6 +477,182 @@ fn framed_as(style: &mut egui::Style, panel: &egui::Style) {
     }
 }
 
+/// What a button is for (the viewer design's visual system): one primary action per panel or
+/// dialog, secondary for the rest, ghost for quiet ones, danger for removing things.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonKind {
+    /// The main action: amber, with dark SemiBold text.
+    Primary,
+    /// An outlined button.
+    Secondary,
+    /// Text only, until the pointer is over it.
+    Ghost,
+    /// Removes something: red text.
+    Danger,
+}
+
+/// A button of `kind`.
+pub fn button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static> {
+    let text: String = text.into();
+    match kind {
+        ButtonKind::Primary => {
+            egui::Button::new(RichText::new(text).family(semibold()).color(GROUND)).fill(ACCENT)
+        }
+        ButtonKind::Secondary => egui::Button::new(text),
+        ButtonKind::Ghost => egui::Button::new(RichText::new(text).color(MUTED)).frame(false),
+        ButtonKind::Danger => egui::Button::new(RichText::new(text).color(ERROR)),
+    }
+}
+
+/// An on/off switch: for turning something on, where a checkbox picks things.
+pub fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
+    let size = egui::vec2(30.0, 18.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, ""));
+    if ui.is_rect_visible(rect) {
+        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
+        let track = if *on { ACCENT } else { BORDER };
+        let track = if response.hovered() && !*on {
+            Color32::from_rgb(0x4a, 0x4d, 0x54)
+        } else {
+            track
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(9), track);
+        let knob_x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), how_on);
+        let knob = if *on {
+            GROUND
+        } else {
+            Color32::from_rgb(0xc9, 0xcc, 0xd2)
+        };
+        painter.circle_filled(egui::pos2(knob_x, rect.center().y), 7.0, knob);
+    }
+    response
+}
+
+/// A row that turns something on: its label, then anything `extra` adds (a pill, an "i"), then
+/// a switch at the right. Clicking the label flips it too.
+pub fn toggle(
+    ui: &mut egui::Ui,
+    on: &mut bool,
+    label: &str,
+    extra: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.set_min_height(26.0);
+        let color = if ui.is_enabled() { TEXT } else { FAINT };
+        let mut text = ui.add(
+            egui::Label::new(RichText::new(label).color(color))
+                .selectable(false)
+                .sense(egui::Sense::click()),
+        );
+        extra(ui);
+        let switch = ui
+            .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                switch(ui, on)
+            })
+            .inner;
+        if text.clicked() {
+            *on = !*on;
+            text.mark_changed();
+        }
+        text | switch
+    })
+    .inner
+}
+
+/// One of a few choices side by side, the chosen one raised: the dimension, Find's modes,
+/// Area's choices. Returns the choice clicked, if it's a new one.
+pub fn segmented<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    current: T,
+    choices: &[(T, &str)],
+) -> Option<T> {
+    let mut picked = None;
+    egui::Frame::new()
+        .fill(GROUND)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(9))
+        .inner_margin(Margin::same(3))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.horizontal(|ui| {
+                for &(value, label) in choices {
+                    let on = value == current;
+                    let text = if on {
+                        RichText::new(label).color(TEXT)
+                    } else {
+                        RichText::new(label).color(MUTED)
+                    };
+                    let button = egui::Button::new(text)
+                        .fill(if on { RAISED } else { Color32::TRANSPARENT })
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(6))
+                        .min_size(egui::vec2(0.0, 26.0));
+                    if ui.add(button).clicked() && !on {
+                        picked = Some(value);
+                    }
+                }
+            });
+        });
+    picked
+}
+
+/// A small rounded label for something waiting on the user: "Zoom to 1:4".
+pub fn paused_pill(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
+    let fill = Color32::from_rgba_unmultiplied(0xe8, 0xc3, 0x6a, 0x20);
+    let color = LIKELY;
+    egui::Frame::new()
+        .fill(fill)
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(text).size(11.0).color(color)).selectable(false))
+        })
+        .inner
+}
+
+/// A small "i" whose hover holds an explanation: where a hint line went before.
+pub fn info(ui: &mut egui::Ui, explanation: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+    let color = if response.hovered() { TEXT } else { FAINT };
+    let painter = ui.painter();
+    painter.circle_stroke(rect.center(), 7.0, Stroke::new(1.0, color));
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "i",
+        FontId::new(10.0, semibold()),
+        color,
+    );
+    response.on_hover_text(explanation)
+}
+
+/// A long job's progress: a thin bar (filled to `done`, or moving when how far isn't known),
+/// a line saying what's happening, and Stop. Returns whether Stop was clicked.
+pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool) -> bool {
+    let bar = match done {
+        Some(done) => egui::ProgressBar::new(done.clamp(0.0, 1.0)),
+        None => egui::ProgressBar::new(0.0).animate(true),
+    };
+    ui.add(bar.desired_height(4.0).fill(ACCENT).corner_radius(2));
+    let mut stop = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.add(egui::Label::new(RichText::new(what).size(12.0).color(MUTED)).wrap());
+        if can_stop {
+            stop = ui
+                .add(button("Stop", ButtonKind::Secondary).small())
+                .clicked();
+        }
+    });
+    stop
+}
+
 /// Numbers: coordinates, seeds, scores.
 pub fn mono(text: impl Into<String>) -> RichText {
     RichText::new(text).font(FontId::monospace(12.5))

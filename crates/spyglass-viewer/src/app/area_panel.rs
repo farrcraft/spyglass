@@ -304,12 +304,19 @@ impl App {
             .as_ref()
             .and_then(|r| r.outcome.as_ref()?.as_ref().ok())
             .map_or(0, |o| o.hits.len());
-        ui.horizontal_wrapped(|ui| {
-            let seeds = &mut self.area.seeds;
-            ui.selectable_value(seeds, Seeds::Shown, "This seed");
-            ui.selectable_value(seeds, Seeds::Saved, format!("Saved seeds ({saved})"));
-            ui.selectable_value(seeds, Seeds::Results, format!("Search results ({results})"));
-        });
+        let saved = format!("Saved seeds ({saved})");
+        let results = format!("Search results ({results})");
+        if let Some(picked) = style::segmented(
+            ui,
+            self.area.seeds,
+            &[
+                (Seeds::Shown, "This seed"),
+                (Seeds::Saved, &saved),
+                (Seeds::Results, &results),
+            ],
+        ) {
+            self.area.seeds = picked;
+        }
         ui.add_space(4.0);
         let job = self.area_job();
         ui.horizontal(|ui| {
@@ -319,7 +326,10 @@ impl App {
                     self.stop_area();
                 }
             } else if ui
-                .add_enabled(job.is_ok(), egui::Button::new("Count"))
+                .add_enabled(
+                    job.is_ok(),
+                    style::button("Count", style::ButtonKind::Primary),
+                )
                 .clicked()
                 && let Ok(job) = &job
             {

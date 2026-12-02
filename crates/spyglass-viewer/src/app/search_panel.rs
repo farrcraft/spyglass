@@ -74,12 +74,13 @@ impl App {
             return;
         };
         let mode = &mut self.settings.search.mode;
-        ui.horizontal(|ui| {
-            ui.selectable_value(mode, Mode::Seeds, "Seeds")
-                .on_hover_text("Seeds that fit a query.");
-            ui.selectable_value(mode, Mode::ThisSeed, "This seed")
-                .on_hover_text("Places in the seed shown that fit a find query.");
-        });
+        if let Some(picked) = style::segmented(
+            ui,
+            *mode,
+            &[(Mode::Seeds, "Seeds"), (Mode::ThisSeed, "This seed")],
+        ) {
+            *mode = picked;
+        }
         ui.add_space(4.0);
         match self.settings.search.mode {
             Mode::Seeds => self.seeds_section(ui, game),
@@ -233,13 +234,7 @@ impl App {
         } else {
             let ready =
                 matches!(parsed, Some(Ok(q)) if q.find_dimension().is_none()) && options.is_ok();
-            let button = egui::Button::new(
-                egui::RichText::new("Search")
-                    .family(style::semibold())
-                    .strong()
-                    .color(style::GROUND),
-            )
-            .fill(style::ACCENT);
+            let button = style::button("Search", style::ButtonKind::Primary);
             if ui
                 .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))
                 .inner
@@ -264,29 +259,20 @@ impl App {
             let progress = finished.map(|o| &o.progress).or(live.as_ref());
             if let Some(p) = progress {
                 let elapsed = p.elapsed.as_secs_f64();
-                if running && limit > 0 {
-                    ui.add(
-                        egui::ProgressBar::new((elapsed / limit as f64).min(1.0) as f32)
-                            .desired_height(6.0)
-                            .fill(style::ACCENT),
-                    );
-                }
                 let rate = p.evaluated as f64 / elapsed.max(0.001);
-                ui.horizontal_wrapped(|ui| {
-                    if running {
-                        ui.spinner();
-                    }
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} seeds · {rate:.0} a second · {} reported · {elapsed:.0} s",
-                            p.evaluated, p.reported
-                        ))
-                        .size(12.0)
-                        .color(style::MUTED),
-                    );
-                });
+                let what = format!(
+                    "{} seeds · {rate:.0} a second · {} reported · {elapsed:.0} s",
+                    p.evaluated, p.reported
+                );
+                if running {
+                    let done = (limit > 0).then(|| (elapsed / limit as f64).min(1.0) as f32);
+                    // The run button above is the search's Stop.
+                    style::progress(ui, done, &what, false);
+                } else {
+                    ui.label(egui::RichText::new(what).size(12.0).color(style::MUTED));
+                }
             } else if running {
-                ui.spinner();
+                style::progress(ui, None, "Starting…", false);
             }
             let opened = self.opened.as_ref().map(|o| o.seed);
             let hits: Vec<(i64, u64, Option<&Evaluation>)> = match finished {
@@ -572,13 +558,7 @@ impl App {
                 .shown
                 .as_ref()
                 .map(|s| (s.session.seed(), s.session.world().dimension_kind()));
-            let button = egui::Button::new(
-                egui::RichText::new("Find")
-                    .family(style::semibold())
-                    .strong()
-                    .color(style::GROUND),
-            )
-            .fill(style::ACCENT);
+            let button = style::button("Find", style::ButtonKind::Primary);
             let ready = query.is_some() && shown.is_some();
             if ui
                 .add_enabled_ui(ready, |ui| ui.add_sized(wide, button))

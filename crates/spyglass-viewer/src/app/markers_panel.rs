@@ -108,10 +108,11 @@ impl App {
             (Some(bundle), _) => Some(bundle),
             (None, Some(v)) => {
                 let here = self.current_bundle();
-                self.data_note = Some(Err(format!(
-                    "There's no bundle for {v}; showing it in {}.",
+                let toast = toast::Toast::info(format!(
+                    "There's no game version {v} here; showing it in {}.",
                     here.as_ref().map_or("no version", |b| b.version.as_str())
-                )));
+                ));
+                self.toast(ctx, toast);
                 here
             }
             (None, None) => self.current_bundle(),
@@ -135,13 +136,14 @@ impl App {
                     self.open_save(ctx, dir);
                 }
                 _ => {
-                    self.data_note = Some(Err(format!(
-                        "The save {name} isn't where it was{}; open it with Open save….",
-                        world
-                            .save_dir
-                            .as_deref()
-                            .map_or(String::new(), |d| format!(" ({d})"))
-                    )));
+                    let toast = toast::Toast::failure(format!(
+                        "The save {name} isn't where it was; open it with Open save…."
+                    ));
+                    let toast = match world.save_dir.as_deref() {
+                        Some(dir) => toast.with_details(format!("It was at {dir}.")),
+                        None => toast,
+                    };
+                    self.toast(ctx, toast);
                 }
             }
             return;
@@ -193,10 +195,12 @@ impl App {
     pub(super) fn copy_view(&mut self, ctx: &egui::Context) {
         if let Some(view) = self.shared_view() {
             ctx.copy_text(view.encode());
-            self.data_note = Some(Ok(
-                "Copied the view text: paste it into another spyglass to open this view."
-                    .to_string(),
-            ));
+            self.toast(
+                ctx,
+                toast::Toast::done(
+                    "Copied the view text: paste it into another spyglass to open this view",
+                ),
+            );
         }
     }
 
@@ -225,7 +229,6 @@ impl App {
                     scale: view.scale,
                     y: view.y,
                 };
-                self.data_note = None;
                 self.show(
                     ctx,
                     view.seed,
@@ -237,7 +240,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.data_note = Some(Err(e));
+                self.toast(ctx, toast::Toast::failure(e));
                 false
             }
         }
@@ -697,11 +700,10 @@ impl App {
                     .set_file_name("spyglass-data.json")
                     .save_file()
             {
-                self.data_note = Some(
-                    self.store
-                        .export(&path, None)
-                        .map(|()| format!("Exported to {}", path.display())),
-                );
+                let result = self.store.export(&path, None);
+                let toast =
+                    toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
+                self.toast(ui.ctx(), toast);
             }
             let key = self.world_key.clone();
             if ui
@@ -713,11 +715,10 @@ impl App {
                     .set_file_name(format!("spyglass-{}.json", key.seed))
                     .save_file()
             {
-                self.data_note = Some(
-                    self.store
-                        .export(&path, Some(&key))
-                        .map(|()| format!("Exported to {}", path.display())),
-                );
+                let result = self.store.export(&path, Some(&key));
+                let toast =
+                    toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
+                self.toast(ui.ctx(), toast);
             }
             if ui
                 .add_enabled(!self.store.read_only, egui::Button::new("Import…"))
@@ -727,7 +728,8 @@ impl App {
                     .add_filter("spyglass data", &["json"])
                     .pick_file()
             {
-                self.data_note = Some(self.store.import(&path).map(|(worlds, skipped)| {
+                let result = self.store.import(&path);
+                let toast = toast::Toast::of(result, |(worlds, skipped)| {
                     let mut note = format!(
                         "Imported {worlds} world{} from {}.",
                         if worlds == 1 { "" } else { "s" },
@@ -737,7 +739,8 @@ impl App {
                         note.push_str(&format!(" {} parts couldn't be read.", skipped.len()));
                     }
                     note
-                }));
+                });
+                self.toast(ui.ctx(), toast);
             }
         });
     }
@@ -757,11 +760,6 @@ impl App {
         }
         if let Some(e) = &self.store.error {
             lines.push((style::ERROR, format!("Saving your markers failed: {e}")));
-        }
-        match &self.data_note {
-            Some(Ok(note)) => lines.push((style::MUTED, note.clone())),
-            Some(Err(e)) => lines.push((style::ERROR, e.clone())),
-            None => {}
         }
     }
 }

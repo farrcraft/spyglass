@@ -32,6 +32,7 @@ impl App {
         focus_goto: bool,
     ) -> isize {
         let mut step = 0;
+        let mut copied_seed = None;
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(inner)
@@ -89,10 +90,17 @@ impl App {
                         .is_some_and(|s| s.session.seed() == opened.seed)
                 {
                     ui.add_space(8.0);
-                    step = hit_card(ui, opened);
+                    let (moved, copied) = hit_card(ui, opened);
+                    step = moved;
+                    if copied {
+                        copied_seed = Some(opened.seed);
+                    }
                 }
             },
         );
+        if let Some(seed) = copied_seed {
+            self.toast(ui.ctx(), toast::Toast::done(format!("Copied seed {seed}")));
+        }
         step
     }
 
@@ -301,9 +309,10 @@ pub(super) fn paint_swatch(
 }
 
 /// The open search hit or find match: its seed, and each constraint with its outcome. Returns
-/// 1 or −1 when the next or previous match is asked for.
-pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
+/// 1 or −1 when the next or previous match is asked for, and whether its seed was copied.
+pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
     let mut step = 0;
+    let mut copied = false;
     style::overlay().show(ui, |ui| {
         ui.set_max_width(460.0);
         ui.horizontal(|ui| {
@@ -311,6 +320,7 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
             ui.label(style::mono(opened.seed.to_string()).color(style::MUTED));
             if ui.small_button("Copy seed").clicked() {
                 ui.ctx().copy_text(opened.seed.to_string());
+                copied = true;
             }
             if let Some((at, count)) = opened.step {
                 if ui
@@ -358,7 +368,7 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> isize {
             });
         }
     });
-    step
+    (step, copied)
 }
 
 /// A scale bar, bottom left: a round number of blocks.

@@ -209,6 +209,43 @@ pub fn glyph(id: &str) -> egui::Image<'static> {
     })
 }
 
+/// A line icon for a tool or an action (ADR 0085): white strokes in `icons/ui/`, tinted where
+/// they're drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// Something worked.
+    Check,
+    /// Something to know.
+    Info,
+    /// Something failed or needs attention.
+    Warning,
+    /// Close or dismiss.
+    Close,
+}
+
+impl Tool {
+    /// The icon's URI for egui, and its SVG file.
+    fn file(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Tool::Check => icon!("ui/check"),
+            Tool::Info => icon!("ui/info"),
+            Tool::Warning => icon!("ui/warning"),
+            Tool::Close => icon!("ui/close"),
+        }
+    }
+}
+
+/// `tool`'s icon at `size` points, tinted `color`.
+pub fn tool(tool: Tool, size: f32, color: Color32) -> egui::Image<'static> {
+    let (uri, bytes) = tool.file();
+    egui::Image::new(ImageSource::Bytes {
+        uri: uri.into(),
+        bytes: bytes.into(),
+    })
+    .tint(color)
+    .fit_to_exact_size(egui::vec2(size, size))
+}
+
 /// How light a colour looks, 0 to 255 (ITU-R BT.601 weights).
 fn lightness([r, g, b]: [u8; 3]) -> u32 {
     (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000

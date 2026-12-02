@@ -305,7 +305,6 @@ impl App {
             return;
         };
         let session = shown.session.clone();
-        self.export_note = None;
         self.exporting = Some(Pending::spawn(ctx, move || {
             let layers = Layers {
                 loot: if export.loot.is_empty() || export.area.scale > spyglass::MAX_FEATURE_SCALE {

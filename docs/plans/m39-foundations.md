@@ -31,7 +31,7 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Decide the line icons' source in the ADR below (our own), and add the SVGs.
 - [x] Widgets: buttons, switch, toggle row, segmented, paused pill, info, progress.
 - [ ] `enabled_or` and `Reason`; every `add_enabled` moved to it, with a reason; the clippy rule.
-- [ ] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors and save notes.
+- [x] Toasts; every copy, export and import answers through them; the notices row keeps only blocking errors, save notes and user data problems.
 - [ ] One progress style for search, find, count and best height.
 - [ ] `Certainty`, and its words and marks everywhere an answer's sureness shows.
 - [x] Primary buttons for each panel's main action.
@@ -52,6 +52,8 @@ Governed by [viewer-design.md](../specs/viewer-design.md#visual-system) and its 
 - [x] Release archives carry the fonts' OFL texts beside the other notices.
 
 ## Notes
+
+- 2026-12-01: toasts in (`app/toast.rs`), with four tests of the queue. `export_note`, `data_note` and the Area tab's copied note are gone; the seed copies (toolbar, hit card) and Copy coordinates, which said nothing before, now answer too. Coordinates copy as `x ~ z`, ready for `/tp`. Still open: a test that calls each copy handler, which needs an `App` built without eframe's creation context. That split comes with the shell plan's top bar rewrite; until then the handlers were checked by eye.
 
 - 2026-12-01: widgets in. Layer toggles became switch rows (`style::toggle`), all through `zoom::checkbox` or the Layers panel's own rows; structures keep checkboxes. The pill has one tone, paused, until another is needed. The seed search's progress uses `style::progress`; its Stop stays on the run button until Find is rebuilt.
 

@@ -66,9 +66,10 @@ impl App {
             .small_button("Copy")
             .on_hover_text("Copy the seed")
             .clicked()
-            && let Some(shown) = &self.shown
+            && let Some(seed) = self.shown.as_ref().map(|s| s.session.seed())
         {
-            ui.ctx().copy_text(shown.session.seed().to_string());
+            ui.ctx().copy_text(seed.to_string());
+            self.toast(ui.ctx(), toast::Toast::done(format!("Copied seed {seed}")));
         }
         if ui
             .small_button("Random")
@@ -208,8 +209,11 @@ impl App {
                     && let Some(export) = &export
                 {
                     let command = export.command("map.png");
-                    ui.ctx().copy_text(command.clone());
-                    self.export_note = Some(Ok(format!("Copied: {command}")));
+                    ui.ctx().copy_text(command);
+                    self.toast(
+                        ui.ctx(),
+                        toast::Toast::done("Copied the command that draws this view"),
+                    );
                     ui.close();
                 }
             });
@@ -266,11 +270,6 @@ impl App {
         if self.exporting.is_some() {
             lines.push((style::MUTED, "Drawing the image…".to_string()));
         }
-        match &self.export_note {
-            Some(Ok(note)) => lines.push((style::MUTED, note.clone())),
-            Some(Err(e)) => lines.push((style::ERROR, e.clone())),
-            None => {}
-        }
         self.data_notices(&mut lines);
         let data_problems = !self.store.problems.is_empty() && !self.data_problems_seen;
         if lines.is_empty() {
@@ -307,16 +306,10 @@ impl App {
                     }
                 });
             }
-            if (self.export_note.is_some()
-                || self.save_error.is_some()
-                || self.data_note.is_some()
-                || data_problems)
-                && ui.small_button("Dismiss").clicked()
+            if (self.save_error.is_some() || data_problems) && ui.small_button("Dismiss").clicked()
             {
-                self.export_note = None;
                 self.save_error = None;
                 self.unshown_save = None;
-                self.data_note = None;
                 self.data_problems_seen = true;
             }
         });

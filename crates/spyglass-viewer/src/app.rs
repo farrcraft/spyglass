@@ -41,6 +41,7 @@ mod markers_panel;
 mod saves;
 mod search_panel;
 mod side_panel;
+mod toast;
 mod toolbar;
 mod world_panel;
 
@@ -366,8 +367,8 @@ pub struct App {
     map_size: [u32; 2],
     /// An export being drawn and saved.
     exporting: Option<Pending<Result<PathBuf, String>>>,
-    /// The last export's outcome, or a copied command.
-    export_note: Option<Result<String, String>>,
+    /// The feedback shown over the map: copies, exports, failures.
+    toasts: toast::Toasts,
     /// The go-to box's text.
     goto: String,
     /// Whether the go-to box's text didn't parse.
@@ -428,8 +429,6 @@ pub struct App {
     portals: map::portal_layer::PortalState,
     /// A view text being typed into the Share menu.
     share_text: String,
-    /// The last import's, export's or view text's outcome.
-    data_note: Option<Result<String, String>>,
     /// Whether the user dismissed the problems reading the data file.
     data_problems_seen: bool,
     /// The name being typed for a world, and which.
@@ -531,7 +530,7 @@ impl App {
             save_filter: String::new(),
             map_size: [0, 0],
             exporting: None,
-            export_note: None,
+            toasts: toast::Toasts::default(),
             goto: String::new(),
             goto_error: false,
             scrolled: 0.0,
@@ -562,7 +561,6 @@ impl App {
             menu_portal: None,
             portals: Default::default(),
             share_text: String::new(),
-            data_note: None,
             data_problems_seen: false,
             world_name: (None, String::new()),
             flower_heights: None,
@@ -726,10 +724,10 @@ impl App {
         }
         if let Some(result) = self.exporting.as_ref().and_then(Pending::poll) {
             self.exporting = None;
-            self.export_note = Some(
-                result
-                    .unwrap_or_else(|()| Err("exporting failed".to_string()))
-                    .map(|path| format!("Saved {}", path.display())),
+            let result = result.unwrap_or_else(|()| Err("Exporting failed".to_string()));
+            self.toast(
+                ctx,
+                toast::Toast::of(result, |path| format!("Saved {}", path.display())),
             );
         }
         if let Some(run) = &mut self.search_run
@@ -961,6 +959,11 @@ impl App {
             .is_some_and(|shown| shown.session.save().is_some())
     }
 
+    /// Shows `toast` over the map: the one place an action answers.
+    pub(super) fn toast(&mut self, ctx: &egui::Context, toast: toast::Toast) {
+        self.toasts.push(toast, ctx.input(|i| i.time));
+    }
+
     /// The bundles folder, made absolute so it's clear where it is.
     fn bundles_dir(&self) -> PathBuf {
         std::path::absolute(&self.settings.bundles)
@@ -1012,6 +1015,8 @@ impl eframe::App for App {
                 } else {
                     self.no_bundle(ui);
                 }
+                let over = ui.max_rect();
+                self.toasts.show(ui.ctx(), over);
             });
     }
 

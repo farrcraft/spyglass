@@ -38,8 +38,6 @@ pub(super) struct AreaState {
     running: Option<(StatsJob, Stop, Pending<Counted>)>,
     /// The last run's job and answer, or why it failed.
     result: Option<(StatsJob, Counted)>,
-    /// The copied command.
-    note: Option<String>,
 }
 
 impl Default for AreaState {
@@ -56,7 +54,6 @@ impl Default for AreaState {
             seeds: Seeds::Shown,
             running: None,
             result: None,
-            note: None,
         }
     }
 }
@@ -333,7 +330,6 @@ impl App {
                 .clicked()
                 && let Ok(job) = &job
             {
-                self.area.note = None;
                 self.start_area(ui.ctx(), job.clone());
             }
             if ui
@@ -343,15 +339,15 @@ impl App {
                 && let Ok(job) = &job
             {
                 let command = job.command();
-                ui.ctx().copy_text(command.clone());
-                self.area.note = Some(format!("Copied: {command}"));
+                ui.ctx().copy_text(command);
+                self.toast(
+                    ui.ctx(),
+                    toast::Toast::done("Copied the command that gives these numbers"),
+                );
             }
         });
         if let Err(why) = &job {
             style::hint(ui, why);
-        }
-        if let Some(note) = &self.area.note {
-            style::hint(ui, note);
         }
         ui.add_space(6.0);
         let (go, open) = match &self.area.result {

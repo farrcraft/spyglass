@@ -54,6 +54,10 @@ impl App {
             }
             Some(Action::Done(place, done)) => self.set_done(&place, done),
             Some(Action::CopyView) => self.copy_view(ui.ctx()),
+            Some(Action::CopyCoordinates) => {
+                ui.ctx().copy_text(format!("{bx} ~ {bz}"));
+                self.toast(ui.ctx(), toast::Toast::done(format!("Copied {bx} ~ {bz}")));
+            }
             None => {}
         }
     }
@@ -135,7 +139,7 @@ pub(super) fn menu(
         ui.close();
     }
     if ui.button("Copy coordinates").clicked() {
-        ui.ctx().copy_text(format!("{bx} {bz}"));
+        action = Some(Action::CopyCoordinates);
         ui.close();
     }
     if ui
@@ -235,4 +239,6 @@ pub(in crate::app) enum Action {
     Done(Place, bool),
     /// Copy the view text.
     CopyView,
+    /// Copy the block clicked's coordinates.
+    CopyCoordinates,
 }

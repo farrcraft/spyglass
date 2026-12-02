@@ -44,7 +44,7 @@ The **Layers** tab chooses what the map draws.
 - **Overlays:** **World spawn**, **Slime chunks**, **Done things** (see [markers](#markers-and-done-places)) and **Relief shading**, which shades the map by terrain height. With a save open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
 - **Underground:** **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carver caves and ravines** (caves yellow, ravines magenta), all at the height the map is drawn at.
 - **Flowers:** **Bone meal flowers** shows which flower bone meal grows on grass at each block. See [flower farms](flower-farms.md#in-the-viewer).
-- **Features:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely.
+- **Features:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely. An [icon set](icon-sets.md) can give them pictures instead.
 - **Loot:** chests and other containers. See [loot](#loot).
 - **Structures:** the structures to mark. Type in **Filter structures** to find one, and hover a marker on the map to see what it is.
 - **Confirm with terrain** (on unless you turn it off) checks the ground at each structure, as the game does, so the markers show only structures that really generate. Up close, it also draws the outlines of villages, other structures built from pieces, and mineshafts.
@@ -103,6 +103,12 @@ Click a container to see its contents slot by slot, as the seed generates them. 
 Seed 12345 in 26.3 at 1:1, centered on 0, 200, with every container marked and those holding a diamond ringed. A mineshaft's chest minecart at -158 44 372 is open:
 
 ![Loot containers marked across a biome map, gold rings around those holding a diamond, and a chest minecart's contents listed slot by slot, with one diamond among torches, rails and bread](images/viewer-loot.png)
+
+## Map icons
+
+Structures are drawn from an icon set: **Pixel**, pixel art in each structure's own material, unless you choose another in **Settings › Appearance**. **Classic** is the colored badges of earlier versions, and you can [make your own](icon-sets.md). Whatever the set, a likely structure is muted inside a dashed ring, one your world has generated has a blue corner, and a done one is faded. Zoomed out past 1:64, structures become dots in their set's color.
+
+**Icon size on the map**, also in **Settings › Appearance**, makes icons one size larger. Lists, the legend and hover cards use the same icons.
 
 ## Markers and done places
 

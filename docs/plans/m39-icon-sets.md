@@ -1,8 +1,8 @@
 # m39. Icon sets
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-02
 - Completed: —
 
 ## Goal
@@ -23,16 +23,16 @@ All in `spyglass-viewer`; exports are untouched ([ADR 0044](../adr/0044-the-view
 
 ## Tasks
 
-- [ ] Draw the Pixel set's 23 PNG files and write its manifest.
-- [ ] `icon_set.rs`: the reader, limits, problems, and lookup with fallback.
-- [ ] Textures for PNG icons with nearest filtering at whole scales; SVG icons through the existing loader.
-- [ ] Classic as a set.
-- [ ] Every structure and feature drawing goes through the chosen set: map markers, legend, Layers rows, locate results, Places, hover card.
-- [ ] The state overlays (Likely, In your world, Done, hover) drawn over any icon.
-- [ ] The icon sets folder, Reload, and the Appearance section with previews and coverage.
-- [ ] The setting, kept with the other settings; Pixel the default.
-- [ ] A fuzz target, `icon_set`, over the reader ([ADR 0036](../adr/0036-fuzzing-with-cargo-fuzz.md)), added to `cargo xtask fuzz`.
-- [ ] A guide page, "Make an icon set": the folder, the manifest, the fallback, the limits, and that spyglass ships only its own sets and a set copied from another tool or the game is for its maker's own use.
+- [x] Draw the Pixel set's PNG files (24: 22 families, the seed and the world) and write its manifest.
+- [x] `icon_set.rs`: the reader, limits, problems, and lookup with fallback.
+- [x] Textures for PNG icons with nearest filtering at whole scales; SVG icons through the existing loader.
+- [x] Classic as a set.
+- [x] Every structure and feature drawing goes through the chosen set: map markers, legend, Layers rows, Places, hover card. Locate results show no icons today; Find's lists get them with [m39-layers-and-find](m39-layers-and-find.md).
+- [x] The state overlays (Likely, In your world, Done, hover) drawn over any icon.
+- [x] The icon sets folder, Reload, and the Appearance section with previews and coverage.
+- [x] The setting, kept with the other settings; Pixel the default.
+- [x] A fuzz target, `icon_set`, over the reader ([ADR 0036](../adr/0036-fuzzing-with-cargo-fuzz.md)), added to `cargo xtask fuzz`.
+- [x] A guide page, "Make an icon set": the folder, the manifest, the fallback, the limits, and that spyglass ships only its own sets and a set copied from another tool or the game is for its maker's own use.
 
 ## Verification
 
@@ -42,8 +42,17 @@ All in `spyglass-viewer`; exports are untouched ([ADR 0044](../adr/0044-the-view
 
 ## Durable outputs
 
-- [ ] [viewer-design.md](../specs/viewer-design.md): the Appearance section and the icon states marked as built.
-- [ ] The icon set format documented in the guide page, matching the ADR.
-- [ ] [render.md](../specs/render.md) still says exports keep their markers.
+- [x] [viewer-design.md](../specs/viewer-design.md): the Appearance section and the icon states marked as built.
+- [x] The icon set format documented in the guide page, matching the ADR.
+- [x] [render.md](../specs/render.md) still says exports keep their markers.
 
 ## Notes
+
+- 2026-12-02: the Pixel art is the design canvas's reviewed 12 × 12 grids, written to PNG unchanged. The canvas has 21 families; the nether fossil, which Classic covers too, is drawn here in the same style (bone arches on soul sand). Its manifest names 20 structure sets, and fortresses and bastions under `structures`, since they share `nether_complexes`. The seed and world pictures are in the folder for the shell plan's world switcher, not in the manifest.
+- 2026-12-02: sizes follow the canvas's mockups rather than this plan's first guess: ×2 in lists, the legend and the hover card (24 points), ×3 only for the hovered map marker. ×1 from 1:16 to 1:64, dots past it as before. At 125% display scale ×2.5 rounds down to ×2, so pixels stay whole. The spec's Map section records it.
+- 2026-12-02: everything a structure icon draws goes through one painter, so a done marker's fade applies to PNG, SVG and badge alike; SVG pictures are loaded through egui's loader and painted as textures rather than with `Image::paint_at`, which uses the `Ui`'s painter and missed the fade. Likely starts use a muted copy of each PNG (most colour taken out), made with its texture.
+- 2026-12-02: the reader is egui-free so the fuzz target compiles it from the viewer's source (`#[path]`), the viewer being a program. It splits its input at `\xff\x00\xff` into the manifest and image files. SVG files are checked with `resvg`'s parser, the version egui_extras already draws with, now a direct dependency of the viewer and the fuzz crate.
+- 2026-12-02: the fuzzer's first run ran out of memory in its first minutes, parsing an SVG arc of radius 2 × 10^55: `resvg` (through kurbo) cuts an arc into pieces as many as the sixth root of its radius over the tolerance, here about a billion. The viewer's own drawing would do the same. The reader now refuses SVG files with a number over a million before parsing, and files with filters or patterns after, which the guide page says; only files that pass are ever drawn.
+- 2026-12-02: with that fix the fuzzer ran clean for its hour: 904,164 runs, a corpus of 2,045 inputs.
+- 2026-12-02: review fixes. The folder reader read every file in a set's folder up front, with a 256 KB stand-in for each one too large (up to 256 MB for a folder of large files), and one unreadable stray file failed the whole set. The reader now asks for files by name (`IconSet::read_with`), so only files the manifest names are read, and a file that's too large or can't be read is that file's problem. Set cards are keyed by their choice, not their name, so two sets with one name don't share an id.
+- 2026-12-02: checked by eye (`run-viewer`, seed 12345, 26.3, 1:4): Pixel on the map at 100% (crisp at ×2, enlarged 3×), the Appearance cards, Classic at Large, and a test set from the folder (a PNG for villages, an SVG for ancient cities, a missing igloo file listed as its one problem, "2 of 22 · 20 use Pixel's"), with likely rings on unconfirmed starts. Not yet checked at 125% and 150% display scales. The bundle tests pass on 26.3 and 26.4-snapshot-9.

@@ -5,6 +5,7 @@
 - [Installing](install.md)
 - [Game data](game-data.md)
 - [The viewer](viewer.md)
+  - [Make an icon set](icon-sets.md)
 - [The spyglass command](command.md)
   - [Maps](maps.md)
   - [Flower farms](flower-farms.md)

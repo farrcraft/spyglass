@@ -27,7 +27,7 @@ The Pixel set is itself a set in this format, embedded in the viewer with `inclu
 ## Consequences
 
 - Each user picks a look, and a set from the folder can fill gaps the built-in sets leave, such as data-pack structures. A set that copies another tool's or the game's art stays on its user's machine: spyglass ships, hosts and links only its own two sets, and the user guide says so.
-- The icon sets folder is a new reader of untrusted files. It reads at most 512 icons and 256 KB per file, and skips anything malformed, listing it in Settings, instead of failing. The manifest, PNG and SVG readers join the fuzz targets ([ADR 0036](0036-fuzzing-with-cargo-fuzz.md)).
+- The icon sets folder is a new reader of untrusted files. It reads at most 512 icons and 256 KB per file, SVG files only without filters, patterns or numbers over a million (an arc's cost grows with its radius), and skips anything malformed, listing it in Settings, instead of failing. The manifest, PNG and SVG readers join the fuzz targets ([ADR 0036](0036-fuzzing-with-cargo-fuzz.md)).
 - The manifest is a format we now keep stable: a change that breaks sets raises `format`, and the viewer keeps reading older formats or says why it can't.
 - PNG decoding uses the workspace's `png` 0.18, which the library already uses: the viewer adds it to its dependencies, but no new crate enters the build.
 - Every surface that shows a structure (map, legend, Layers list, Find results, Places, hover card) draws through the set, so each needs one icon lookup instead of the badge code. Tests check that Pixel covers every structure family Classic does.

@@ -164,6 +164,10 @@ Always in the rail. With no Minecraft world shown, it invites opening one. With 
 
 Markers on the map keep their meaning in every icon set ([ADR 0084](../adr/0084-map-icon-sets.md)): **Certain** as drawn, **Likely** muted in a dashed ring, **In your world** with a blue corner, **Done** faded.
 
+Icons are 12 points at ×1: ×2 on the map up close and ×1 from 1:16 (one step more at **Large**), ×3 when hovered, and ×2 in the legend, the Layers list, Places and the hover card. Pixel art is drawn at the nearest whole multiple of its size in physical pixels (×2.5 rounds down), with no smoothing, its corner on a physical pixel. Past 1:64, structures are dots in their set's color, as before.
+
+Built: icons from the chosen set on the map, in the legend, the Layers list, the Done list and the hover card, with the four marks. Still to come: icons in Find's lists, with the Find panel.
+
 ## Feedback
 
 Built: toasts for copies, exports and imports; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts. Still to come: **Undo** and **Show** in toasts, the map's error card, **Stop** for the other jobs, and confirmations.
@@ -199,14 +203,14 @@ Map keys work when no text field has focus. The **Keys** rail item and `?` open 
 **Settings** is a dialog with sections down the left:
 
 - **Game versions**: get another version (with whether this build was checked against it), and the versions on this computer, each with Release, Pre-release or Snapshot, Checked or Not checked, and **Remove**; one being fetched shows its progress and **Stop**. The game data folder and **Change…**.
-- **Appearance**: **Map icons** (Pixel, Classic, and sets from the icon sets folder, [ADR 0084](../adr/0084-map-icon-sets.md)), **Icon size on the map** (Normal, Large).
+- **Appearance**: **Map icons** (Pixel, Classic, and sets from the icon sets folder, [ADR 0084](../adr/0084-map-icon-sets.md)), **Icon size on the map** (Normal, Large). Each set is a card: a strip of six families' icons, a radio and its name (Pixel marked Default), and a line: built in, or from the icon sets folder, by its author, its license, and how many of the version's families it covers ("2 of 22 · 20 use Pixel's"). A set's problems fold under its card; a folder that isn't a set shows why. **Open icon sets folder** (made if it's missing) and **Reload**. Built, as a section of today's Settings window.
 - **Your markers and seeds**: where they're kept, Export, Import.
 - **Keyboard**: the list above.
 - **About**.
 
 ## Visual system
 
-Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Still to come: the control heights and corners, and pixel icons from an icon set.
+Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Pixel icons come from the chosen icon set (see [Map](#map)). Still to come: the control heights and corners.
 
 The viewer's charcoal and amber stay; what changes is a type scale, one control height and color held back for meaning. All colors are named in `style.rs` and nowhere else.
 

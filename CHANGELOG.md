@@ -6,6 +6,10 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+### Added
+
+- **Locates can be stopped:** `Stopping` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, which return `Error::Stopped` soon after their stop is raised ([locate.md](docs/specs/locate.md#stopping), [ADR 0086](docs/adr/0086-locates-can-be-stopped.md)). In the API, `Starts::until`, `StructureSearch::stopped` and `Biomes::find_closest_biome_3d_until`.
+
 ## [0.6.0] - 2026-11-28
 
 ### Game versions

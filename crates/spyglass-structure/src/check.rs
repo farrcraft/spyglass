@@ -76,6 +76,9 @@ pub struct Starts<'a> {
     pools: Option<&'a JigsawPools>,
     /// A save's starts, which decide the chunks it holds.
     stored: Option<&'a dyn StoredStarts>,
+    /// Whether a search should give up, asked between the chunks it decides
+    /// ([`until`](Self::until)).
+    stopped: Option<&'a (dyn Fn() -> bool + Sync)>,
 }
 
 /// What a check found before its biome test: the conditions' verdict so far, and the test's
@@ -110,6 +113,7 @@ impl<'a> Starts<'a> {
             terrain: None,
             pools: None,
             stored: None,
+            stopped: None,
         }
     }
 
@@ -126,6 +130,7 @@ impl<'a> Starts<'a> {
             terrain: Some(terrain),
             pools: None,
             stored: None,
+            stopped: None,
         }
     }
 
@@ -145,6 +150,24 @@ impl<'a> Starts<'a> {
             stored: Some(stored),
             ..self
         }
+    }
+
+    /// The same starts, whose searches ([`locate`](Self::locate),
+    /// [`nearest`](Self::nearest)) ask `stopped` before each chunk they decide and each ring of
+    /// cells, and give up once it says so, with [`StructureSearch::stopped`] set. Asking never
+    /// changes an answer: a search that isn't stopped gives what it would without.
+    ///
+    /// [`StructureSearch::stopped`]: crate::StructureSearch::stopped
+    pub fn until(self, stopped: &'a (dyn Fn() -> bool + Sync)) -> Self {
+        Starts {
+            stopped: Some(stopped),
+            ..self
+        }
+    }
+
+    /// Whether a search should give up now.
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stopped.is_some_and(|stopped| stopped())
     }
 
     /// A jigsaw structure's, a mineshaft's, an end city's, a mansion's, a fortress's, a stronghold's or an ocean ruin's pieces and bounds if it starts in

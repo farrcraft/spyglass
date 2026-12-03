@@ -148,6 +148,18 @@ pub struct StructureSearch {
     /// The game's answer if every candidate fails: an index into
     /// [`hits`](Self::hits).
     pub certain_answer: Option<usize>,
+    /// Whether the search gave up because it was asked to ([`Starts::until`]); then it's not
+    /// [`complete`](Self::complete) either.
+    pub stopped: bool,
+}
+
+/// A search given up because it was asked to: what it found so far, incomplete.
+fn stopped(search: StructureSearch) -> StructureSearch {
+    StructureSearch {
+        complete: false,
+        stopped: true,
+        ..search
+    }
 }
 
 /// `Vec3i.distSqr`: the squared distance in `double`, in x, y, z order.
@@ -406,6 +418,9 @@ impl Starts<'_> {
                 dist_sqr(centre(a.0), from).total_cmp(&dist_sqr(centre(b.0), from))
             });
             for (chunk, exact) in chunks {
+                if self.is_stopped() {
+                    return stopped(search);
+                }
                 if claimed.contains(&(set, chunk)) {
                     continue;
                 }
@@ -444,6 +459,9 @@ impl Starts<'_> {
         let (from_chunk_x, from_chunk_z) = (from[0] >> 4, from[2] >> 4);
         // `ring` is the game's `r`: how many cells out from `from`'s chunk the square ring is.
         for ring in 0..=radius.max(-1) {
+            if self.is_stopped() {
+                return stopped(search);
+            }
             let mut ring_has_certain = false;
             for &(set, spread) in &spreads {
                 let salt = sets.sets()[set].placement.salt;
@@ -466,6 +484,9 @@ impl Starts<'_> {
                             || claimed.contains(&(set, chunk))
                         {
                             continue;
+                        }
+                        if self.is_stopped() {
+                            return stopped(search);
                         }
                         let Some((structures, certain)) = self.targets_at(set, chunk, targets)
                         else {
@@ -513,6 +534,7 @@ impl Starts<'_> {
             hits: Vec::new(),
             best: None,
             complete: true,
+            stopped: false,
         };
 
         // Ring placements: every position is known, so they're one batch.
@@ -558,6 +580,10 @@ impl Starts<'_> {
         };
         // `ring_radius` is locate's `r`: how many cells out the square ring is.
         for ring_radius in 0..=radius {
+            if self.is_stopped() {
+                nearest.stop();
+                return nearest.finish();
+            }
             let mut batch: Vec<Chunk> = Vec::new();
             for &(rank, set, spread) in &spreads {
                 let salt = sets.sets()[set].placement.salt;
@@ -626,6 +652,10 @@ impl Starts<'_> {
             // Past the best certain start, or (at an equal key) the same chunk again.
             if nearest.best.is_some_and(|b| candidate.key >= b) {
                 break;
+            }
+            if self.is_stopped() {
+                nearest.stop();
+                return false;
             }
             let Some((structures, certain)) =
                 self.targets_at(candidate.set, candidate.chunk, targets)
@@ -754,9 +784,17 @@ struct Nearest {
     best: Option<Key>,
     /// Whether the hits still hold the game's answer: false once the search gives up early.
     complete: bool,
+    /// Whether it gave up because it was asked to.
+    stopped: bool,
 }
 
 impl Nearest {
+    /// Gives up because the search was asked to.
+    fn stop(&mut self) {
+        self.complete = false;
+        self.stopped = true;
+    }
+
     /// Candidates that may still be nearer than the best certain start.
     fn candidates(&self) -> usize {
         self.hits
@@ -775,6 +813,7 @@ impl Nearest {
             hits: self.hits.into_iter().map(|(_, h)| h).collect(),
             complete: self.complete,
             certain_answer,
+            stopped: self.stopped,
         }
     }
 }

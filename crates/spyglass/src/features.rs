@@ -441,8 +441,21 @@ impl<'w> Session<'w> {
         radius: i32,
         options: FeatureOptions,
     ) -> Result<FeatureLocate> {
+        self.nearest_feature_halting(query, from, radius, options, Halt::NEVER)
+    }
+
+    /// [`nearest_feature`](Self::nearest_feature), checking `halt` before each ring and each
+    /// chunk it carves.
+    pub(crate) fn nearest_feature_halting(
+        &self,
+        query: &FeatureQuery,
+        from: [i32; 3],
+        radius: i32,
+        options: FeatureOptions,
+        halt: Halt<'_>,
+    ) -> Result<FeatureLocate> {
         self.check_world(query.world, &query.argument)?;
-        let cache = Cache::new(self.chunks()?, options, Halt::NEVER);
+        let cache = Cache::new(self.chunks()?, options, halt);
         let centre = [from[0] >> 4, from[2] >> 4];
         let distance_sqr = |p: [i32; 3]| {
             let (dx, dz) = (i64::from(p[0] - from[0]), i64::from(p[2] - from[2]));
@@ -454,6 +467,7 @@ impl<'w> Session<'w> {
         let mut found: Vec<FoundFeature> = Vec::new();
         let mut nearest_certain: Option<i64> = None;
         for ring in 0..=radius {
+            halt.check()?;
             // The ring's nearest block is (ring - 1) chunks' worth of blocks away.
             if let Some(nearest) = nearest_certain {
                 let ring_near = i64::from((ring - 1).max(0) * 16);

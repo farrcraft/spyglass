@@ -1349,15 +1349,7 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         options: &LocateOptions,
     ) -> Result<StructureLocate> {
-        self.check_world(query.world, &query.argument)?;
-        at_most(
-            "a structure locate radius of",
-            options.radius,
-            MAX_LOCATE_RADIUS,
-        )?;
-        let starts = self.starts(options.confirm);
-        let search = starts.locate(&query.targets, from, options.radius);
-        Ok(self.located(&search, from))
+        self.structure_search_halting(query, from, options, false, Halt::NEVER)
     }
 
     /// The start of a structure `query` names that's nearest to `from`, horizontally, among the
@@ -1372,14 +1364,36 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         options: &LocateOptions,
     ) -> Result<StructureLocate> {
+        self.structure_search_halting(query, from, options, true, Halt::NEVER)
+    }
+
+    /// [`locate_structure`](Self::locate_structure), or with `nearest`
+    /// [`nearest_structure`](Self::nearest_structure), asking `halt` before each chunk it
+    /// decides and each ring of cells.
+    pub(crate) fn structure_search_halting(
+        &self,
+        query: &StructureQuery,
+        from: [i32; 3],
+        options: &LocateOptions,
+        nearest: bool,
+        halt: Halt<'_>,
+    ) -> Result<StructureLocate> {
         self.check_world(query.world, &query.argument)?;
         at_most(
             "a structure locate radius of",
             options.radius,
             MAX_LOCATE_RADIUS,
         )?;
-        let starts = self.starts(options.confirm);
-        let search = starts.nearest(&query.targets, from, options.radius);
+        let stopped = || halt.raised();
+        let starts = self.starts(options.confirm).until(&stopped);
+        let search = if nearest {
+            starts.nearest(&query.targets, from, options.radius)
+        } else {
+            starts.locate(&query.targets, from, options.radius)
+        };
+        if search.stopped {
+            return Err(Error::Stopped);
+        }
         Ok(self.located(&search, from))
     }
 
@@ -1585,6 +1599,17 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         radius: i32,
     ) -> Result<BiomeLocate> {
+        self.locate_biome_halting(query, from, radius, Halt::NEVER)
+    }
+
+    /// [`locate_biome`](Self::locate_biome), asking `halt` before each column.
+    pub(crate) fn locate_biome_halting(
+        &self,
+        query: &BiomeQuery,
+        from: [i32; 3],
+        radius: i32,
+        halt: Halt<'_>,
+    ) -> Result<BiomeLocate> {
         self.check_world(query.world, &query.id)?;
         at_most("a biome locate radius of", radius, MAX_LOCATE_BIOME_RADIUS)?;
         let heights = self.world.sets.heights();
@@ -1600,7 +1625,8 @@ impl<'w> Session<'w> {
         };
         let search = self
             .biomes
-            .find_closest_biome_3d(volume, |b| query.matches(b));
+            .find_closest_biome_3d_until(volume, |b| query.matches(b), || halt.raised())
+            .ok_or(Error::Stopped)?;
         let hits = search
             .hits
             .iter()

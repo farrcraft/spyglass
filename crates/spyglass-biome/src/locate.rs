@@ -144,6 +144,18 @@ impl Biomes<'_> {
         volume: SearchVolume,
         matches: impl Fn(BiomeId) -> bool,
     ) -> BiomeSearch {
+        self.find_closest_biome_3d_until(volume, matches, || false)
+            .expect("a search that's never stopped")
+    }
+
+    /// [`find_closest_biome_3d`](Self::find_closest_biome_3d), asking `stopped` before each
+    /// column and giving up (`None`) once it says so. Asking never changes the answer.
+    pub fn find_closest_biome_3d_until(
+        &self,
+        volume: SearchVolume,
+        matches: impl Fn(BiomeId) -> bool,
+        stopped: impl Fn() -> bool,
+    ) -> Option<BiomeSearch> {
         let SearchVolume {
             from,
             radius,
@@ -165,7 +177,7 @@ impl Biomes<'_> {
         let mut scratch = Vec::new();
         let biome_count = self.source().biome_names().names().len();
         if !(0..biome_count).any(|b| matches(BiomeId(b as u16))) {
-            return search;
+            return Some(search);
         }
         let heights: Vec<i32> = out_from_origin(
             from[1],
@@ -175,6 +187,9 @@ impl Biomes<'_> {
         )
         .collect();
         for [ox, oz] in spiral_around(radius.div_euclid(horizontal_step)) {
+            if stopped() {
+                return None;
+            }
             let x = from[0].wrapping_add(ox.wrapping_mul(horizontal_step));
             let z = from[2].wrapping_add(oz.wrapping_mul(horizontal_step));
             for &y in &heights {
@@ -189,12 +204,12 @@ impl Biomes<'_> {
                         certain,
                     });
                     if certain || search.hits.len() >= MAX_UNCERTAIN {
-                        return search;
+                        return Some(search);
                     }
                 }
             }
         }
-        search
+        Some(search)
     }
 }
 

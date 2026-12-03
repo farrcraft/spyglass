@@ -26,7 +26,7 @@ The Layers panel reordered, with Structures first and one home for each setting,
 - [x] Layers: six groups in order, switches and checkboxes, "i" for explanations, summaries, "Show all".
 - [x] One Check with terrain; search's option an override that starts from it.
 - [x] Done in Overlays only.
-- [ ] Library: stop signals on the locate and nearest calls, with tests that they stop.
+- [x] Library: stop signals on the locate and nearest calls, with tests that they stop.
 - [ ] Find › Nearest: target list with icons, From and Pick, results with pins, `/locate` line, Clear, Stop.
 - [ ] Find › In this seed and Seeds: options summary, progress, results, score bars, Continue, Pin.
 - [ ] Library: query completion, with tests over each kind of id and position.
@@ -41,7 +41,7 @@ The Layers panel reordered, with Structures first and one home for each setting,
 
 ## Durable outputs
 
-- [ ] [locate.md](../specs/locate.md): locates and nearest finds can be stopped.
+- [x] [locate.md](../specs/locate.md): locates and nearest finds can be stopped.
 - [ ] [search.md](../specs/search.md): query completion, what it suggests where.
 - [ ] [viewer-design.md](../specs/viewer-design.md): Layers and Find marked as built.
 
@@ -51,3 +51,4 @@ The Layers panel reordered, with Structures first and one home for each setting,
 - 2026-12-03: Check with terrain is the map's `confirm`, in Structures. In this seed always follows it (`find_options` takes it); a seed search's `SearchSettings::terrain` is `None` to follow it, or an override for seed searches, which the search's checkbox sets only when it differs from the map ("as the map", "this search only"). The old `search.confirm` is dropped from saved settings, so a search that had it off follows the map, which is on by default.
 - 2026-12-03: Done is only in Layers › Overlays; Places' Done section lists the done places without the switch.
 - 2026-12-03: the panel's scroll area keeps 10 points clear on its right for the scroll bar, which floated over the switches.
+- 2026-12-03: the five locates are on `Stopping`. Their slow loops are in `spyglass-structure` and `spyglass-biome`, which ADR 0078 left unchanged, so they ask a callback (`Starts::until`, `Biomes::find_closest_biome_3d_until`): [ADR 0086](../adr/0086-locates-can-be-stopped.md), Proposed. Most locates on 26.3 finish in well under a tenth of a second; of the slow ones, the nearest snowy village from 5000, −7000 (0.4 s) stopped 0.3 ms after its stop, mushroom fields from the origin (0.13 s) 6 µs, the nearest desert well 8 ms and the nearest diamond 23 ms.

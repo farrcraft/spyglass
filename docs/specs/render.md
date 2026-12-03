@@ -154,6 +154,8 @@ A front end that computes the map in the background can stop a call it no longer
 | `features_in`                         | before each chunk it places, and before each neighbour that chunk carves         |
 | `containers_in`, `containers_holding` | before each chunk it places, and before each neighbour that chunk carves         |
 
+The locates stop the same way ([locate.md](locate.md#stopping)).
+
 The `…_with` forms check where their own call does. With every pixel known, they never check, since they compute nothing ([reuse](#reuse-across-scales)). Heights and the underground probes are computed a band at a time. The terrain samples each chunk's columns together, whatever else it's asked for, so the answers are those of the whole map at once. What a world loads on first use (the jigsaw template pools that features and containers read structure pieces from) isn't interrupted: it happens once per world and later calls share it.
 
 On the 26.3 Overworld in a release build, with the pools loaded, the slowest tiles stopped 11 to 56 ms after their stop was raised: heights at 1:64, every underground layer at 1:4, features (dungeons and geodes) at 1:2, and every container in 17 × 17 chunks.

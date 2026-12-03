@@ -33,7 +33,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - [x] Map edges: zoom, height slider, spawn (Overworld only), legend toggles.
 - [x] Loading card and blocking-error card.
 - [x] Hit card: close, Previous, Next.
-- [ ] Status bar.
+- [x] Status bar.
 - [ ] The guide: the viewer page's tour of the window, and every page that names a toolbar control, with new screenshots.
 
 ## Verification
@@ -62,3 +62,4 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - 2026-12-03: the map's right edge is one column, top down: zoom as +, the scale, −; the height slider with its y and **Surface** (the old preset: the ground at the view's center); spawn. Underground and Bottom, the other presets, are gone. **At the surface** stays in Layers › Biomes until [m39-layers-and-find](m39-layers-and-find.md) moves it to Terrain and caves. The slider is 60 to 140 long, shorter as the window is, and the legend moves left of the column where it would cover it (at 640 × 400). A legend row hidden by a click stays, faded, until the selection changes some other way (`LegendHidden` keeps the selection it left to tell).
 - 2026-12-03: the loading card says "Loading 26.3 for seed 12345…" while a world loads and while a new one has no tile drawn yet, after a 250 ms grace so a quick load (a cached bundle, a dimension switch) never flashes it. Meanwhile the map keeps zoom, the height slider and the scale bar; spawn waits for the world. The error card takes the loading card's place, and both share one look (`map_card`).
 - 2026-12-03: the hit card works out its rank each frame from the list it's from (`Of::Hits` or `Of::Matches`), so a seed opened while the search still runs is ranked among the best so far, and stepping opens a neighbour the same way a click in the list does. Its title is "#1 of 20" for both. **×** clears the opened hit, rings and all; the search's list keeps its results. **Pin** waits for Places.
+- 2026-12-03: the status bar is `app/status_bar.rs`, 30 high. Positions are `x 176  y 64  z −176` with a true minus (`block_position`, for the panels' redesigns to reuse); the map's hover card keeps the old format until then. The dimension and version left it (the top bar has both). Terrain checking reads "Terrain checked" or "Terrain not checked" and opens Layers; **? Shortcuts** opens the keyboard list. The right side is laid out first, and below 800 wide the chunk goes and the labels shorten, so at 640 × 400 nothing overlaps.

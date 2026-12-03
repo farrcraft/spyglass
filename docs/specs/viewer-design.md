@@ -65,7 +65,9 @@ Typed text uses ids because the user types what they'd type in a game command. Q
 - **Map**: fills the rest. Its controls float on its edges (below).
 - **Status bar**: what's under the pointer (position, chunk, biome, and a flower when flowers are on); then, on the right, work in progress ("Drawing, 31 tiles left"), whether terrain checking is on, and **? Shortcuts**.
 
-At 640 × 400, the smallest window, the command bar shrinks to an icon and the panel starts folded.
+At 640 × 400, the smallest window, the command bar shrinks to an icon and the panel starts folded. Below 800 wide the status bar drops the chunk and shortens its labels ("Terrain on", "?"), and its right side always wins over the left.
+
+Built: the status bar. Terrain checking there opens Layers, and **? Shortcuts** opens the keyboard list. An unchecked version and "Too many structures here; zoom in" are on its right too.
 
 ## Top bar
 

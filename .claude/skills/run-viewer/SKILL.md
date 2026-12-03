@@ -54,7 +54,7 @@ These are positions in the screenshot, as of the redesigned viewer. Take a shot 
 - **Structure list:** the checkboxes are at x 25, starting at y 518 and 30 px apart, in alphabetical order by family.
 - **The map:** x 302 to 1400, y 88 to 898. Its centre, about (851, 493), is the view's centre block.
 - **The right-click menu:** opens at the pointer. "Nearest structure" is its first item. The submenu lists every structure alphabetically, starting with 18 abandoned-camp kinds, so scroll it with `wheel` over the submenu.
-- **Status bar:** the bottom row. It shows the block under the pointer and "Drawing, n left" while tiles are still coming.
+- **Status bar:** the bottom row. It shows the block under the pointer and "Drawing, n tiles left" while tiles are still coming.
 
 ## Notes
 

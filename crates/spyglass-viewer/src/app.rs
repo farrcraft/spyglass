@@ -48,6 +48,7 @@ mod rail;
 mod saves;
 mod search_panel;
 mod side_panel;
+mod status_bar;
 mod toast;
 mod topbar;
 mod world_panel;
@@ -1052,10 +1053,13 @@ impl eframe::App for App {
                 )
                 .show(ui, |ui| self.top_bar(ui));
             egui::Panel::bottom("status")
+                .exact_size(status_bar::HEIGHT)
+                .resizable(false)
                 .frame(
                     egui::Frame::new()
                         .fill(style::PANEL)
-                        .inner_margin(egui::Margin::symmetric(12, 4)),
+                        .inner_margin(egui::Margin::symmetric(12, 0))
+                        .stroke(egui::Stroke::new(1.0, style::LINE)),
                 )
                 .show(ui, |ui| self.status_bar(ui));
             if !std::mem::replace(&mut self.sized, true) {

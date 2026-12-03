@@ -345,106 +345,6 @@ impl App {
         entry.texture.as_ref().map(|(_, t)| t.id())
     }
 
-    /// The bar under the map: the block under the pointer, its chunk and biome (or a hint),
-    /// and on the right the dimension, version and how many tiles are left.
-    pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
-            if let (Some([x, z]), Some(shown)) = (self.cursor, &self.shown) {
-                let session = &shown.session;
-                let height = session.height_at([x, z], Heightmap::WorldSurfaceWg);
-                let surface = self.settings.surface && self.terrain_allowed();
-                let at = if surface {
-                    session.surface_biome_at([x, z])
-                } else {
-                    session.biome_at([x, self.settings.view.y, z])
-                };
-                ui.label(style::mono(format!("{x}, {height}, {z}")))
-                    .on_hover_text("x, terrain height, z");
-                ui.label(style::mono(format!("chunk {}, {}", x >> 4, z >> 4)).color(style::MUTED));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let [r, g, b] = spyglass::biome_colour(&at.biome);
-                    let (swatch, _) =
-                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-                    ui.painter()
-                        .rect_filled(swatch, 2.0, Color32::from_rgb(r, g, b));
-                    let name = spyglass::display_name(&at.biome);
-                    if at.tied.is_empty() {
-                        ui.label(name).on_hover_text(&at.biome);
-                    } else {
-                        let tied: Vec<String> =
-                            at.tied.iter().map(|b| spyglass::display_name(b)).collect();
-                        ui.label(format!("{name} (tied: {})", tied.join(", ")));
-                    }
-                });
-                if self.settings.flowers {
-                    let y = self.settings.view.y;
-                    if let Ok(answer) = session.flower_at([x, y, z]) {
-                        ui.label(flower_summary(&answer))
-                            .on_hover_text(format!("What bone meal grows at y {y}"));
-                    }
-                }
-            } else {
-                ui.label(
-                    egui::RichText::new(
-                        "Drag to move · scroll to zoom · right-click to locate or mark · M adds \
-                         a marker",
-                    )
-                    .color(style::MUTED),
-                );
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(world) = self.world {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} · {}",
-                            dimension_label(world.dimension_kind()),
-                            world.version()
-                        ))
-                        .color(style::MUTED),
-                    );
-                }
-                if let Some(unchecked) = self.unchecked_version() {
-                    ui.add(
-                        egui::Button::image_and_text(
-                            icons::tool(icons::Tool::Warning, 13.0, style::WARN),
-                            egui::RichText::new("Unchecked version").color(style::WARN),
-                        )
-                        .frame(false),
-                    )
-                    .on_hover_text(unchecked);
-                }
-                let work = self.work_in_progress();
-                for job in work.iter().rev() {
-                    ui.label(egui::RichText::new(job).color(style::MUTED));
-                }
-                if !work.is_empty() {
-                    ui.spinner();
-                }
-                if self.too_many_markers {
-                    ui.colored_label(style::WARN, "Too many structures to show here; zoom in.");
-                }
-            });
-        });
-    }
-
-    /// The work going on that the status bar lists, left to right.
-    pub(super) fn work_in_progress(&self) -> Vec<String> {
-        let mut work = Vec::new();
-        if self.inspecting.is_some() {
-            work.push("Reading the world…".to_string());
-        }
-        if self.exporting.is_some() {
-            work.push("Saving the image…".to_string());
-        }
-        let pending = self.pool.pending();
-        if pending > 0 {
-            work.push(format!("Drawing, {pending} left"));
-        }
-        work
-    }
-
     /// Why the map can't draw, if it can't: the world didn't load, or the seed isn't one. It
     /// stays on the map in a card until it's fixed.
     pub(super) fn blocking_error(&self) -> Option<&str> {
@@ -633,7 +533,7 @@ const STATUS_FLOWERS: usize = 3;
 
 /// What bone meal grows at a block, for the status bar: the flower if it's certain, else the
 /// likeliest few with their chances in spyglass's biome, and whether a tie could change it.
-fn flower_summary(answer: &spyglass::FlowerAt) -> String {
+pub(super) fn flower_summary(answer: &spyglass::FlowerAt) -> String {
     if let Some(flower) = answer.certain() {
         return format!("{} (certain)", spyglass::display_name(flower));
     }

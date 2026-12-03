@@ -20,7 +20,7 @@ The window has three parts:
 
 The legend at the bottom right lists the structures marked, with how many of each the map shows. Click one to hide it from the map; it stays in the legend, faded, so a second click shows it again.
 
-The status bar shows the block, chunk, biome and terrain height under the pointer. While the map is still being drawn, it shows how many tiles are left.
+The status bar shows the block under the pointer, with the terrain's height as its y, then its chunk and biome. On its right it shows the work going on (how many tiles are left to draw), whether structures are checked with terrain (click it to change that in Layers), and **? Shortcuts**, the keyboard list.
 
 Right-click the map for a menu: locate from there, center the map there, copy the coordinates, add a marker or a portal, or copy the view link.
 

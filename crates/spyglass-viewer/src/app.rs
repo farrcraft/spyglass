@@ -386,6 +386,8 @@ pub struct App {
     save_filter: String,
     /// The map's size in pixels, for exports.
     map_size: [u32; 2],
+    /// Where the map was drawn last frame, for placing windows over it.
+    map_rect: Rect,
     /// An export being drawn and saved.
     exporting: Option<Pending<Result<PathBuf, String>>>,
     /// The feedback shown over the map: copies, exports, failures.
@@ -565,6 +567,7 @@ impl App {
             save: None,
             save_filter: String::new(),
             map_size: [0, 0],
+            map_rect: Rect::NOTHING,
             exporting: None,
             toasts: toast::Toasts::default(),
             goto: String::new(),

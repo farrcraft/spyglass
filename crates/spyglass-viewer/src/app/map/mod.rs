@@ -29,6 +29,17 @@ pub(super) use marker_layer::contents_lines;
 const HATCH_GAP: f32 = 14.0;
 
 impl App {
+    /// Where a window over the map first opens: inside the map's top left, clear of the top bar
+    /// and the panel, where egui would put it at the window's own top left, over both.
+    pub(super) fn window_spot(&self) -> Pos2 {
+        const INSET: f32 = 12.0;
+        if self.map_rect.is_positive() {
+            self.map_rect.left_top() + Vec2::splat(INSET)
+        } else {
+            Pos2::new(INSET, INSET)
+        }
+    }
+
     /// The map, each frame: input first (drag, zoom, keys), then the finished jobs into their
     /// caches and a new list of the jobs wanted, then the tiles, with a coarser one scaled up
     /// wherever a tile isn't ready, then areas, bounds and markers over every tile, and last the
@@ -45,6 +56,7 @@ impl App {
             snap(rect.top()) + (rect.height() / 2.0).floor(),
         );
         self.map_size = [rect.width() as u32, rect.height() as u32];
+        self.map_rect = rect;
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
         let keys = self.map_input(ui, &response, centre);
 

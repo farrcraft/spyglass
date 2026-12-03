@@ -18,6 +18,7 @@ impl App {
             spyglass::display_name(&c.holder)
         ))
         .open(&mut open)
+        .default_pos(self.window_spot())
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {

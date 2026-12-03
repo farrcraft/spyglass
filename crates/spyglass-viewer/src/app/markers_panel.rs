@@ -301,6 +301,7 @@ impl App {
         let mut link_area = false;
         egui::Window::new("Marker")
             .open(&mut open)
+            .default_pos(self.window_spot())
             .collapsible(false)
             .resizable(false)
             .default_width(260.0)

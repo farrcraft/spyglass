@@ -191,19 +191,6 @@ impl App {
         })
     }
 
-    /// Copies the view link of the view shown.
-    pub(super) fn copy_view(&mut self, ctx: &egui::Context) {
-        if let Some(view) = self.shared_view() {
-            ctx.copy_text(view.encode());
-            self.toast(
-                ctx,
-                toast::Toast::done(
-                    "Copied the view link: paste it into another spyglass to open this view",
-                ),
-            );
-        }
-    }
-
     /// Opens the view in `text`, or says why it can't.
     pub(super) fn open_view_text(&mut self, ctx: &egui::Context, text: &str) -> bool {
         match SharedView::decode(text) {
@@ -616,10 +603,7 @@ impl App {
                     .set_file_name("spyglass-data.json")
                     .save_file()
             {
-                let result = self.store.export(&path, None);
-                let toast =
-                    toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
-                self.toast(ui.ctx(), toast);
+                self.export_data(ui.ctx(), &path, None);
             }
             let key = self.world_key.clone();
             let why = key.is_none().then_some("Open a seed or a save first");
@@ -630,10 +614,7 @@ impl App {
                     .set_file_name(format!("spyglass-{}.json", key.seed))
                     .save_file()
             {
-                let result = self.store.export(&path, Some(&key));
-                let toast =
-                    toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
-                self.toast(ui.ctx(), toast);
+                self.export_data(ui.ctx(), &path, Some(&key));
             }
             let why = self.store.read_only.then_some(
                 "Not saving changes: the file was written by a newer spyglass, or couldn't be read",
@@ -645,19 +626,7 @@ impl App {
                     .add_filter("spyglass data", &["json"])
                     .pick_file()
             {
-                let result = self.store.import(&path);
-                let toast = toast::Toast::of(result, |(worlds, skipped)| {
-                    let mut note = format!(
-                        "Imported {worlds} world{} from {}.",
-                        if worlds == 1 { "" } else { "s" },
-                        path.display()
-                    );
-                    if !skipped.is_empty() {
-                        note.push_str(&format!(" {} parts couldn't be read.", skipped.len()));
-                    }
-                    note
-                });
-                self.toast(ui.ctx(), toast);
+                self.import_data(ui.ctx(), &path);
             }
         });
     }

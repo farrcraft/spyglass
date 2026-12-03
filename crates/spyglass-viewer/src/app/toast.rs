@@ -148,6 +148,12 @@ impl Toasts {
             .map(|s| &s.toast)
     }
 
+    /// Takes the toast shown, whether or not its time is up.
+    #[cfg(test)]
+    pub fn take(&mut self) -> Option<Toast> {
+        self.shown.take().map(|s| s.toast)
+    }
+
     /// Keeps the toast shown for its full time from `now`: it's being read.
     fn hold(&mut self, now: f64) {
         if let Some(shown) = &mut self.shown {

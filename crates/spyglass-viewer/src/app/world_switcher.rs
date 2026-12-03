@@ -231,8 +231,7 @@ impl App {
                     if copy.clicked()
                         && let Some(seed) = self.shown.as_ref().map(|s| s.session.seed())
                     {
-                        ui.ctx().copy_text(seed.to_string());
-                        self.toast(ui.ctx(), toast::Toast::done(format!("Copied seed {seed}")));
+                        self.copy_seed(ui.ctx(), seed);
                     }
                 });
             });

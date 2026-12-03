@@ -181,33 +181,37 @@ impl StatsJob {
     }
 }
 
+/// A job counting seed 7's slime chunks and plains patches, for tests.
+#[cfg(test)]
+pub(crate) fn example() -> StatsJob {
+    StatsJob {
+        area: StatsArea::Box {
+            min: [-500, -300],
+            max: [700, 400],
+        },
+        step: Some(32),
+        surface: false,
+        y: 64,
+        structures: Vec::new(),
+        confirm: false,
+        features: Vec::new(),
+        slime: true,
+        patches: vec!["minecraft:plains".to_string()],
+        source: Source::Seed {
+            seed: 7,
+            version: "test".to_string(),
+        },
+        seeds: Vec::new(),
+        dimension: Dimension::Overworld,
+        bundles: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn job() -> StatsJob {
-        StatsJob {
-            area: StatsArea::Box {
-                min: [-500, -300],
-                max: [700, 400],
-            },
-            step: Some(32),
-            surface: false,
-            y: 64,
-            structures: Vec::new(),
-            confirm: false,
-            features: Vec::new(),
-            slime: true,
-            patches: vec!["minecraft:plains".to_string()],
-            source: Source::Seed {
-                seed: 7,
-                version: "test".to_string(),
-            },
-            seeds: Vec::new(),
-            dimension: Dimension::Overworld,
-            bundles: None,
-        }
-    }
+    use super::example as job;
 
     /// The command `spyglass-cli`'s `stats` tests run (`json_is_the_library_s_answer`): it
     /// must stay the one the viewer copies for this job, so the CLI's numbers are the panel's.

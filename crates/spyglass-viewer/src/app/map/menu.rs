@@ -54,10 +54,7 @@ impl App {
             }
             Some(Action::Done(place, done)) => self.set_done(&place, done),
             Some(Action::CopyView) => self.copy_view(ui.ctx()),
-            Some(Action::CopyCoordinates) => {
-                ui.ctx().copy_text(format!("{bx} ~ {bz}"));
-                self.toast(ui.ctx(), toast::Toast::done(format!("Copied {bx} ~ {bz}")));
-            }
+            Some(Action::CopyCoordinates) => self.copy_coordinates(ui.ctx(), [bx, bz]),
             None => {}
         }
     }

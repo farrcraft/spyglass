@@ -2,7 +2,8 @@
 //! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the side
 //! panel's tabs
 //! (`side_panel`, `search_panel`, `markers_panel`), the map with its controls and status bar
-//! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`).
+//! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`). Copies and
+//! exports, which every menu shares, are in `copy`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -39,6 +40,7 @@ use crate::zoom;
 mod appearance;
 mod area_panel;
 mod container;
+mod copy;
 mod extract_panel;
 mod map;
 mod markers_panel;
@@ -506,11 +508,17 @@ impl App {
     /// The viewer, with its user data in `data_dir` (`None` if there's no folder for it).
     pub fn new(cc: &eframe::CreationContext<'_>, data_dir: Option<PathBuf>) -> Self {
         let stored: Option<Settings> = cc.storage.and_then(|s| eframe::get_value(s, SETTINGS));
-        let first_run = stored.is_none();
-        let settings = stored.unwrap_or_default();
         style::apply(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        let ctx = cc.egui_ctx.clone();
+        App::with(&cc.egui_ctx, stored, data_dir)
+    }
+
+    /// The viewer on `ctx`, from the settings `stored` last run (`None` on a first run): all
+    /// of [`new`](Self::new) but what needs eframe, so tests can build one.
+    fn with(ctx: &egui::Context, stored: Option<Settings>, data_dir: Option<PathBuf>) -> Self {
+        let first_run = stored.is_none();
+        let settings = stored.unwrap_or_default();
+        let repaint = ctx.clone();
         let mut app = App {
             settings: Settings {
                 view: settings.view.sanitized(),
@@ -525,7 +533,7 @@ impl App {
             shown: None,
             seed_error: None,
             next_id: 0,
-            pool: Pool::new(move || ctx.request_repaint()),
+            pool: Pool::new(move || repaint.request_repaint()),
             cache: Cache::new(CACHE_TILES),
             markers: Cache::new(CACHE_MARKERS),
             feature_markers: Cache::new(CACHE_MARKERS),
@@ -591,7 +599,7 @@ impl App {
             flower_error: None,
             area: area_panel::AreaState::default(),
         };
-        app.scan(&cc.egui_ctx);
+        app.scan(ctx);
         // With nothing found on a first run, bundles go beside spyglass unless the user picks
         // another place (ADR 0043).
         if first_run
@@ -599,7 +607,7 @@ impl App {
             && let Some(dir) = spyglass::app_bundles_dir()
         {
             app.settings.bundles = dir;
-            app.scan(&cc.egui_ctx);
+            app.scan(ctx);
         }
         app
     }
@@ -745,10 +753,9 @@ impl App {
         }
         if let Some(result) = self.exporting.as_ref().and_then(Pending::poll) {
             self.exporting = None;
-            let result = result.unwrap_or_else(|()| Err("Exporting failed".to_string()));
-            self.toast(
+            self.exported(
                 ctx,
-                toast::Toast::of(result, |path| format!("Saved {}", path.display())),
+                result.unwrap_or_else(|()| Err("Exporting failed".to_string())),
             );
         }
         if let Some(run) = &mut self.search_run

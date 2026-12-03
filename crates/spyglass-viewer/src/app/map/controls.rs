@@ -42,7 +42,7 @@ impl App {
             },
         );
         if let Some(seed) = copied_seed {
-            self.toast(ui.ctx(), toast::Toast::done(format!("Copied seed {seed}")));
+            self.copy_seed(ui.ctx(), seed);
         }
         step
     }

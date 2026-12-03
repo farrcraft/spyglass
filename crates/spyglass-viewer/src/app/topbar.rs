@@ -270,11 +270,7 @@ impl App {
             self.start_export(ui.ctx(), export.clone(), path);
         }
         if copy_command && let Some(export) = &export {
-            ui.ctx().copy_text(export.command("map.png"));
-            self.toast(
-                ui.ctx(),
-                toast::Toast::done("Copied the command that draws this view"),
-            );
+            self.copy_render_command(ui.ctx(), export);
         }
     }
 

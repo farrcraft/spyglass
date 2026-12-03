@@ -338,12 +338,7 @@ impl App {
                 .clicked()
                 && let Ok(job) = &job
             {
-                let command = job.command();
-                ui.ctx().copy_text(command);
-                self.toast(
-                    ui.ctx(),
-                    toast::Toast::done("Copied the command that gives these numbers"),
-                );
+                self.copy_stats_command(ui.ctx(), job);
             }
         });
         if self.area.running.is_some() && style::progress(ui, None, "Counting…", true) {

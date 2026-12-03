@@ -245,6 +245,16 @@ pub enum Tool {
     Folder,
     /// A pinned seed.
     Pin,
+    /// The Layers panel.
+    Layers,
+    /// The Places panel.
+    Places,
+    /// The Area panel.
+    Area,
+    /// The World panel.
+    World,
+    /// The keyboard list.
+    Keys,
 }
 
 impl Tool {
@@ -265,6 +275,11 @@ impl Tool {
             Tool::Find => icon!("ui/find"),
             Tool::Folder => icon!("ui/folder"),
             Tool::Pin => icon!("ui/pin"),
+            Tool::Layers => icon!("ui/layers"),
+            Tool::Places => icon!("ui/places"),
+            Tool::Area => icon!("ui/area"),
+            Tool::World => icon!("ui/world"),
+            Tool::Keys => icon!("ui/keys"),
         }
     }
 }

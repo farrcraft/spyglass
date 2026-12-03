@@ -29,7 +29,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - [x] A test that calls each copy and export handler and checks it answers with a toast, with an `App` built without eframe's creation context (moved from m39-foundations).
 - [x] World switcher, with pinned, recent (removable) and Minecraft worlds by name.
 - [x] The notices row's lines re-homed; the row removed.
-- [ ] Rail and foldable panel, World always present, fold and width kept.
+- [x] Rail and foldable panel, World always present, fold and width kept.
 - [ ] Map edges: zoom, height slider, spawn (Overworld only), legend toggles.
 - [ ] Loading card and blocking-error card (the error card is done).
 - [ ] Hit card: close, Previous, Next.
@@ -56,3 +56,6 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - 2026-12-03: every copy, export and import is a method in `app/copy.rs` that the menus call, and `App::with` builds an `App` from an `egui::Context` alone, so `every_copy_and_export_answers_with_a_toast` calls each one. Copy view link with nothing on the map now answers with a failure instead of nothing.
 - 2026-12-03: the notices row is gone. Load and seed errors are a card over the map's center ("The map can't load", "That isn't a seed"), over the last seed's map when one was shown. An unchecked version is a line under the switcher's version and "Unchecked version" in the status bar. Reading a world and saving an image are in the status bar's work in progress. A world that can't be read or shown, and a dimension a world can't show, are failure toasts with the reasons as Details; a world that can't be shown also opens World, which has **Close** where the row had Dismiss. Problems reading the user data are a toast at start and a line in Settings; a failure to save it is a toast once per failure and a line in Settings until a save works.
 - 2026-12-03: the pinned list's hint says "Name a seed in Markers to pin it" until Places replaces Markers.
+- 2026-12-03: the rail is `app/rail.rs`. Which panel is chosen, the fold, the width and whether Find shows Nearest are `PanelSettings`, in the settings; the width is kept only while it's within 280 to 460, so a window too narrow for the panel doesn't shrink the user's choice. Find's three-way switch is in place now: Nearest is today's Locate, and In this seed and Seeds are the search's two modes, whose own switch is gone. The panel's header is its name for now; each panel's actions come with its redesign. A window narrower than 900 at start opens with the panel folded.
+- 2026-12-03: **Keys** opens a keyboard list of the keys that work today; [m39-command-bar](m39-command-bar.md) adds `?` and its new keys. `[` folds when no text field has focus.
+- 2026-12-03: at 640 × 400 the rail's items shrink to 44 high so Keys fits, and the brand drops its word below 800 wide, which Share was running into. The run-viewer skill's `start` takes `-Width` and `-Height` for this check.

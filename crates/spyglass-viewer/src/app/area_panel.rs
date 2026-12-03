@@ -110,8 +110,8 @@ impl App {
         let seeds = self.area_seeds();
         if seeds.as_ref().is_some_and(Vec::is_empty) {
             return Err(match self.area.seeds {
-                Seeds::Saved => "No saved seeds: name a seed in the Markers tab to save it.",
-                _ => "No search results yet: run a search in the Search tab.",
+                Seeds::Saved => "No pinned seeds: name a seed in Places to pin it.",
+                _ => "No search results yet: search for seeds in Find.",
             }
             .to_string());
         }

@@ -18,14 +18,34 @@ impl App {
         }
     }
 
+    /// World with no Minecraft world shown: what it would show, and the way to open one.
+    fn no_world(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("No Minecraft world is shown").strong());
+        ui.label(
+            egui::RichText::new(
+                "Open one of your worlds to see its seed, where you are, what's generated, \
+                 and whether spyglass's answers there are exact.",
+            )
+            .color(style::MUTED),
+        );
+        ui.add_space(6.0);
+        let open = ui.add(style::button("Open a world…", style::ButtonKind::Primary));
+        if open.clicked() {
+            // As the switcher's own button opens it: listed again, so a world made since shows.
+            self.switcher_open = true;
+            self.list_saves(ui.ctx());
+            self.save_filter.clear();
+        }
+    }
+
     pub(super) fn world_tab(&mut self, ui: &mut egui::Ui) {
         // Moving the map makes sense only for the save it shows.
         let shown = self.unshown_save.is_none() && self.save.is_some();
         // Out of the settings while the report is borrowed, and back at the end.
         let mut folded = std::mem::take(&mut self.settings.folded);
         let Some((report, details)) = self.world_report() else {
-            ui.label(egui::RichText::new("No save is shown.").color(style::MUTED));
             self.settings.folded = folded;
+            self.no_world(ui);
             return;
         };
         let section = |part: WorldSection| {

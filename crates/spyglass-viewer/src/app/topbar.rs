@@ -9,6 +9,8 @@ use crate::style;
 
 /// The top bar's height, in points.
 pub(super) const HEIGHT: f32 = 52.0;
+/// Below this window width, the brand is its mark alone, leaving the room to the controls.
+const BRAND_NAMED: f32 = 800.0;
 /// The command bar's widest.
 const COMMAND_WIDTH: f32 = 380.0;
 /// Below this much room, the command bar is an icon that opens it.
@@ -32,7 +34,7 @@ impl App {
         ui.set_height(HEIGHT);
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            brand(ui);
+            brand(ui, ui.available_width() >= BRAND_NAMED);
             let (rule, _) = ui.allocate_exact_size(egui::vec2(1.0, 24.0), Sense::hover());
             ui.painter().rect_filled(rule, 0.0, style::LINE);
             self.world_switcher(ui);
@@ -89,7 +91,7 @@ impl App {
 
     /// Opens the World tab, unfolding its parts with warnings: the user asked what's wrong.
     pub(super) fn open_world_details(&mut self) {
-        self.tab = Tab::World;
+        self.open_panel(Panel::World);
         if let Some((_, details)) = self.world_report() {
             let details = details.clone();
             for part in world_panel::WorldSection::ALL {
@@ -309,8 +311,8 @@ impl App {
     }
 }
 
-/// The app's name, with its mark: a spyglass's lens on amber. Its version on hover.
-fn brand(ui: &mut egui::Ui) {
+/// The app's mark, a spyglass's lens on amber, and its name when `named`. Its version on hover.
+fn brand(ui: &mut egui::Ui, named: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (mark, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::hover());
@@ -323,7 +325,9 @@ fn brand(ui: &mut egui::Ui) {
             [lens + egui::vec2(3.5, 3.5), lens + egui::vec2(7.0, 7.0)],
             ink,
         );
-        ui.label(egui::RichText::new("spyglass").heading().color(style::TEXT));
+        if named {
+            ui.label(egui::RichText::new("spyglass").heading().color(style::TEXT));
+        }
     })
     .response
     .on_hover_text(spyglass::build::version());

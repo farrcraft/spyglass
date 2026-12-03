@@ -148,10 +148,10 @@ impl App {
     /// arrow keys and + and −, unless a text field has focus; the other keys are returned.
     fn map_input(&mut self, ui: &egui::Ui, response: &egui::Response, centre: Pos2) -> MapKeys {
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
-        // In the Area tab, a drag with Shift held draws the rectangle to count instead.
+        // With Area open, a drag with Shift held draws the rectangle to count instead.
         let block = |view: &View, p: Pos2| view.block_at(offset(p)).map(|b| b.floor() as i32);
         if response.drag_started()
-            && self.tab == Tab::Area
+            && self.area_open()
             && ui.input(|i| i.modifiers.shift)
             && let Some(p) = response.interact_pointer_pos()
         {
@@ -635,9 +635,10 @@ impl App {
     /// Past the features' or loot's limit, the regions looked for and those not
     /// (`zoom::DRAW_FOUND`): each region not cached for every layer drawn is hatched, and the
     /// edges between the two are outlined, so an empty region reads as "nothing here".
-    /// The Area tab's rectangle, while the tab is open.
+    /// Area's rectangle, while Area is open.
     fn draw_area_rect(&self, canvas: &Canvas<'_>, frame: &Frame) {
-        let (Tab::Area, Some(spyglass::StatsArea::Box { min, max })) = (self.tab, self.area.rect)
+        let (true, Some(spyglass::StatsArea::Box { min, max })) =
+            (self.area_open(), self.area.rect)
         else {
             return;
         };

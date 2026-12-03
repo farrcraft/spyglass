@@ -36,7 +36,8 @@ impl App {
         match action {
             Some(Action::Locate(target)) => {
                 self.locate(ui.ctx(), target, [bx, y, bz]);
-                self.tab = Tab::Locate;
+                self.open_panel(Panel::Find);
+                self.settings.panel.nearest = true;
             }
             Some(Action::Centre) => {
                 self.settings.view.centre = [f64::from(bx) + 0.5, f64::from(bz) + 0.5];

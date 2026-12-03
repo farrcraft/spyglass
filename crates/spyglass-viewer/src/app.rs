@@ -1,7 +1,7 @@
 //! The viewer window: its state, and the loading and background work behind it. What it draws
-//! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the side
-//! panel's tabs
-//! (`side_panel`, `search_panel`, `markers_panel`), the map with its controls and status bar
+//! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the rail
+//! (`rail`) and its panels (`side_panel`, `search_panel`, `markers_panel`, `area_panel`,
+//! `world_panel`), the map with its controls and status bar
 //! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`). Copies and
 //! exports, which every menu shares, are in `copy`.
 
@@ -44,6 +44,7 @@ mod copy;
 mod extract_panel;
 mod map;
 mod markers_panel;
+mod rail;
 mod saves;
 mod search_panel;
 mod side_panel;
@@ -53,8 +54,8 @@ mod world_panel;
 mod world_switcher;
 
 use markers_panel::MenuTarget;
+use rail::Panel;
 use search_panel::Opened;
-use side_panel::Tab;
 
 /// The key settings are saved under.
 const SETTINGS: &str = "spyglass";
@@ -133,6 +134,8 @@ struct Settings {
     show_done: bool,
     /// Put the user's markers in exported images.
     export_markers: bool,
+    /// The rail's panel: which, folded or not, how wide.
+    panel: rail::PanelSettings,
     /// The side panel's sections not folded as they are by default, by id
     /// (`layers.underground`, `world.packs`): see `style::is_folded`.
     folded: BTreeSet<String>,
@@ -172,6 +175,7 @@ impl Default for Settings {
             search: SearchSettings::default(),
             show_done: true,
             export_markers: true,
+            panel: rail::PanelSettings::default(),
             folded: BTreeSet::new(),
             icon_set: map_icons::Choice::default(),
             icon_size: map_icons::IconSize::default(),
@@ -419,8 +423,10 @@ pub struct App {
     extract_note: Option<Result<String, String>>,
     /// Whether the bundles folder couldn't be created, so the per-user one is offered.
     offer_user_folder: bool,
-    /// The side panel's tab.
-    tab: Tab,
+    /// Whether the keyboard list is open.
+    keys_open: bool,
+    /// Whether a frame has looked at the window's width yet, to fold the panel in a narrow one.
+    sized: bool,
     /// Whether the settings window is open.
     settings_open: bool,
     /// Whether the world switcher's popover is open.
@@ -573,7 +579,8 @@ impl App {
             extracting: None,
             extract_note: None,
             offer_user_folder: false,
-            tab: Tab::default(),
+            keys_open: false,
+            sized: false,
             settings_open: false,
             switcher_open: false,
             in_view: HashMap::new(),
@@ -1038,16 +1045,6 @@ impl eframe::App for App {
                         .stroke(egui::Stroke::new(1.0, style::LINE)),
                 )
                 .show(ui, |ui| self.top_bar(ui));
-            egui::Panel::left("side")
-                .resizable(true)
-                .default_size(300.0)
-                .size_range(260.0..=460.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(style::PANEL)
-                        .inner_margin(egui::Margin::symmetric(14, 8)),
-                )
-                .show(ui, |ui| self.side_panel(ui));
             egui::Panel::bottom("status")
                 .frame(
                     egui::Frame::new()
@@ -1055,8 +1052,39 @@ impl eframe::App for App {
                         .inner_margin(egui::Margin::symmetric(12, 4)),
                 )
                 .show(ui, |ui| self.status_bar(ui));
+            if !std::mem::replace(&mut self.sized, true) {
+                self.fold_if_narrow(ui.max_rect().width());
+            }
+            egui::Panel::left("rail")
+                .exact_size(rail::WIDTH)
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(style::PANEL)
+                        .inner_margin(egui::Margin::symmetric(6, 0)),
+                )
+                .show(ui, |ui| self.rail(ui));
+            if !self.settings.panel.folded {
+                let shown = egui::Panel::left("side")
+                    .resizable(true)
+                    .default_size(self.settings.panel.width)
+                    .size_range(rail::PANEL_WIDTHS)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(style::PANEL)
+                            .inner_margin(egui::Margin::symmetric(14, 8)),
+                    )
+                    .show(ui, |ui| self.side_panel(ui));
+                // Only a width the user could have dragged to: a window too narrow for the
+                // panel squeezes it below its narrowest without that being their choice.
+                let width = shown.response.rect.width();
+                if rail::PANEL_WIDTHS.contains(&width) {
+                    self.settings.panel.width = width;
+                }
+            }
         }
         self.settings_window(ui.ctx());
+        self.keys_window(ui.ctx());
         self.marker_editor(ui.ctx());
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(style::GROUND))

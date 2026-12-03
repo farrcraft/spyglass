@@ -38,6 +38,8 @@ param(
     [switch]$Containers,
     [string]$Loot = '',
     [int]$Notches = 3,
+    [int]$Width = 1400,
+    [int]$Height = 900,
     [string]$Keys,
     [int]$Wait = 6
 )
@@ -108,7 +110,7 @@ switch ($Action) {
             "relief:$(& $flag $Relief),surface:$(& $flag $Surface),structures:[$ids],features:[$features]," +
             "containers:$(& $flag $Containers),loot:\`"$Loot\`",highlight:[])"
         $window = '(normal_geometry:(outer_position_pixels:Some((x:0.0,y:0.0)),scale_factor:1.0,' +
-            'inner_size_points:(x:1400.0,y:900.0)),fullscreen:false,maximized:false)'
+            "inner_size_points:(x:$Width.0,y:$Height.0)),fullscreen:false,maximized:false)"
         $settings = Join-Path $Out 'viewer.ron'
         # A JSON object of RON strings, which is what eframe's settings file is.
         $json = '{"window": "' + $window + '", "spyglass": "' + $viewer + '"}'

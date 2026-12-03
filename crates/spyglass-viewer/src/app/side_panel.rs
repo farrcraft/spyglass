@@ -1,225 +1,72 @@
-//! The side panel: its tabs, the Layers tab, the Locate tab, and exporting the view. The
-//! Markers tab is `markers_panel`'s.
+//! The panel beside the rail: its header, the Layers panel, Find's Nearest, and exporting the
+//! view. Find's searches are `search_panel`'s, Places `markers_panel`'s, Area `area_panel`'s and
+//! World `world_panel`'s.
 
 use super::*;
 use crate::style::{self, Section, Summary};
-
-/// The side panel's tabs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum Tab {
-    /// What the map shows.
-    #[default]
-    Layers,
-    /// Seed searches and finds in the seed shown.
-    Search,
-    /// Locate's hits.
-    Locate,
-    /// The user's markers and done places.
-    Markers,
-    /// What's in an area: biome shares, structures by type and biome patches.
-    Area,
-    /// What spyglass read from the save shown, while one is.
-    World,
-}
-
-/// What a tab shows after its name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Badge {
-    /// Nothing.
-    None,
-    /// A count, shown when it isn't 0.
-    Count(usize),
-    /// Warnings, in the warning colour, shown when there are some.
-    Warnings(usize),
-    /// Something running: a spinner.
-    Busy,
-}
-
-/// How wide a tab is: its name, its badge, and the frame's margins.
-fn tab_width(ui: &egui::Ui, name: &str, badge: Badge) -> f32 {
-    let text = |text: String, text_style: egui::TextStyle| {
-        let font = style::font(ui.ctx(), text_style);
-        ui.fonts_mut(|f| f.layout_no_wrap(text, font, style::TEXT).size().x)
-    };
-    let badge = match badge {
-        Badge::Busy => 5.0 + 11.0,
-        Badge::Count(n) | Badge::Warnings(n) if n > 0 => {
-            5.0 + 10.0 + text(n.to_string(), egui::TextStyle::Small)
-        }
-        _ => 0.0,
-    };
-    // The margins, and a point for rounding.
-    text(name.to_string(), egui::TextStyle::Body) + badge + 2.0 * 8.0 + 1.0
-}
-
-/// The side panel's tabs, each its name and badge, wrapping onto another line when the panel is
-/// narrower than the row. The selected one has a raised fill and the accent underline; the
-/// others are muted text. Returns each tab's rectangle.
-pub(super) fn tab_row(
-    ui: &mut egui::Ui,
-    current: &mut Tab,
-    tabs: &[(Tab, &str, Badge)],
-) -> Vec<Rect> {
-    let mut rects = Vec::new();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(2.0, 4.0);
-        for &(tab, name, badge) in tabs {
-            let selected = *current == tab;
-            // A frame isn't measured before it's placed, so the row is wrapped here.
-            let left = ui.cursor().left();
-            if left > ui.max_rect().left()
-                && left + tab_width(ui, name, badge) > ui.max_rect().right()
-            {
-                ui.end_row();
-            }
-            let frame = egui::Frame::new()
-                .fill(if selected {
-                    style::RAISED
-                } else {
-                    Color32::TRANSPARENT
-                })
-                .corner_radius(egui::CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(8, 4));
-            let shown = frame.show(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
-                let text = egui::RichText::new(name);
-                let text = if selected {
-                    text.family(style::semibold()).strong().color(style::TEXT)
-                } else {
-                    text.color(style::MUTED)
-                };
-                ui.add(egui::Label::new(text).selectable(false).extend());
-                match badge {
-                    Badge::Busy => {
-                        ui.add(egui::Spinner::new().size(11.0));
-                    }
-                    Badge::Count(n) | Badge::Warnings(n) if n > 0 => {
-                        let warns = matches!(badge, Badge::Warnings(_));
-                        egui::Frame::new()
-                            .fill(if selected {
-                                style::PANEL
-                            } else {
-                                style::SURFACE
-                            })
-                            .corner_radius(egui::CornerRadius::same(8))
-                            .inner_margin(egui::Margin::symmetric(5, 0))
-                            .show(ui, |ui| {
-                                let colour = if warns { style::WARN } else { style::MUTED };
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(n.to_string()).small().color(colour),
-                                    )
-                                    .selectable(false)
-                                    .extend(),
-                                );
-                            });
-                    }
-                    _ => {}
-                }
-            });
-            let rect = shown.response.rect;
-            let response = ui.interact(rect, ui.scope_id().with(("tab", name)), Sense::click());
-            if selected {
-                ui.painter().line_segment(
-                    [rect.left_bottom(), rect.right_bottom()],
-                    egui::Stroke::new(2.0, style::ACCENT),
-                );
-            } else if response.hovered() {
-                ui.painter().rect_stroke(
-                    rect,
-                    6.0,
-                    egui::Stroke::new(1.0, style::BORDER),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            if response.clicked() {
-                *current = tab;
-            }
-            rects.push(rect);
-        }
-    });
-    rects
-}
 
 /// A section of the Layers tab's body.
 type LayersBody = fn(&mut App, &mut egui::Ui);
 
 impl App {
+    /// The open panel: its header, then its contents, scrolling.
     pub(super) fn side_panel(&mut self, ui: &mut egui::Ui) {
-        let locate = match (&self.locating, &self.found) {
-            (Some(_), _) => Badge::Busy,
-            (None, Some(Ok(found))) => Badge::Count(found.hits.len()),
-            _ => Badge::None,
-        };
-        let seeds_running = self
-            .search_run
-            .as_ref()
-            .is_some_and(|r| r.running.is_some());
-        let finding = self.find_run.as_ref().is_some_and(|r| r.running.is_some());
-        let search = if seeds_running || finding {
-            Badge::Busy
-        } else {
-            // The finds in the seed shown, or the last seed search's hits.
-            let found = match self.settings.search.mode {
-                search::Mode::ThisSeed => self
-                    .find_run
-                    .as_ref()
-                    .and_then(|r| r.outcome.as_ref()?.as_ref().ok())
-                    .map(|o| o.matches.len()),
-                search::Mode::Seeds => self
-                    .search_run
-                    .as_ref()
-                    .and_then(|r| r.outcome.as_ref()?.as_ref().ok())
-                    .map(|o| o.hits.len()),
-            };
-            found.map_or(Badge::None, Badge::Count)
-        };
-        let dimension = self.world.map(|w| w.dimension_kind().id());
-        let markers = self.here().map_or(0, |h| {
-            h.live_markers()
-                .filter(|m| Some(m.dimension.as_str()) == dimension)
-                .count()
-        });
-        let mut tabs = vec![
-            (Tab::Layers, "Layers", Badge::None),
-            (Tab::Search, "Search", search),
-            (Tab::Locate, "Locate", locate),
-            (Tab::Markers, "Markers", Badge::Count(markers)),
-            (
-                Tab::Area,
-                "Area",
-                if self.area.busy() {
-                    Badge::Busy
-                } else {
-                    Badge::None
-                },
-            ),
-        ];
-        if let Some((_, details)) = self.world_report() {
-            let warnings = details.warnings.iter().filter(|w| !w.is_note()).count();
-            tabs.push((Tab::World, "World", Badge::Warnings(warnings)));
-        }
-        ui.add_space(2.0);
-        tab_row(ui, &mut self.tab, &tabs);
-        if self.tab == Tab::World && self.world_report().is_none() {
-            self.tab = Tab::Layers;
-        }
+        let panel = self.settings.panel.open;
         ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(panel.name())
+                .heading()
+                .color(style::TEXT),
+        );
+        ui.add_space(4.0);
+        if panel == Panel::Find {
+            self.find_switch(ui);
+            ui.add_space(4.0);
+        }
         ui.separator();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(4.0);
-                match self.tab {
-                    Tab::Layers => self.layers_tab(ui),
-                    Tab::Search => self.search_section(ui),
-                    Tab::Locate => self.locate_section(ui),
-                    Tab::Markers => self.markers_tab(ui),
-                    Tab::Area => self.area_tab(ui),
-                    Tab::World => self.world_tab(ui),
+                match panel {
+                    Panel::Layers => self.layers_tab(ui),
+                    Panel::Find if self.settings.panel.nearest => self.locate_section(ui),
+                    Panel::Find => self.search_section(ui),
+                    Panel::Places => self.markers_tab(ui),
+                    Panel::Area => self.area_tab(ui),
+                    Panel::World => self.world_tab(ui),
                 }
                 ui.add_space(8.0);
             });
+    }
+
+    /// Find's three ways to find: the nearest of something, places in this seed that fit a
+    /// query, and seeds that fit one.
+    fn find_switch(&mut self, ui: &mut egui::Ui) {
+        #[derive(Clone, Copy, PartialEq)]
+        enum View {
+            Nearest,
+            InThisSeed,
+            Seeds,
+        }
+        let current = match (self.settings.panel.nearest, self.settings.search.mode) {
+            (true, _) => View::Nearest,
+            (false, search::Mode::ThisSeed) => View::InThisSeed,
+            (false, search::Mode::Seeds) => View::Seeds,
+        };
+        let choices = [
+            (View::Nearest, "Nearest"),
+            (View::InThisSeed, "In this seed"),
+            (View::Seeds, "Seeds"),
+        ];
+        if let Some(picked) = style::segmented(ui, current, &choices) {
+            self.settings.panel.nearest = picked == View::Nearest;
+            match picked {
+                View::Nearest => {}
+                View::InThisSeed => self.settings.search.mode = search::Mode::ThisSeed,
+                View::Seeds => self.settings.search.mode = search::Mode::Seeds,
+            }
+        }
     }
 
     /// What exporting the view now would draw.
@@ -1478,44 +1325,6 @@ fn flower_row(ui: &mut egui::Ui, flower: &str, selected: bool, note: &str) -> eg
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// At the panel's narrowest, with the widest badges, every tab is whole, on one line or
-    /// two.
-    #[test]
-    fn no_tab_is_cut_off_at_the_panel_s_narrowest() {
-        let ctx = egui::Context::default();
-        style::apply(&ctx);
-        let tabs = [
-            (Tab::Layers, "Layers", Badge::None),
-            (Tab::Search, "Search", Badge::Busy),
-            (Tab::Locate, "Locate", Badge::Count(1000)),
-            (Tab::Markers, "Markers", Badge::Count(999)),
-            (Tab::World, "World", Badge::Warnings(12)),
-        ];
-        // The panel at its narrowest, inside its margin.
-        let width = 260.0 - 2.0 * 14.0;
-        let mut checked = false;
-        for _ in 0..2 {
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                ui.allocate_ui(egui::vec2(width, 200.0), |ui| {
-                    ui.set_max_width(width);
-                    let left = ui.max_rect().left();
-                    let mut current = Tab::Search;
-                    let rects = tab_row(ui, &mut current, &tabs);
-                    assert_eq!(rects.len(), tabs.len());
-                    for (rect, (_, name, _)) in rects.iter().zip(&tabs) {
-                        assert!(
-                            rect.left() >= left - 0.5 && rect.right() <= left + width + 0.5,
-                            "{name}: {rect:?} in {width}"
-                        );
-                    }
-                    checked = true;
-                });
-            });
-            output.textures_delta.clear();
-        }
-        assert!(checked);
-    }
 
     #[test]
     fn a_folded_layers_section_says_what_s_on_paused_or_off() {

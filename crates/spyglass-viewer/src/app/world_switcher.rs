@@ -348,7 +348,7 @@ impl App {
             list_heading(ui, "Pinned seeds");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
-                    egui::RichText::new("Name a seed in Markers to pin it")
+                    egui::RichText::new("Name a seed in Places to pin it")
                         .small()
                         .color(style::FAINT),
                 );
@@ -471,7 +471,7 @@ impl App {
     }
 
     /// Lists the launchers' worlds again, in the background, unless that's under way.
-    fn list_saves(&mut self, ctx: &egui::Context) {
+    pub(super) fn list_saves(&mut self, ctx: &egui::Context) {
         if self.listing_saves.is_none() {
             self.listing_saves = Some(Pending::spawn(ctx, listed_saves));
         }

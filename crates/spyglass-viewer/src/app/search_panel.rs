@@ -67,21 +67,12 @@ impl App {
             .map(|(_, p)| p.clone())
     }
 
-    /// The Search tab: what it searches, then that search's section.
+    /// Find's In this seed or Seeds, whichever the search's mode is.
     pub(super) fn search_section(&mut self, ui: &mut egui::Ui) {
         let Some(game) = self.game else {
             ui.label("Open a bundle to search.");
             return;
         };
-        let mode = &mut self.settings.search.mode;
-        if let Some(picked) = style::segmented(
-            ui,
-            *mode,
-            &[(Mode::Seeds, "Seeds"), (Mode::ThisSeed, "This seed")],
-        ) {
-            *mode = picked;
-        }
-        ui.add_space(4.0);
         match self.settings.search.mode {
             Mode::Seeds => self.seeds_section(ui, game),
             Mode::ThisSeed => self.find_section(ui, game),

@@ -255,6 +255,20 @@ impl App {
                 self.version_choice(ui);
             });
         });
+        if let Some(unchecked) = self.unchecked_version() {
+            ui.horizontal(|ui| {
+                ui.add(icons::tool(Tool::Warning, 13.0, style::WARN));
+                ui.add(egui::Label::new(egui::RichText::new(unchecked).color(style::WARN)).wrap());
+            });
+        }
+    }
+
+    /// Why the version shown's answers are unchecked, if they are (ADR 0039): the switcher
+    /// says so under the version, and the status bar marks it.
+    pub(super) fn unchecked_version(&self) -> Option<String> {
+        self.current_bundle()?
+            .unchecked_version()
+            .map(|unchecked| unchecked.to_string())
     }
 
     /// Shows the seed typed, closing a Minecraft world if one is shown.

@@ -596,6 +596,15 @@ impl App {
                  read.",
             );
         }
+        if let Some(e) = &self.store.error {
+            ui.colored_label(style::ERROR, format!("Saving your markers failed: {e}"));
+        }
+        if !self.store.problems.is_empty() {
+            ui.colored_label(style::WARN, data_problems_line(&self.store.problems))
+                .on_hover_ui(|ui| {
+                    ui.label(style::mono(problem_list(&self.store.problems)));
+                });
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.button("Export all…").clicked()
                 && let Some(path) = rfd::FileDialog::new()
@@ -631,23 +640,56 @@ impl App {
         });
     }
 
-    /// Notices about the user data, for the toolbar's row.
-    pub(super) fn data_notices(&self, lines: &mut Vec<(Color32, String)>) {
-        if !self.store.problems.is_empty() && !self.data_problems_seen {
-            lines.push((
-                style::WARN,
-                format!(
-                    "Some of your saved markers and worlds couldn't be read ({} problems; the \
-                     file is backed up first). {}",
-                    self.store.problems.len(),
-                    self.store.problems.first().cloned().unwrap_or_default()
-                ),
-            ));
+    /// Tells of problems reading the user data, once, at start: a toast with the problems as
+    /// its details. Settings lists them too.
+    pub(super) fn tell_data_problems(&mut self, ctx: &egui::Context) {
+        if self.store.problems.is_empty() {
+            return;
         }
+        let toast = toast::Toast::failure(data_problems_line(&self.store.problems))
+            .with_details(problem_list(&self.store.problems));
+        self.toast(ctx, toast);
+    }
+
+    /// Tells of a failure to save the user data, once each time it fails anew. Settings says
+    /// so too, until a save works.
+    pub(super) fn tell_store_error(&mut self, ctx: &egui::Context) {
+        if self.store.error == self.told_store_error {
+            return;
+        }
+        self.told_store_error = self.store.error.clone();
         if let Some(e) = &self.store.error {
-            lines.push((style::ERROR, format!("Saving your markers failed: {e}")));
+            let toast = toast::Toast::failure("Saving your markers failed").with_details(e.clone());
+            self.toast(ctx, toast);
         }
     }
+}
+
+/// What a toast and Settings say about the problems reading the user data: the problem, if
+/// there's one, else how many.
+fn data_problems_line(problems: &[String]) -> String {
+    match problems {
+        [one] => {
+            let mut chars = one.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        }
+        many => format!(
+            "{} problems reading your markers and worlds; the file was backed up first",
+            many.len()
+        ),
+    }
+}
+
+/// The first problems, one a line, and how many more there are.
+fn problem_list(problems: &[String]) -> String {
+    const SHOWN: usize = 30;
+    let mut list = problems[..problems.len().min(SHOWN)].join("\n");
+    if problems.len() > SHOWN {
+        list.push_str(&format!("\nand {} more", problems.len() - SHOWN));
+    }
+    list
 }
 
 /// A structure in the structure set `set`, for its family's name.

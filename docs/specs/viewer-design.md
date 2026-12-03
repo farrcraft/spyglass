@@ -176,7 +176,7 @@ Built: icons from the chosen set on the map, in the legend, the Layers list, the
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts. Still to come: **Undo** for the other removals, **Show** in toasts, the map's error card, **Stop** for the other jobs, and confirmations.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error card. Still to come: **Undo** for the other removals, **Show** in toasts, **Stop** for the other jobs, and confirmations.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.

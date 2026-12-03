@@ -38,6 +38,19 @@ impl App {
                 .strong(),
         );
         style::hint(ui, &report.save.dir.display().to_string());
+        let mut close = false;
+        if self.unshown_save.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(
+                    style::ERROR,
+                    "spyglass can't show this world: the warnings below say why.",
+                );
+                close = ui
+                    .small_button("Close")
+                    .on_hover_text("Back to what's on the map")
+                    .clicked();
+            });
+        }
         ui.add_space(4.0);
 
         if style::section(ui, &mut folded, section(WorldSection::Settings), |_| {}) {
@@ -211,6 +224,9 @@ impl App {
             }
         }
         self.settings.folded = folded;
+        if close {
+            self.unshown_save = None;
+        }
 
         if let Some((dimension, [x, z])) = go {
             if dimension != self.settings.dimension() {

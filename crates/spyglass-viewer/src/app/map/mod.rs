@@ -59,6 +59,7 @@ impl App {
         }
         self.poll_save_portals(ui.ctx());
         let (Some(shown), Some(world)) = (&self.shown, self.world) else {
+            self.error_card(ui, rect);
             return;
         };
         let (source, session, spawn) = (shown.id, shown.session.clone(), shown.spawn);
@@ -123,6 +124,8 @@ impl App {
         self.map_legend(ui, rect, world);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
         scale_bar(&painter, rect, view.scale);
+        // A seed typed wrong leaves the last seed's map under the card.
+        self.error_card(ui, rect);
 
         if response.secondary_clicked()
             && let Some(p) = response.interact_pointer_pos()
@@ -392,11 +395,21 @@ impl App {
                         .color(style::MUTED),
                     );
                 }
-                let pending = self.pool.pending();
-                if pending > 0 {
-                    ui.label(
-                        egui::RichText::new(format!("Drawing, {pending} left")).color(style::MUTED),
-                    );
+                if let Some(unchecked) = self.unchecked_version() {
+                    ui.add(
+                        egui::Button::image_and_text(
+                            icons::tool(icons::Tool::Warning, 13.0, style::WARN),
+                            egui::RichText::new("Unchecked version").color(style::WARN),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text(unchecked);
+                }
+                let work = self.work_in_progress();
+                for job in work.iter().rev() {
+                    ui.label(egui::RichText::new(job).color(style::MUTED));
+                }
+                if !work.is_empty() {
                     ui.spinner();
                 }
                 if self.too_many_markers {
@@ -404,6 +417,63 @@ impl App {
                 }
             });
         });
+    }
+
+    /// The work going on that the status bar lists, left to right.
+    pub(super) fn work_in_progress(&self) -> Vec<String> {
+        let mut work = Vec::new();
+        if self.inspecting.is_some() {
+            work.push("Reading the world…".to_string());
+        }
+        if self.exporting.is_some() {
+            work.push("Saving the image…".to_string());
+        }
+        let pending = self.pool.pending();
+        if pending > 0 {
+            work.push(format!("Drawing, {pending} left"));
+        }
+        work
+    }
+
+    /// Why the map can't draw, if it can't: the world didn't load, or the seed isn't one. It
+    /// stays on the map in a card until it's fixed.
+    pub(super) fn blocking_error(&self) -> Option<&str> {
+        self.load_error.as_deref().or(self.seed_error.as_deref())
+    }
+
+    /// The card over the map's center saying why it can't draw.
+    fn error_card(&self, ui: &mut egui::Ui, rect: Rect) {
+        let Some(error) = self.blocking_error() else {
+            return;
+        };
+        let title = if self.load_error.is_some() {
+            "The map can't load"
+        } else {
+            "That isn't a seed"
+        };
+        egui::Area::new(egui::Id::unique("map error"))
+            .order(egui::Order::Middle)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .fixed_pos(rect.center())
+            .show(ui.ctx(), |ui| {
+                style::overlay()
+                    .corner_radius(10)
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_max_width((rect.width() - 48.0).clamp(120.0, 420.0));
+                        ui.horizontal(|ui| {
+                            ui.add(icons::tool(icons::Tool::Warning, 16.0, style::ERROR));
+                            ui.label(
+                                egui::RichText::new(title)
+                                    .family(style::semibold())
+                                    .color(style::TEXT),
+                            );
+                        });
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(error).color(style::MUTED)).wrap(),
+                        );
+                    });
+            });
     }
 }
 

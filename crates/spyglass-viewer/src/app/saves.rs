@@ -9,7 +9,6 @@ impl App {
     /// opens its packs in every dimension, then shows it.
     pub(super) fn open_save(&mut self, ctx: &egui::Context, dir: PathBuf) {
         let bundles = self.settings.bundles.clone();
-        self.save_error = None;
         self.unshown_save = None;
         self.inspecting = Some(Pending::spawn(ctx, move || {
             let report =
@@ -44,13 +43,21 @@ impl App {
                     .filter(|w| w.blocks(dimension))
                     .map(ToString::to_string)
                     .collect();
-                self.save_error = Some(format!(
-                    "spyglass can't show {}: {}",
-                    report.save.name,
-                    reasons.join("; ")
-                ));
+                let toast =
+                    toast::Toast::failure(format!("spyglass can't show {}", report.save.name))
+                        .with_details(format!(
+                            "{}
+
+World says what spyglass read from it.",
+                            reasons.join(
+                                "
+"
+                            )
+                        ));
+                self.toast(ctx, toast);
                 // The World tab still says what spyglass read, and why it can't answer.
                 self.unshown_save = Some((report, details));
+                self.open_world_details();
                 return;
             }
         };

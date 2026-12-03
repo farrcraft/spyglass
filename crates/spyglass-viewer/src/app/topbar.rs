@@ -1,6 +1,7 @@
 //! The top bar (the viewer design's layout): the app's name, the world switcher, the notes
-//! chip, the dimension, the command bar's field, Share and Settings. Under it, until each line
-//! has a home of its own, a row for anything that needs saying. And the Settings window.
+//! chip, the dimension, the command bar's field, Share and Settings. Nothing adds a row under
+//! it: each message has a home of its own (a card on the map, a toast, the status bar, the
+//! switcher, World). And the Settings window.
 
 use super::*;
 use crate::icons::{self, Tool};
@@ -272,97 +273,6 @@ impl App {
         if copy_command && let Some(export) = &export {
             self.copy_render_command(ui.ctx(), export);
         }
-    }
-
-    /// The notices row's lines, and whether the World tab has more about them.
-    pub(super) fn notice_lines(&self) -> (Vec<(Color32, String)>, bool) {
-        let mut lines: Vec<(Color32, String)> = Vec::new();
-        if let Some(e) = &self.load_error {
-            lines.push((style::ERROR, e.clone()));
-        }
-        if let Some(e) = &self.seed_error {
-            lines.push((style::ERROR, e.clone()));
-        }
-        if let Some(unchecked) = self.current_bundle().and_then(|b| b.unchecked_version()) {
-            lines.push((style::WARN, unchecked.to_string()));
-        }
-        if self.inspecting.is_some() {
-            lines.push((style::MUTED, "Reading the save…".to_string()));
-        }
-        // A save that couldn't be shown still has its report in the World tab.
-        let mut world_details = self.save_error.is_some() && self.unshown_save.is_some();
-        if let Some(e) = &self.save_error {
-            lines.push((style::ERROR, e.clone()));
-        }
-        // The save shown, in one line; the World tab has the rest.
-        if let (Some(report), Some(details)) = (&self.save, &self.save_details) {
-            let warnings = details.warnings.iter().filter(|w| !w.is_note()).count();
-            let packs = if report.packs.is_empty() {
-                String::new()
-            } else {
-                let names: Vec<&str> = report.packs.iter().map(Pack::name).collect();
-                format!(", with {}", names.join(", "))
-            };
-            let (colour, said) = match warnings {
-                0 => (style::MUTED, String::new()),
-                1 => (style::WARN, ": 1 warning".to_string()),
-                n => (style::WARN, format!(": {n} warnings")),
-            };
-            lines.push((
-                colour,
-                format!(
-                    "Showing the save {}, made in Minecraft {}{packs}{said}.",
-                    report.save.name,
-                    report.save.version_name.as_deref().unwrap_or("?")
-                ),
-            ));
-            world_details = true;
-        }
-        if self.exporting.is_some() {
-            lines.push((style::MUTED, "Drawing the image…".to_string()));
-        }
-        self.data_notices(&mut lines);
-        (lines, world_details)
-    }
-
-    /// Errors, warnings and notes from the top bar's work, in one row under it.
-    pub(super) fn notices(&mut self, ui: &mut egui::Ui) {
-        let (lines, world_details) = self.notice_lines();
-        let data_problems = !self.store.problems.is_empty() && !self.data_problems_seen;
-        if lines.is_empty() {
-            return;
-        }
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            for (colour, text) in lines {
-                ui.colored_label(colour, text);
-            }
-            if world_details
-                && ui
-                    .small_button("What spyglass read")
-                    .on_hover_text("Open the World tab")
-                    .clicked()
-            {
-                self.open_world_details();
-            }
-            if data_problems {
-                ui.small_button("Details").on_hover_ui(|ui| {
-                    for problem in self.store.problems.iter().take(30) {
-                        ui.label(style::mono(problem.clone()));
-                    }
-                    if self.store.problems.len() > 30 {
-                        ui.label(format!("and {} more", self.store.problems.len() - 30));
-                    }
-                });
-            }
-            if (self.save_error.is_some() || data_problems) && ui.small_button("Dismiss").clicked()
-            {
-                self.save_error = None;
-                self.unshown_save = None;
-                self.data_problems_seen = true;
-            }
-        });
-        ui.add_space(2.0);
     }
 
     /// Where game data is kept, and adding game versions.

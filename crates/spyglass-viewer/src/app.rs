@@ -370,13 +370,11 @@ pub struct App {
     /// The save on the map, if it came from one.
     save: Option<SaveReport>,
     /// What spyglass read from the save on the map ([`save`](Self::save)), for the World tab
-    /// and the notice above the map.
+    /// and the notes chip.
     save_details: Option<SaveDetails>,
     /// The last save opened, if spyglass couldn't show it, and what it read from it: the World
-    /// tab says why, until the error is dismissed. The save on the map, if any, stays.
+    /// tab says why, until it's closed there. The save on the map, if any, stays.
     unshown_save: Option<(SaveReport, SaveDetails)>,
-    /// Why the last save couldn't be opened or shown.
-    save_error: Option<String>,
     /// The Minecraft worlds list's filter, as typed.
     save_filter: String,
     /// The map's size in pixels, for exports.
@@ -449,8 +447,8 @@ pub struct App {
     menu_portal: Option<map::portal_layer::PortalRef>,
     /// Portal markers' and the save's portals' links, and the link area.
     portals: map::portal_layer::PortalState,
-    /// Whether the user dismissed the problems reading the data file.
-    data_problems_seen: bool,
+    /// The last failure to save the user data that a toast told of, so each is told once.
+    told_store_error: Option<String>,
     /// The name being typed for a world, and which.
     world_name: (Option<WorldKey>, String),
     /// Best height being worked out for a flower, and the answer last worked out.
@@ -553,7 +551,6 @@ impl App {
             save_details: None,
             unshown_save: None,
             save: None,
-            save_error: None,
             save_filter: String::new(),
             map_size: [0, 0],
             exporting: None,
@@ -590,7 +587,7 @@ impl App {
             menu_target: None,
             menu_portal: None,
             portals: Default::default(),
-            data_problems_seen: false,
+            told_store_error: None,
             world_name: (None, String::new()),
             flower_heights: None,
             best_heights: None,
@@ -599,6 +596,7 @@ impl App {
             flower_error: None,
             area: area_panel::AreaState::default(),
         };
+        app.tell_data_problems(ctx);
         app.scan(ctx);
         // With nothing found on a first run, bundles go beside spyglass unless the user picks
         // another place (ADR 0043).
@@ -698,12 +696,16 @@ impl App {
                 .filter(|w| w.blocks(dimension))
                 .map(ToString::to_string)
                 .collect();
-            self.save_error = Some(format!(
-                "spyglass can't show {} of {}: {}",
+            let toast = toast::Toast::failure(format!(
+                "spyglass can't show {} of {}",
                 dimension.name(),
-                report.save.name,
-                reasons.join("; ")
+                report.save.name
+            ))
+            .with_details(reasons.join(
+                "
+",
             ));
+            self.toast(ctx, toast);
             return;
         }
         self.set_dimension(dimension);
@@ -791,7 +793,11 @@ impl App {
             self.inspecting = None;
             match result.unwrap_or_else(|()| Err("reading the save failed".to_string())) {
                 Ok((report, details)) => self.show_save(ctx, report, details),
-                Err(e) => self.save_error = Some(e),
+                Err(e) => {
+                    let toast =
+                        toast::Toast::failure("spyglass couldn't read that world").with_details(e);
+                    self.toast(ctx, toast);
+                }
             }
         }
     }
@@ -1018,6 +1024,7 @@ impl eframe::App for App {
         self.poll_loading();
         self.poll_tasks(ui.ctx());
         self.store.flush(false);
+        self.tell_store_error(ui.ctx());
         self.poll_extract(ui.ctx());
         let ready = self.bundles.as_ref().is_ok_and(|found| !found.is_empty());
         if ready {
@@ -1031,16 +1038,6 @@ impl eframe::App for App {
                         .stroke(egui::Stroke::new(1.0, style::LINE)),
                 )
                 .show(ui, |ui| self.top_bar(ui));
-            if !self.notice_lines().0.is_empty() {
-                egui::Panel::top("notices")
-                    .resizable(false)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(style::PANEL)
-                            .inner_margin(egui::Margin::symmetric(12, 0)),
-                    )
-                    .show(ui, |ui| self.notices(ui));
-            }
             egui::Panel::left("side")
                 .resizable(true)
                 .default_size(300.0)
@@ -1085,8 +1082,124 @@ impl eframe::App for App {
 }
 
 #[cfg(test)]
+impl App {
+    /// A viewer with no bundles and its user data in `dir`, as a test builds one.
+    fn for_tests(ctx: &egui::Context, dir: &Path) -> App {
+        let settings = Settings {
+            bundles: dir.join("no bundles"),
+            ..Settings::default()
+        };
+        App::with(ctx, Some(settings), Some(dir.to_path_buf()))
+    }
+
+    /// The toast shown now, taken so the next one is the next answer's.
+    fn answer(&mut self) -> Option<toast::Toast> {
+        self.toasts.take()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use toast::Kind;
+
+    /// Work still going on: its result never arrives while the sender lives.
+    fn running<T>() -> (std::sync::mpsc::Sender<T>, Pending<T>) {
+        let (send, receive) = channel();
+        (send, Pending(receive))
+    }
+
+    // Each kind of line the notices row under the top bar once showed, in its home now.
+
+    #[test]
+    fn a_load_error_is_a_card_on_the_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::for_tests(&egui::Context::default(), dir.path());
+        assert_eq!(app.blocking_error(), None);
+        app.load_error = Some("the bundle is missing".to_string());
+        assert_eq!(app.blocking_error(), Some("the bundle is missing"));
+    }
+
+    #[test]
+    fn a_seed_error_is_a_card_on_the_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::for_tests(&egui::Context::default(), dir.path());
+        app.seed_error = Some("not a seed".to_string());
+        assert_eq!(app.blocking_error(), Some("not a seed"));
+    }
+
+    #[test]
+    fn an_unchecked_version_is_in_the_switcher_and_the_status_bar() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::for_tests(&egui::Context::default(), dir.path());
+        let bundle = |version: &str, data_version| BundleInfo {
+            version: version.to_string(),
+            data_version,
+            kind: spyglass::Kind::Release,
+            dir: dir.path().join(version),
+        };
+        let checked = &spyglass::CHECKED[0];
+        app.bundles = Ok(vec![
+            bundle(checked.id, checked.data_version),
+            bundle("99.1", 99_999),
+        ]);
+        app.settings.version = Some(checked.id.to_string());
+        assert_eq!(app.unchecked_version(), None);
+        app.settings.version = Some("99.1".to_string());
+        assert!(app.unchecked_version().unwrap().contains("99.1"));
+    }
+
+    #[test]
+    fn reading_a_world_and_saving_an_image_are_in_the_status_bar() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::for_tests(&egui::Context::default(), dir.path());
+        assert!(app.work_in_progress().is_empty());
+        let (_reading, inspecting) = running();
+        let (_saving, exporting) = running();
+        app.inspecting = Some(inspecting);
+        app.exporting = Some(exporting);
+        assert_eq!(
+            app.work_in_progress(),
+            ["Reading the world…", "Saving the image…"]
+        );
+    }
+
+    #[test]
+    fn a_world_that_can_t_be_read_is_a_toast() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_tests(&ctx, dir.path());
+        let (send, inspecting) = running();
+        send.send(Err("level.dat is damaged".to_string())).unwrap();
+        app.inspecting = Some(inspecting);
+        app.poll_tasks(&ctx);
+        let toast = app.answer().unwrap();
+        assert_eq!(toast.kind, Kind::Failure);
+        assert_eq!(toast.details.as_deref(), Some("level.dat is damaged"));
+    }
+
+    #[test]
+    fn problems_reading_the_user_data_are_a_toast_at_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        assert_eq!(App::for_tests(&ctx, dir.path()).answer(), None);
+        std::fs::write(dir.path().join(crate::userdata::FILE), "{ not json").unwrap();
+        let toast = App::for_tests(&ctx, dir.path()).answer().unwrap();
+        assert_eq!(toast.kind, Kind::Failure);
+        assert!(toast.details.is_some());
+    }
+
+    #[test]
+    fn a_failure_to_save_the_user_data_is_a_toast_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_tests(&ctx, dir.path());
+        app.store.error = Some("the disk is full".to_string());
+        app.tell_store_error(&ctx);
+        assert_eq!(app.answer().unwrap().kind, Kind::Failure);
+        app.tell_store_error(&ctx);
+        assert_eq!(app.answer(), None);
+    }
 
     #[test]
     fn folds_are_kept_with_the_settings_and_old_settings_load() {

@@ -28,10 +28,10 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - [x] Top bar and Share.
 - [x] A test that calls each copy and export handler and checks it answers with a toast, with an `App` built without eframe's creation context (moved from m39-foundations).
 - [x] World switcher, with pinned, recent (removable) and Minecraft worlds by name.
-- [ ] The notices row's lines re-homed; the row removed.
+- [x] The notices row's lines re-homed; the row removed.
 - [ ] Rail and foldable panel, World always present, fold and width kept.
 - [ ] Map edges: zoom, height slider, spawn (Overworld only), legend toggles.
-- [ ] Loading card and blocking-error card.
+- [ ] Loading card and blocking-error card (the error card is done).
 - [ ] Hit card: close, Previous, Next.
 - [ ] Status bar.
 - [ ] The guide: the viewer page's tour of the window, and every page that names a toolbar control, with new screenshots.
@@ -54,4 +54,5 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - 2026-12-03: Share no longer has a box to paste a view link into; pasting one on the map opens it, as the spec says. "View text" is "view link" wherever the viewer says it.
 - 2026-12-03: Minecraft worlds list by `level.dat`'s name and version, through a new `LauncherSave::summary()` that reads nothing else. Listing 194 saves took 1.1 s cold and 120 ms warm, so it runs in the background, at start and on each opening, with the last list shown meanwhile. The folder name is added only where two worlds in one launcher match: across launchers, the launcher line tells them apart (one name in several Modrinth profiles is common). "get it" marks a version in `CHECKED` with no bundle here.
 - 2026-12-03: every copy, export and import is a method in `app/copy.rs` that the menus call, and `App::with` builds an `App` from an `egui::Context` alone, so `every_copy_and_export_answers_with_a_toast` calls each one. Copy view link with nothing on the map now answers with a failure instead of nothing.
+- 2026-12-03: the notices row is gone. Load and seed errors are a card over the map's center ("The map can't load", "That isn't a seed"), over the last seed's map when one was shown. An unchecked version is a line under the switcher's version and "Unchecked version" in the status bar. Reading a world and saving an image are in the status bar's work in progress. A world that can't be read or shown, and a dimension a world can't show, are failure toasts with the reasons as Details; a world that can't be shown also opens World, which has **Close** where the row had Dismiss. Problems reading the user data are a toast at start and a line in Settings; a failure to save it is a toast once per failure and a line in Settings until a save works.
 - 2026-12-03: the pinned list's hint says "Name a seed in Markers to pin it" until Places replaces Markers.

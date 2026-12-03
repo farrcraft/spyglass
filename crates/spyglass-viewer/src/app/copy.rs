@@ -90,27 +90,15 @@ mod tests {
     use super::*;
     use toast::{Kind, Toast};
 
-    /// A viewer with no bundles and its user data in `dir`, as a test builds one.
-    fn app(ctx: &egui::Context, dir: &Path) -> App {
-        let settings = Settings {
-            bundles: dir.join("no bundles"),
-            ..Settings::default()
-        };
-        App::with(ctx, Some(settings), Some(dir.to_path_buf()))
-    }
-
-    /// The toast `app` shows now, taken so the next answer is the next action's.
     fn answer(app: &mut App) -> Toast {
-        app.toasts
-            .take()
-            .expect("the action answered with no toast")
+        app.answer().expect("the action answered with no toast")
     }
 
     #[test]
     fn every_copy_and_export_answers_with_a_toast() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = egui::Context::default();
-        let mut app = app(&ctx, dir.path());
+        let mut app = App::for_tests(&ctx, dir.path());
 
         app.copy_seed(&ctx, -42);
         assert_eq!(answer(&mut app), Toast::done("Copied seed -42"));

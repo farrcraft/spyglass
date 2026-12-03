@@ -140,7 +140,7 @@ When a save is open, the **World** tab shows [what spyglass read from it](your-w
 
 **This map so far** counts what the map has taken from the save: chunks read, structures found in the save, and containers that are unopened, opened or gone.
 
-When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open the **World** tab. Above the map, a line names the world and its data packs. **What spyglass read** there also opens the **World** tab, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, the **World** tab still opens from the button beside the error, so you can see why.
+When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open the **World** tab, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and the **World** tab opens anyway, so you can see why; **Close** there goes back to what's on the map.
 
 ## Sharing and exporting
 

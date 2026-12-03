@@ -1,6 +1,6 @@
 # What's in an area
 
-How much of an area is each biome, how many villages are in it, and how big is that mushroom island? `spyglass stats` counts everything in an area at once, for one seed or side by side for many. The viewer's **Area** tab does the same for what's on the map.
+How much of an area is each biome, how many villages are in it, and how big is that mushroom island? `spyglass stats` counts everything in an area at once, for one seed or side by side for many. The viewer's **Area** panel does the same for what's on the map.
 
 ## One seed
 
@@ -58,11 +58,11 @@ Seeds are counted on every core at once: 100 seeds over 2,000 × 2,000 blocks ta
 
 ## In the viewer
 
-The **Area** tab counts the part of the map you see, at the height the map draws. To count a smaller rectangle, hold Shift and drag across the map; **Use the visible map** goes back.
+The **Area** panel counts the part of the map you see, at the height the map draws. To count a smaller rectangle, hold Shift and drag across the map; **Use the visible map** goes back.
 
 - **Automatic step** chooses the step as `spyglass stats` does. Turn it off to set your own.
-- **Only the structures marked in Layers** counts the structures you've turned on in the **Layers** tab instead of every one. **The features marked in Layers** adds the features turned on there.
+- **Only the structures marked in Layers** counts the structures you've turned on in **Layers** instead of every one. **The features marked in Layers** adds the features turned on there.
 - **Patches of** takes biome ids or tags, separated by commas.
-- **This seed**, **Saved seeds** or **Search results** chooses the seeds. For many seeds, the tab lists a row for each: click a seed to open it.
+- **This seed**, **Saved seeds** or **Search results** chooses the seeds. For many seeds, the panel lists a row for each: click a seed to open it.
 
-Press **Count**. A large area takes a while: **Stop** under it ends the count. For the seed shown, the tab lists the biomes with their colors and shares, the structures with their counts, and each patch: click a structure to go to its first start, or a patch to go to its center. **Copy command** copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.
+Press **Count**. A large area takes a while: **Stop** under it ends the count. For the seed shown, the panel lists the biomes with their colors and shares, the structures with their counts, and each patch: click a structure to go to its first start, or a patch to go to its center. **Copy command** copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.

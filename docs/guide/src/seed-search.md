@@ -1,6 +1,6 @@
 # Seed search
 
-`spyglass search` goes through seeds and keeps the ones that best fit what you ask for. You ask in a **query**. The viewer's **Search** tab takes the same queries.
+`spyglass search` goes through seeds and keeps the ones that best fit what you ask for. You ask in a **query**. The viewer's **Find** panel takes the same queries, in **Seeds**.
 
 ## Queries
 

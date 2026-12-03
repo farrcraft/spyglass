@@ -67,7 +67,7 @@ Typed text uses ids because the user types what they'd type in a game command. Q
 
 At 640 × 400, the smallest window, the command bar shrinks to an icon and the panel starts folded. Below 800 wide the status bar drops the chunk and shortens its labels ("Terrain on", "?"), and its right side always wins over the left.
 
-Built: the status bar. Terrain checking there opens Layers, and **? Shortcuts** opens the keyboard list. An unchecked version and "Too many structures here; zoom in" are on its right too.
+Built: the top bar, with the notes chip; the rail, with its counts, a spinner for work running, and Keys opening the keyboard list; the panel, which folds and keeps its width while it's within 280 to 460, and starts folded in a window narrower than 900; the map's edges ([Map](#map)); and the status bar. Terrain checking there opens Layers, and **? Shortcuts** opens the keyboard list. An unchecked version and "Too many structures here; zoom in" are on its right too. A window over the map, such as a container's contents or a marker's, first opens inside the map's top left, clear of the top bar and the panel. Still to come: each panel's header actions, with its redesign.
 
 ## Top bar
 

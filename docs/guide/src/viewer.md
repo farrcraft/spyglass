@@ -7,12 +7,12 @@ Start `spyglass-viewer`. The first time, it shows seed 0 in the newest game vers
 The window has three parts:
 
 - **The top bar**: the world switcher (the seed or Minecraft world on the map, and its game version), the dimension, the command bar, **Share**, and **Settings** (the gear).
-- **The side panel**, on the left: what to draw, searches, locate results and your markers.
+- **The rail**, on the left, and the panel beside it: what to draw, finding things, your places, counting an area, and the Minecraft world shown.
 - **The map**, with the status bar under it.
 
 ## Moving around
 
-- **Pan:** drag the map, or use the arrow keys. In the **Area** tab, a drag with Shift held draws the rectangle to count instead.
+- **Pan:** drag the map, or use the arrow keys. With **Area** open, a drag with Shift held draws the rectangle to count instead.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale between **+** and **−**: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
 - **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **At the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
 - **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
@@ -32,19 +32,21 @@ The world switcher, at the left of the top bar, shows what's on the map: a seed 
 
 - **A seed:** type it in **Seed** and press Enter. The button beside it copies it, and **Random** picks a new one.
 - **Game version:** **Game version** picks one of the versions you have. **Get another version…** opens **Settings** to add one.
-- **Pinned and recent seeds:** seeds you've named in the **Markers** tab are pinned at the top, with how many markers they have. Under them are the seeds you've shown lately. The × beside one removes it, with its markers and done places, and **Undo** brings it back.
+- **Pinned and recent seeds:** seeds you've named in **Places** are pinned at the top, with how many markers they have. Under them are the seeds you've shown lately. The × beside one removes it, with its markers and done places, and **Undo** brings it back.
 - **Your Minecraft worlds:** the worlds in the Minecraft Launcher and the Modrinth App by their names, most recently played first, with a filter. Each shows its launcher, when you last played it and its version, with "get it" when spyglass checks that version but you don't have its game data yet. **Open a world folder…** opens any other. The map opens on your player, in the player's dimension, with the world's [data packs](data-packs.md) applied. spyglass never changes your world. Changing the seed or version while one is shown closes it, and **Undo** opens it again.
 - **Dimension:** **Overworld**, **Nether** and **End** in the top bar. Each keeps its own view. Slime chunks and the world spawn are only in the Overworld. Terrain layers aren't drawn in the Nether, since its "surface" is the roof.
 
-## The side panel
+## The rail and its panel
 
-The side panel has a tab for each job: **Layers**, **Search**, **Locate**, **Markers** and **Area**, plus **World** while a save is open. A small count beside a tab's name shows what it holds: the search's results, locate's results, your markers in this dimension, or the save's warnings (in amber). A spinner shows there while a search, locate or count is running, and the tab itself shows a thin progress bar with what's happening.
+The rail down the left has an item for each job: **Layers**, **Find**, **Places**, **Area** and **World**, with **Keys**, the keyboard list, at the bottom. Click one to open its panel beside the rail. Click the open one again, or press `[`, to fold the panel away and give the map the room; drag the panel's edge to make it wider or narrower. The viewer remembers which panel was open, whether it was folded, and its width. A window narrower than 900 starts with the panel folded.
 
-Each tab is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **on, paused** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
+A small count on an item's icon shows what its panel holds: Find's results, your markers in this dimension, or the shown world's warnings (in amber). A spinner shows there while a search, locate or count is running, and the panel itself shows a thin progress bar with what's happening.
+
+Each panel is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **on, paused** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
 
 ## Layers
 
-The **Layers** tab chooses what the map draws.
+**Layers** chooses what the map draws.
 
 - **Biomes:** the biomes at the height the map's [height slider](#moving-around) sets. **At the surface** draws each column's biome at its own ground level instead. **Tied biome cells** marks the rare places where two biomes fit exactly as well, so the game's choice can't be predicted. **+ Highlight a biome** keeps the biomes you pick bright and dims the rest.
 - **Overlays:** **World spawn**, **Slime chunks**, **Done things** (see [markers](#markers-and-done-places)) and **Relief shading**, which shades the map by terrain height. With a save open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
@@ -89,17 +91,17 @@ Seed 8675309 in 26.3, the Nether at 1:4 centered on 0, 0, with fortresses and ba
 
 ## Locating
 
-Right-click the map and choose **Nearest structure**, **Nearest feature** or **Nearest biome** to find the nearest one from that spot, as the game's `/locate` command would. The results are pinned on the map and listed in the **Locate** tab. Click one to go there.
+Right-click the map and choose **Nearest structure**, **Nearest feature** or **Nearest biome** to find the nearest one from that spot, as the game's `/locate` command would. The results are pinned on the map and listed in **Find**, under **Nearest**. Click one to go there.
 
-The game's `/locate` doesn't always give the nearest structure. When it doesn't, the **Locate** tab lists both: **/locate gives** with the game's answer, and **Nearest** with the nearest one ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the pins.
+The game's `/locate` doesn't always give the nearest structure. When it doesn't, **Nearest** lists both: **/locate gives** with the game's answer, and **Nearest** with the nearest one ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the pins.
 
 ## Counting an area
 
-The **Area** tab counts what's in the part of the map you see, or in a rectangle you drag with Shift held: each biome's share, the structures by type, and the patches of a biome, such as every mushroom island with its size. It can count the saved seeds or a search's results side by side, and copy the `spyglass stats` command that gives the same numbers. See [What's in an area](area-statistics.md).
+**Area** counts what's in the part of the map you see, or in a rectangle you drag with Shift held: each biome's share, the structures by type, and the patches of a biome, such as every mushroom island with its size. It can count the saved seeds or a search's results side by side, and copy the `spyglass stats` command that gives the same numbers. See [What's in an area](area-statistics.md).
 
 ## Loot
 
-The **Loot** section of the **Layers** tab shows what's in chests, at 1:2 or closer:
+The **Loot** section of **Layers** shows what's in chests, at 1:2 or closer:
 
 - **Containers** marks every chest, barrel and other container that structures and dungeons generate with loot.
 - **Ring those holding** takes an item, such as `minecraft:diamond`, and rings the containers holding it in gold: a full ring where one certainly does, a thin ring where it might.
@@ -118,10 +120,10 @@ Structures are drawn from an icon set: **Pixel**, pixel art in each structure's 
 
 ## Markers and done places
 
-- **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. The **Markers** tab lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
-- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done things** in the Layers tab. A structure stays done when you switch game versions.
+- **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. **Places** lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
+- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done things** in Layers. A structure stays done when you switch game versions.
 - **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height. In its window, set its height, direction and size. In the other dimension, the viewer then draws where the portal leads and which portal it lands at, or _new portal_ if it would build one. Right-click a portal and choose **Show its link area** to see where a portal on the other side would link to it. See [Nether portals](portals.md).
-- **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in the **Markers** tab to pin it, and open any of them from the world switcher. **Forget this world** removes one.
+- **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in **Places** to pin it, and open any of them from the world switcher. **Forget this world** removes one.
 
 The viewer keeps markers, done places and worlds in `spyglass-data.json`, next to its settings:
 
@@ -135,15 +137,15 @@ The viewer keeps markers, done places and worlds in `spyglass-data.json`, next t
 
 Seed 12345 in 26.3 at 1:4, centered on 200, -250, with villages, pillager outposts and swamp huts marked, two markers added (Base at 528, 268 and Trading hall at -32, -772), and the village at -144, -832 marked done:
 
-![The Markers tab listing two markers, Base and Trading hall, and a village marked done; on the map, the two markers as pins and the done village dimmed](images/viewer-markers.png)
+![Places listing two markers, Base and Trading hall, and a village marked done; on the map, the two markers as pins and the done village dimmed](images/viewer-markers.png)
 
 ## Your worlds
 
-When a save is open, the **World** tab shows [what spyglass read from it](your-worlds.md#what-spyglass-read): its settings and where each came from, its data packs and what they change, and what each dimension holds. Each warning is listed under the thing it's about. **Go** beside the spawn, the player or a dimension moves the map there.
+When a save is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read): its settings and where each came from, its data packs and what they change, and what each dimension holds. Each warning is listed under the thing it's about. **Go** beside the spawn, the player or a dimension moves the map there. With no save open, **World** says what it would show and has **Open a world…**, which opens the world switcher.
 
 **This map so far** counts what the map has taken from the save: chunks read, structures found in the save, and containers that are unopened, opened or gone.
 
-When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open the **World** tab, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and the **World** tab opens anyway, so you can see why; **Close** there goes back to what's on the map.
+When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open **World**, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and **World** opens anyway, so you can see why; **Close** there goes back to what's on the map.
 
 ## Sharing and exporting
 
@@ -155,7 +157,7 @@ When spyglass has warnings about the world shown, the top bar says how many besi
 
 ## Searching
 
-The **Search** tab has two modes.
+**Find** has three views, chosen at its top: **Nearest** lists what you [located](#locating), and **In this seed** and **Seeds** search with a query.
 
 ### Seeds
 
@@ -170,16 +172,16 @@ Click a seed to open it. The map opens in its first constraint's dimension, cent
 
 Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Confirm with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 
-![The Search tab listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
+![Find's Seeds listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
 
-### This seed
+### In this seed
 
-**This seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, and a cherry grove by the sea.
+**In this seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, a cherry grove by the sea, and a village by the sea or by a cherry grove or flower forest.
 
 The nearest match opens on the map. **Previous** and **Next**, or P and N on the map, step through the rest.
 
-Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 with the **Cherry grove by the sea** preset and **Confirm with terrain** on:
+Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** preset and **Confirm with terrain** on:
 
-![This seed mode: the preset's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
+![In this seed: the preset's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
 
 The map is drawn in the background on all but one of your processor's cores, so the viewer stays responsive while tiles fill in.

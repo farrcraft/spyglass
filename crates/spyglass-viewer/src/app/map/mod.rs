@@ -116,7 +116,10 @@ impl App {
         if keys.step != 0 {
             self.step_match(ui.ctx(), keys.step);
         }
-        self.map_controls(ui, rect, spawn_block, keys.focus_goto);
+        if keys.focus_goto {
+            self.focus_command = true;
+        }
+        self.map_controls(ui, rect, spawn_block);
         self.map_legend(ui, rect, world);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
         scale_bar(&painter, rect, view.scale);
@@ -407,7 +410,7 @@ impl App {
 /// The keys pressed on the map this frame that the map acts on after drawing.
 #[derive(Default)]
 struct MapKeys {
-    /// G: focus the go-to field.
+    /// G: put the cursor in the command bar, to go to a position.
     focus_goto: bool,
     /// N and P step through the last find's matches: 1, −1, or 0.
     step: isize,

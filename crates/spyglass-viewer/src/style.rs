@@ -11,6 +11,8 @@ use eframe::egui::{
     Shadow, Stroke, TextStyle, Theme, Vec2,
 };
 
+use crate::icons::{self, Tool};
+
 /// Behind everything: the map's surround and text fields.
 pub const GROUND: Color32 = Color32::from_rgb(0x0f, 0x10, 0x12);
 /// Panels, the toolbar and the status bar.
@@ -613,6 +615,20 @@ pub fn segmented<T: PartialEq + Copy>(
     current: T,
     choices: &[(T, &str)],
 ) -> Option<T> {
+    let choices: Vec<(T, &str, Option<Color32>)> = choices
+        .iter()
+        .map(|&(value, label)| (value, label, None))
+        .collect();
+    segmented_with_dots(ui, current, &choices)
+}
+
+/// [`segmented`], each choice with a colored dot before its label where it has a color: the
+/// dimensions'.
+pub fn segmented_with_dots<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    current: T,
+    choices: &[(T, &str, Option<Color32>)],
+) -> Option<T> {
     let mut picked = None;
     egui::Frame::new()
         .fill(GROUND)
@@ -622,19 +638,28 @@ pub fn segmented<T: PartialEq + Copy>(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.horizontal(|ui| {
-                for &(value, label) in choices {
+                for &(value, label, dot) in choices {
                     let on = value == current;
-                    let text = if on {
-                        RichText::new(label).color(TEXT)
-                    } else {
-                        RichText::new(label).color(MUTED)
+                    // Room on the left for a dot, which is painted over the button.
+                    let label = match dot {
+                        Some(_) => format!("    {label}"),
+                        None => label.to_string(),
                     };
+                    let text = RichText::new(label).color(if on { TEXT } else { MUTED });
                     let button = egui::Button::new(text)
                         .fill(if on { RAISED } else { Color32::TRANSPARENT })
                         .stroke(Stroke::NONE)
                         .corner_radius(CornerRadius::same(6))
                         .min_size(egui::vec2(0.0, 26.0));
-                    if ui.add(button).clicked() && !on {
+                    let response = ui.add(button);
+                    if let Some(color) = dot {
+                        let at = egui::pos2(
+                            response.rect.left() + BUTTON_PADDING.x + 4.0,
+                            response.rect.center().y,
+                        );
+                        ui.painter().circle_filled(at, 4.0, color);
+                    }
+                    if response.clicked() && !on {
                         picked = Some(value);
                     }
                 }
@@ -691,6 +716,59 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
         }
     });
     stop
+}
+
+/// A key to press, drawn as a keycap: `Ctrl K`, `?`.
+pub fn kbd(ui: &mut egui::Ui, keys: &str) -> egui::Response {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(Margin::symmetric(5, 1))
+        .show(ui, |ui| {
+            ui.add(
+                egui::Label::new(RichText::new(keys).text_style(label_style()).color(MUTED))
+                    .selectable(false),
+            )
+        })
+        .inner
+}
+
+/// A small rounded label: a game version, a count.
+pub fn pill(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) -> egui::Response {
+    egui::Frame::new()
+        .fill(RAISED)
+        .corner_radius(CornerRadius::same(5))
+        .inner_margin(Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(text).small().color(color)).selectable(false))
+        })
+        .inner
+}
+
+/// A ghost button that's only a line icon, `size` points square, its meaning on hover.
+pub fn icon_button(ui: &mut egui::Ui, icon: Tool, size: f32, hint: &str) -> egui::Response {
+    ui.add(
+        egui::Button::image(icons::tool(icon, size * 0.55, MUTED))
+            .frame_when_inactive(false)
+            .min_size(egui::vec2(size, size)),
+    )
+    .on_hover_text(hint)
+}
+
+/// The frame of a popover: the world switcher, Share.
+pub fn popover() -> egui::Frame {
+    egui::Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::same(16))
+        .shadow(Shadow {
+            offset: [0, 16],
+            blur: 48,
+            spread: 0,
+            color: Color32::from_black_alpha(140),
+        })
 }
 
 /// Numbers: coordinates, seeds, scores.

@@ -319,7 +319,7 @@ fn largest_number(text: &[u8]) -> f64 {
 }
 
 /// A PNG's pixels as RGBA, if it's square and within `PNG_SIDES`.
-fn png_pixels(bytes: &[u8]) -> Result<Picture, String> {
+pub(crate) fn png_pixels(bytes: &[u8]) -> Result<Picture, String> {
     // Twice the largest picture's RGBA: room for the decoder's own buffers, and no more.
     let side_max = *PNG_SIDES.end() as usize;
     let limits = png::Limits {

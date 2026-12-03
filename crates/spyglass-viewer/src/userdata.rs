@@ -403,9 +403,20 @@ impl UserData {
         }
     }
 
-    /// Drops the world with `key` and everything kept for it.
-    pub fn forget(&mut self, key: &WorldKey) {
-        self.worlds.retain(|w| w.key != *key);
+    /// Drops the world with `key` and everything kept for it, and returns it: removing a world
+    /// from the recent list, or forgetting a pinned one.
+    pub fn forget(&mut self, key: &WorldKey) -> Option<WorldData> {
+        let at = self.worlds.iter().position(|w| w.key == *key)?;
+        Some(self.worlds.remove(at))
+    }
+
+    /// Puts back a world [`forget`](Self::forget) dropped: Undo. If it was opened again since,
+    /// the two merge as an import would.
+    pub fn restore(&mut self, world: WorldData) {
+        self.merge(UserData {
+            worlds: vec![world],
+            extra: Map::new(),
+        });
     }
 
     /// Merges `other` in by the spec's rules: by key, and the later change wins.
@@ -1276,6 +1287,17 @@ mod tests {
 
     fn reparse(data: &mut UserData) -> Read {
         parse(data.file_text().as_bytes())
+    }
+
+    #[test]
+    fn a_removed_world_comes_back_whole() {
+        let mut data = sample();
+        let before = data.clone();
+        let removed = data.forget(&key(-5)).expect("it's kept");
+        assert!(data.world(&key(-5)).is_none());
+        assert!(data.forget(&key(-5)).is_none());
+        data.restore(removed);
+        assert_eq!(data.world(&key(-5)), before.world(&key(-5)));
     }
 
     #[test]

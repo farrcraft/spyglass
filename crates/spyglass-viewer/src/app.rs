@@ -1,5 +1,6 @@
 //! The viewer window: its state, and the loading and background work behind it. What it draws
-//! is in the child modules: the toolbar and settings (`toolbar`), the side panel's tabs
+//! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the side
+//! panel's tabs
 //! (`side_panel`, `search_panel`, `markers_panel`), the map with its controls and status bar
 //! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`).
 
@@ -45,8 +46,9 @@ mod saves;
 mod search_panel;
 mod side_panel;
 mod toast;
-mod toolbar;
+mod topbar;
 mod world_panel;
+mod world_switcher;
 
 use markers_panel::MenuTarget;
 use search_panel::Opened;
@@ -356,8 +358,8 @@ pub struct App {
     locating: Option<Pending<Result<Found, String>>>,
     /// The last locate's hits, or why it failed.
     found: Option<Result<Found, String>>,
-    /// Saves in the launchers' folders, listed when first wanted.
-    saves: Option<Vec<LauncherSave>>,
+    /// Minecraft worlds in the launchers' folders, listed when the world switcher opens.
+    saves: Option<Vec<saves::ListedSave>>,
     /// A save being read.
     inspecting: Option<Pending<Result<(SaveReport, SaveDetails), String>>>,
     /// The save on the map, if it came from one.
@@ -370,7 +372,7 @@ pub struct App {
     unshown_save: Option<(SaveReport, SaveDetails)>,
     /// Why the last save couldn't be opened or shown.
     save_error: Option<String>,
-    /// The saves list's filter, as typed.
+    /// The Minecraft worlds list's filter, as typed.
     save_filter: String,
     /// The map's size in pixels, for exports.
     map_size: [u32; 2],
@@ -378,10 +380,12 @@ pub struct App {
     exporting: Option<Pending<Result<PathBuf, String>>>,
     /// The feedback shown over the map: copies, exports, failures.
     toasts: toast::Toasts,
-    /// The go-to box's text.
+    /// The command bar's text.
     goto: String,
-    /// Whether the go-to box's text didn't parse.
+    /// Whether the command bar's text didn't parse.
     goto_error: bool,
+    /// Whether to put the cursor in the command bar next frame (G on the map).
+    focus_command: bool,
     /// Scrolling not yet turned into a zoom step.
     scrolled: f32,
     /// The block under the pointer, for the status bar.
@@ -416,6 +420,8 @@ pub struct App {
     tab: Tab,
     /// Whether the settings window is open.
     settings_open: bool,
+    /// Whether the world switcher's popover is open.
+    switcher_open: bool,
     /// How many starts of each structure the map showed last frame, for the Layers tab.
     in_view: HashMap<String, usize>,
     /// The structure families opened to their variants in the Layers tab.
@@ -438,8 +444,6 @@ pub struct App {
     menu_portal: Option<map::portal_layer::PortalRef>,
     /// Portal markers' and the save's portals' links, and the link area.
     portals: map::portal_layer::PortalState,
-    /// A view text being typed into the Share menu.
-    share_text: String,
     /// Whether the user dismissed the problems reading the data file.
     data_problems_seen: bool,
     /// The name being typed for a world, and which.
@@ -544,6 +548,7 @@ impl App {
             toasts: toast::Toasts::default(),
             goto: String::new(),
             goto_error: false,
+            focus_command: false,
             scrolled: 0.0,
             cursor: None,
             search_parsed: None,
@@ -561,6 +566,7 @@ impl App {
             offer_user_folder: false,
             tab: Tab::default(),
             settings_open: false,
+            switcher_open: false,
             in_view: HashMap::new(),
             expanded: std::collections::HashSet::new(),
             fill: crate::timing::Fill::default(),
@@ -572,7 +578,6 @@ impl App {
             menu_target: None,
             menu_portal: None,
             portals: Default::default(),
-            share_text: String::new(),
             data_problems_seen: false,
             world_name: (None, String::new()),
             flower_heights: None,
@@ -976,6 +981,20 @@ impl App {
         self.toasts.push(toast, ctx.input(|i| i.time));
     }
 
+    /// Puts back what a toast's Undo holds.
+    fn undo(&mut self, ctx: &egui::Context, undo: toast::Undo) {
+        match undo {
+            toast::Undo::Forgotten(world) => {
+                self.store.data.restore(*world);
+                self.store.changed();
+            }
+            toast::Undo::Reopen(dir) => {
+                self.keep_views();
+                self.open_save(ctx, dir);
+            }
+        }
+    }
+
     /// The bundles folder, made absolute so it's clear where it is.
     fn bundles_dir(&self) -> PathBuf {
         std::path::absolute(&self.settings.bundles)
@@ -991,14 +1010,26 @@ impl eframe::App for App {
         self.poll_extract(ui.ctx());
         let ready = self.bundles.as_ref().is_ok_and(|found| !found.is_empty());
         if ready {
-            egui::Panel::top("toolbar")
+            egui::Panel::top("top bar")
+                .exact_size(topbar::HEIGHT)
+                .resizable(false)
                 .frame(
                     egui::Frame::new()
                         .fill(style::PANEL)
-                        .inner_margin(egui::Margin::symmetric(12, 6))
-                        .stroke(egui::Stroke::new(1.0, style::BORDER)),
+                        .inner_margin(egui::Margin::symmetric(12, 0))
+                        .stroke(egui::Stroke::new(1.0, style::LINE)),
                 )
-                .show(ui, |ui| self.toolbar(ui));
+                .show(ui, |ui| self.top_bar(ui));
+            if !self.notice_lines().0.is_empty() {
+                egui::Panel::top("notices")
+                    .resizable(false)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(style::PANEL)
+                            .inner_margin(egui::Margin::symmetric(12, 0)),
+                    )
+                    .show(ui, |ui| self.notices(ui));
+            }
             egui::Panel::left("side")
                 .resizable(true)
                 .default_size(300.0)
@@ -1028,7 +1059,9 @@ impl eframe::App for App {
                     self.no_bundle(ui);
                 }
                 let over = ui.max_rect();
-                self.toasts.show(ui.ctx(), over);
+                if let Some(undo) = self.toasts.show(ui.ctx(), over) {
+                    self.undo(ui.ctx(), undo);
+                }
             });
     }
 

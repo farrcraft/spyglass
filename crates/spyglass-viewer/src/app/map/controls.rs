@@ -6,31 +6,20 @@ use super::*;
 const SCALE_BAR: f32 = 120.0;
 
 impl App {
-    /// The controls over the map: go to (top left), the open search hit's card under it, and
-    /// centre on spawn and zoom in a row (top right).
-    pub(super) fn map_controls(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        spawn: [i32; 2],
-        focus_goto: bool,
-    ) {
+    /// The controls over the map: the open search hit's card (top left), and centre on spawn
+    /// and zoom in a row (top right).
+    pub(super) fn map_controls(&mut self, ui: &mut egui::Ui, rect: Rect, spawn: [i32; 2]) {
         let inner = rect.shrink(12.0);
-        let step = self.go_to_controls(ui, inner, focus_goto);
+        let step = self.hit_card_corner(ui, inner);
         if step != 0 {
             self.step_match(ui.ctx(), step);
         }
         self.zoom_controls(ui, inner, spawn);
     }
 
-    /// Top left: the go-to field, which G focuses, and the open search hit's card under it.
-    /// Returns the card's step through the hit's matches: 1, −1 or 0.
-    pub(super) fn go_to_controls(
-        &mut self,
-        ui: &mut egui::Ui,
-        inner: Rect,
-        focus_goto: bool,
-    ) -> isize {
+    /// Top left: the open search hit's card. Returns its step through the hit's matches: 1,
+    /// −1 or 0.
+    pub(super) fn hit_card_corner(&mut self, ui: &mut egui::Ui, inner: Rect) -> isize {
         let mut step = 0;
         let mut copied_seed = None;
         ui.scope_builder(
@@ -38,58 +27,12 @@ impl App {
                 .max_rect(inner)
                 .layout(egui::Layout::top_down(egui::Align::Min)),
             |ui| {
-                // The field is the whole box, its text centred in it; G focuses it.
-                style::overlay()
-                    .inner_margin(egui::Margin::same(0))
-                    .show(ui, |ui| {
-                        let edit = ui
-                            .add(
-                                style::text_box(&mut self.goto)
-                                    .font(egui::TextStyle::Monospace)
-                                    .hint_text("Go to x z  or  x y z")
-                                    // The field's padding is its frame's, so an empty frame
-                                    // with a margin.
-                                    .frame(
-                                        egui::Frame::NONE
-                                            .inner_margin(egui::Margin::symmetric(14, 0)),
-                                    )
-                                    .align(egui::Align2::LEFT_CENTER)
-                                    .min_size(egui::vec2(240.0, 34.0))
-                                    .desired_width(240.0),
-                            )
-                            .on_hover_text("Press G to type a position, then Enter");
-                        if focus_goto {
-                            edit.request_focus();
-                        }
-                        if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                            match parse_goto(&self.goto) {
-                                Some((x, y, z)) => {
-                                    self.settings.view.centre =
-                                        [f64::from(x) + 0.5, f64::from(z) + 0.5];
-                                    if let Some(y) = y {
-                                        self.settings.view.y = y;
-                                    }
-                                    self.goto_error = false;
-                                }
-                                None => self.goto_error = true,
-                            }
-                        }
-                        if self.goto_error {
-                            ui.add(egui::Label::new(
-                                egui::RichText::new("Type x z or x y z, in blocks.")
-                                    .small()
-                                    .color(style::ERROR),
-                            ));
-                            ui.add_space(6.0);
-                        }
-                    });
                 if let Some(opened) = &self.opened
                     && self
                         .shown
                         .as_ref()
                         .is_some_and(|s| s.session.seed() == opened.seed)
                 {
-                    ui.add_space(8.0);
                     let (moved, copied) = hit_card(ui, opened);
                     step = moved;
                     if copied {

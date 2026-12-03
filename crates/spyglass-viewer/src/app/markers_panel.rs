@@ -191,14 +191,14 @@ impl App {
         })
     }
 
-    /// Copies the view text of the view shown.
+    /// Copies the view link of the view shown.
     pub(super) fn copy_view(&mut self, ctx: &egui::Context) {
         if let Some(view) = self.shared_view() {
             ctx.copy_text(view.encode());
             self.toast(
                 ctx,
                 toast::Toast::done(
-                    "Copied the view text: paste it into another spyglass to open this view",
+                    "Copied the view link: paste it into another spyglass to open this view",
                 ),
             );
         }
@@ -591,95 +591,6 @@ impl App {
         }
         if let Some([x, z]) = go {
             self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
-        }
-    }
-
-    /// The worlds menu: saved worlds by name, then recent ones, to open where they were left.
-    pub(super) fn worlds_menu(&mut self, ui: &mut egui::Ui) {
-        let mut chosen = None;
-        ui.menu_button("Worlds", |ui| {
-            let mut worlds: Vec<&WorldData> = self.store.data.worlds.iter().collect();
-            worlds.sort_by_key(|w| std::cmp::Reverse(w.opened));
-            let (saved, recent): (Vec<&WorldData>, Vec<&WorldData>) =
-                worlds.into_iter().partition(|w| w.name.is_some());
-            let row = |ui: &mut egui::Ui, w: &WorldData| {
-                let title = match (&w.name, &w.key.save) {
-                    (Some(name), _) => name.clone(),
-                    (None, Some(save)) => format!("Save: {save}"),
-                    (None, None) => w.key.seed.to_string(),
-                };
-                let markers = w.live_markers().count();
-                let mut detail = vec![w.version.clone().unwrap_or_default()];
-                if markers > 0 {
-                    detail.push(format!(
-                        "{markers} marker{}",
-                        if markers == 1 { "" } else { "s" }
-                    ));
-                }
-                let current = self.world_key.as_ref() == Some(&w.key);
-                let text = format!("{title}   {}", detail.join(" · "));
-                ui.add(egui::Button::new(text).selected(current))
-                    .on_hover_text(format!("Seed {}", w.key.seed))
-                    .clicked()
-            };
-            egui::ScrollArea::vertical()
-                .max_height(420.0)
-                .show(ui, |ui| {
-                    style::heading(ui, "Saved");
-                    if saved.is_empty() {
-                        style::hint(ui, "Name a world in the Markers tab to keep it here.");
-                    }
-                    for world in &saved {
-                        if row(ui, world) {
-                            chosen = Some(world.key.clone());
-                            ui.close();
-                        }
-                    }
-                    ui.add_space(4.0);
-                    style::heading(ui, "Recent");
-                    for world in &recent {
-                        if row(ui, world) {
-                            chosen = Some(world.key.clone());
-                            ui.close();
-                        }
-                    }
-                });
-        });
-        if let Some(key) = chosen {
-            self.open_world_entry(ui.ctx(), &key);
-        }
-    }
-
-    /// Sharing the view as text, and opening a text someone shared.
-    pub(super) fn share_menu(&mut self, ui: &mut egui::Ui) {
-        let mut open = None;
-        ui.menu_button("Share", |ui| {
-            let why = self.shown.is_none().then_some("Nothing is on the map yet");
-            if style::add_or(ui, why, egui::Button::new("Copy the view text"))
-                .on_hover_text("A line that opens this view in another spyglass")
-                .clicked()
-            {
-                self.copy_view(ui.ctx());
-                ui.close();
-            }
-            ui.separator();
-            ui.label("Open a view text");
-            let edit = ui.add(
-                style::text_box(&mut self.share_text)
-                    .hint_text("spyglass:1;s=…")
-                    .desired_width(280.0),
-            );
-            let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if (ui.button("Open").clicked() || entered) && !self.share_text.trim().is_empty() {
-                open = Some(self.share_text.clone());
-                ui.close();
-            }
-            style::hint(ui, "Or paste one onto the map.");
-        });
-        if let Some(text) = open
-            && self.open_view_text(ui.ctx(), &text)
-        {
-            self.share_text.clear();
         }
     }
 

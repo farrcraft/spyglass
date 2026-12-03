@@ -129,16 +129,31 @@ impl App {
 }
 
 /// The launchers' saves, most recently played first.
-pub(super) fn listed_saves() -> Vec<LauncherSave> {
+/// A Minecraft world in a launcher's folder, and when it was last played.
+#[derive(Clone)]
+pub(super) struct ListedSave {
+    /// Which launcher, and its folder.
+    pub save: LauncherSave,
+    /// When its `level.dat` was last written, in milliseconds since 1970.
+    pub played: Option<i64>,
+}
+
+/// The Minecraft worlds in the launchers' folders, most recently played first.
+pub(super) fn listed_saves() -> Vec<ListedSave> {
     let played = |s: &LauncherSave| {
-        std::fs::metadata(s.dir.join("level.dat"))
+        let modified = std::fs::metadata(s.dir.join("level.dat"))
             .and_then(|m| m.modified())
-            .ok()
+            .ok()?;
+        let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
+        i64::try_from(since.as_millis()).ok()
     };
-    let mut saves: Vec<(Option<std::time::SystemTime>, LauncherSave)> = spyglass::launcher_saves()
+    let mut saves: Vec<ListedSave> = spyglass::launcher_saves()
         .into_iter()
-        .map(|s| (played(&s), s))
+        .map(|save| ListedSave {
+            played: played(&save),
+            save,
+        })
         .collect();
-    saves.sort_by_key(|(played, _)| std::cmp::Reverse(*played));
-    saves.into_iter().map(|(_, s)| s).collect()
+    saves.sort_by_key(|s| std::cmp::Reverse(s.played));
+    saves
 }

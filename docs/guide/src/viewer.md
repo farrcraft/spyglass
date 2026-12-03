@@ -6,7 +6,7 @@ Start `spyglass-viewer`. The first time, it shows seed 0 in the newest game vers
 
 The window has three parts:
 
-- **The toolbar**, along the top: the seed, the game version, the dimension, opening a save, and the **Share**, **Export** and **Settings** menus.
+- **The top bar**: the world switcher (the seed or Minecraft world on the map, and its game version), the dimension, the command bar, **Share**, and **Settings** (the gear).
 - **The side panel**, on the left: what to draw, searches, locate results and your markers.
 - **The map**, with the status bar under it.
 
@@ -14,21 +14,24 @@ The window has three parts:
 
 - **Pan:** drag the map, or use the arrow keys. In the **Area** tab, a drag with Shift held draws the rectangle to count instead.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
-- **Go to a place:** press G, or click **Go to** at the top left of the map, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
+- **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
 - **Back to spawn:** the button beside the zoom control centers the map on the world spawn.
 
 The status bar shows the block, chunk, biome and terrain height under the pointer. While the map is still being drawn, it shows how many tiles are left.
 
-Right-click the map for a menu: locate from there, center the map there, copy the coordinates, add a marker or a portal, or copy the view text.
+Right-click the map for a menu: locate from there, center the map there, copy the coordinates, add a marker or a portal, or copy the view link.
 
-Whenever you copy or export something, a short message at the bottom of the map says what happened. A button or switch that's turned off says why when you hover it.
+Whenever you copy or export something, a short message at the bottom of the map says what happened. When you remove something, the message has **Undo**, for a few seconds. A button or switch that's turned off says why when you hover it.
 
-## Seeds, saves and versions
+## Seeds, Minecraft worlds and versions
 
-- **A seed:** type it in **Seed** in the toolbar and press Enter. **Copy** copies it, and **Random** picks a new one.
-- **A save:** **Open save…** lists the saves in the Minecraft Launcher and the Modrinth App, or opens any save folder. The map opens on your player, in the player's dimension, with the world's [data packs](data-packs.md) applied. spyglass never changes your save.
-- **Dimension:** **Overworld**, **Nether** and **End** in the toolbar. Each keeps its own view. Slime chunks and the world spawn are only in the Overworld. Terrain layers aren't drawn in the Nether, since its "surface" is the roof.
-- **Game version:** **Version** in the toolbar picks one of the versions you have. To get another, open **Settings** and choose **Add a game version**.
+The world switcher, at the left of the top bar, shows what's on the map: a seed or one of your Minecraft worlds, and its game version. Click it to change any of them.
+
+- **A seed:** type it in **Seed** and press Enter. The button beside it copies it, and **Random** picks a new one.
+- **Game version:** **Game version** picks one of the versions you have. **Get another version…** opens **Settings** to add one.
+- **Pinned and recent seeds:** seeds you've named in the **Markers** tab are pinned at the top, with how many markers they have. Under them are the seeds you've shown lately. The × beside one removes it, with its markers and done places, and **Undo** brings it back.
+- **Your Minecraft worlds:** the worlds in the Minecraft Launcher and the Modrinth App, most recently played first, with a filter. **Open a world folder…** opens any other. The map opens on your player, in the player's dimension, with the world's [data packs](data-packs.md) applied. spyglass never changes your world. Changing the seed or version while one is shown closes it, and **Undo** opens it again.
+- **Dimension:** **Overworld**, **Nether** and **End** in the top bar. Each keeps its own view. Slime chunks and the world spawn are only in the Overworld. Terrain layers aren't drawn in the Nether, since its "surface" is the roof.
 
 ## The side panel
 
@@ -115,7 +118,7 @@ Structures are drawn from an icon set: **Pixel**, pixel art in each structure's 
 - **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. The **Markers** tab lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
 - **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done things** in the Layers tab. A structure stays done when you switch game versions.
 - **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height. In its window, set its height, direction and size. In the other dimension, the viewer then draws where the portal leads and which portal it lands at, or _new portal_ if it would build one. Right-click a portal and choose **Show its link area** to see where a portal on the other side would link to it. See [Nether portals](portals.md).
-- **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in the **Markers** tab to keep it, and open any of them from **Worlds** in the toolbar. **Forget this world** removes one.
+- **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in the **Markers** tab to pin it, and open any of them from the world switcher. **Forget this world** removes one.
 
 The viewer keeps markers, done places and worlds in `spyglass-data.json`, next to its settings:
 
@@ -137,13 +140,15 @@ When a save is open, the **World** tab shows [what spyglass read from it](your-w
 
 **This map so far** counts what the map has taken from the save: chunks read, structures found in the save, and containers that are unopened, opened or gone.
 
-Above the map, a line names the save and its data packs, and says how many warnings spyglass has about it. **What spyglass read** there opens the **World** tab, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, the **World** tab still opens from the button beside the error, so you can see why.
+When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open the **World** tab. Above the map, a line names the world and its data packs. **What spyglass read** there also opens the **World** tab, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, the **World** tab still opens from the button beside the error, so you can see why.
 
 ## Sharing and exporting
 
-- **Share → Copy the view text** copies a line such as `spyglass:1;s=12345;v=26.3;d=overworld;c=0,0;sc=4;y=64;l=spawn,confirm`. Paste it into **Share → Open a view text**, or onto the map, to open the same view. It holds the seed, version, dimension, position, scale and height, the structures, features and flower shown, the highlighted biomes, and which of the map layers are on. It doesn't hold your markers, generated chunks, loot or done things.
-- **Export → Image of this view…** saves the view as a PNG. Your markers in view are drawn as pins, unless you untick **Include markers**.
-- **Export → Copy the command that draws it** copies the [`spyglass render`](maps.md) command that draws the same image.
+**Share**, in the top bar:
+
+- **Copy view link** copies a line such as `spyglass:1;s=12345;v=26.3;d=overworld;c=0,0;sc=4;y=64;l=spawn,confirm`. Paste it onto the map, in this spyglass or another, to open the same view. It holds the seed, version, dimension, position, scale and height, the structures, features and flower shown, the highlighted biomes, and which of the map layers are on. It doesn't hold your markers, generated chunks, loot or done things.
+- **Save as image…** saves the view as a PNG. Your markers in view are drawn as pins, unless you untick **Include markers**.
+- **Copy as a spyglass command** copies the [`spyglass render`](maps.md) command that draws the same image.
 
 ## Searching
 

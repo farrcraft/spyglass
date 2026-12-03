@@ -1,8 +1,8 @@
 # m39. Shell
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-03
 - Completed: —
 
 ## Goal
@@ -25,7 +25,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 
 ## Tasks
 
-- [ ] Top bar and Share.
+- [x] Top bar and Share.
 - [ ] A test that calls each copy and export handler and checks it answers with a toast, with an `App` built without eframe's creation context (moved from m39-foundations).
 - [ ] World switcher, with pinned, recent (removable) and Minecraft worlds by name.
 - [ ] The notices row's lines re-homed; the row removed.
@@ -48,3 +48,8 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - [ ] [user-data.md](../specs/user-data.md): removing a recent world.
 
 ## Notes
+
+- 2026-12-03: the top bar is `app/topbar.rs` (once `toolbar.rs`, which keeps the notices row and the Settings window until their plans move them), and the world switcher `app/world_switcher.rs`. The switcher's popover is open by a flag of the app's, not egui's popup memory: egui keeps one memory popup per window, so the version list, a popup of its own, closed it.
+- 2026-12-03: toasts have **Undo** (`toast::Undo`): removing a recent seed puts the whole world back, markers and done places too, and closing a Minecraft world by changing the seed or version opens it again. `UserData::forget` now returns what it dropped and `restore` merges it back.
+- 2026-12-03: Share no longer has a box to paste a view link into; pasting one on the map opens it, as the spec says. "View text" is "view link" wherever the viewer says it.
+- 2026-12-03: the pinned list's hint says "Name a seed in Markers to pin it" until Places replaces Markers.

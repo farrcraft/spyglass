@@ -151,25 +151,25 @@ impl SharedView {
     pub fn decode(pasted: &str) -> Result<SharedView, String> {
         let start = pasted
             .find(PREFIX)
-            .ok_or("there's no view text here: it starts with spyglass:")?;
+            .ok_or("there's no view link here: it starts with spyglass:")?;
         let text = pasted[start..]
             .split(char::is_whitespace)
             .next()
             .unwrap_or_default();
         if text.len() > MAX_LEN {
-            return Err(format!("a view text is at most {MAX_LEN} characters"));
+            return Err(format!("a view link is at most {MAX_LEN} characters"));
         }
         let mut parts = text[PREFIX.len()..].split(';');
         let format: u32 = parts
             .next()
             .and_then(|f| f.parse().ok())
-            .ok_or("the view text has no format number after spyglass:")?;
+            .ok_or("the view link has no format number after spyglass:")?;
         if format == 0 {
-            return Err("the view text's format is 0".into());
+            return Err("the view link's format is 0".into());
         }
         if format > FORMAT {
             return Err(format!(
-                "the view text is format {format}, from a newer spyglass; this one reads up to \
+                "the view link is format {format}, from a newer spyglass; this one reads up to \
                  {FORMAT}"
             ));
         }
@@ -191,12 +191,12 @@ impl SharedView {
         for part in parts.filter(|p| !p.is_empty()) {
             let (key, value) = part
                 .split_once('=')
-                .ok_or_else(|| format!("{part:?} in the view text has no ="))?;
+                .ok_or_else(|| format!("{part:?} in the view link has no ="))?;
             if seen.contains(&key) {
-                return Err(format!("{key} is in the view text twice"));
+                return Err(format!("{key} is in the view link twice"));
             }
             seen.push(key);
-            let bad = || format!("{key}={value} in the view text isn't valid");
+            let bad = || format!("{key}={value} in the view link isn't valid");
             match key {
                 "s" => seed = Some(value.parse::<i64>().map_err(|_| bad())?),
                 "v" if !value.is_empty() && value.len() <= 200 => {
@@ -278,7 +278,7 @@ impl SharedView {
                 _ => {}
             }
         }
-        view.seed = seed.ok_or("the view text has no seed (s=)")?;
+        view.seed = seed.ok_or("the view link has no seed (s=)")?;
         Ok(view)
     }
 }
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn bad_texts_say_why() {
         for (text, says) in [
-            ("hello", "no view text"),
+            ("hello", "no view link"),
             ("spyglass:", "no format"),
             ("spyglass:0;s=1", "format is 0"),
             ("spyglass:2;s=1", "newer spyglass"),

@@ -80,6 +80,8 @@ A button showing what's on the map: a seed icon and the seed in monospace, or a 
 
 Changing the seed or version while a Minecraft world is shown closes it, and a toast says so with **Undo**.
 
+Built: the button and its popover, with the seed, Copy, Random and the game version, pinned seeds, recent ones (removable, with Undo), and Minecraft worlds by folder name with their launcher and when they were played. Still to come: Minecraft worlds by their own name, with their version.
+
 ### Command bar
 
 `Ctrl K`, or a click, focuses it. As the user types it lists, in groups:
@@ -92,9 +94,13 @@ Changing the seed or version while a Minecraft world is shown closes it, and a t
 
 Arrow keys choose, Enter runs, Esc closes. The right-click menu's **Find nearest from here…** opens the bar aimed from that block.
 
+Built: the field, which goes to `x z` or `x y z`, focused by `Ctrl K` and `G`, and an icon below the narrowest width. Still to come: everything else it lists.
+
 ### Share
 
 One menu for sharing and exporting: **Copy view link**, a line saying a view link pasted on the map opens it, **Save as image…** with **Include markers**, and **Copy as a spyglass command**. An item that can't run yet says why ("Nothing to save until the map draws"). Each answers with a toast.
+
+Built.
 
 ## Panels
 
@@ -170,7 +176,7 @@ Built: icons from the chosen set on the map, in the legend, the Layers list, the
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts. Still to come: **Undo** and **Show** in toasts, the map's error card, **Stop** for the other jobs, and confirmations.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts. Still to come: **Undo** for the other removals, **Show** in toasts, the map's error card, **Stop** for the other jobs, and confirmations.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.

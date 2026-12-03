@@ -1,16 +1,29 @@
 //! Toasts: the one place an action answers (the viewer design's feedback section). A copy, an
 //! export or a failure shows a short line over the map, bottom center, for a few seconds. One
-//! at a time: a new one replaces what's shown. Hovering one keeps it.
+//! at a time: a new one replaces what's shown. Hovering one keeps it. A toast for something
+//! removed has Undo, which puts it back.
+
+use std::path::PathBuf;
 
 use eframe::egui::{self, RichText};
 
 use crate::icons::{self, Tool};
 use crate::style;
+use crate::userdata::WorldData;
 
 /// How long a toast stays, in seconds, unless it's hovered.
 const SHOWN_FOR: f64 = 4.0;
-/// How long a toast with details stays: long enough to decide to open them.
+/// How long a toast with details or Undo stays: long enough to decide to use them.
 const SHOWN_WITH_DETAILS_FOR: f64 = 8.0;
+
+/// What a toast's Undo puts back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Undo {
+    /// A world removed from the recent list, with everything kept for it.
+    Forgotten(Box<WorldData>),
+    /// A Minecraft world closed by changing the seed or version: its folder, to open again.
+    Reopen(PathBuf),
+}
 
 /// What a toast says happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +37,7 @@ pub enum Kind {
 }
 
 /// One line of feedback.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Toast {
     /// What happened, in a few words.
     pub text: String,
@@ -32,6 +45,8 @@ pub struct Toast {
     pub kind: Kind,
     /// More about it, shown on request: why something failed, say.
     pub details: Option<String>,
+    /// What Undo puts back, for something removed.
+    pub undo: Option<Undo>,
 }
 
 impl Toast {
@@ -41,6 +56,7 @@ impl Toast {
             text: text.into(),
             kind: Kind::Done,
             details: None,
+            undo: None,
         }
     }
 
@@ -50,6 +66,7 @@ impl Toast {
             text: text.into(),
             kind: Kind::Info,
             details: None,
+            undo: None,
         }
     }
 
@@ -59,6 +76,7 @@ impl Toast {
             text: text.into(),
             kind: Kind::Failure,
             details: None,
+            undo: None,
         }
     }
 
@@ -66,6 +84,14 @@ impl Toast {
     pub fn with_details(self, details: impl Into<String>) -> Self {
         Toast {
             details: Some(details.into()),
+            ..self
+        }
+    }
+
+    /// With Undo, which puts back what `undo` holds.
+    pub fn with_undo(self, undo: Undo) -> Self {
+        Toast {
+            undo: Some(undo),
             ..self
         }
     }
@@ -79,7 +105,7 @@ impl Toast {
     }
 
     fn shown_for(&self) -> f64 {
-        if self.details.is_some() {
+        if self.details.is_some() || self.undo.is_some() {
             SHOWN_WITH_DETAILS_FOR
         } else {
             SHOWN_FOR
@@ -129,19 +155,19 @@ impl Toasts {
         }
     }
 
-    /// Draws the toast shown, bottom center of `over`.
-    pub fn show(&mut self, ctx: &egui::Context, over: egui::Rect) {
+    /// Draws the toast shown, bottom center of `over`. Returns what to put back if its Undo
+    /// was clicked.
+    pub fn show(&mut self, ctx: &egui::Context, over: egui::Rect) -> Option<Undo> {
         let now = ctx.input(|i| i.time);
-        let Some(shown) = &self.shown else {
-            return;
-        };
+        let shown = self.shown.as_ref()?;
         if now >= shown.until {
             self.shown = None;
-            return;
+            return None;
         }
         let remaining = shown.until - now;
         let mut dismiss = false;
         let mut toggle = false;
+        let mut undo = false;
         let response = egui::Area::new(egui::Id::unique("toast"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_BOTTOM)
@@ -157,6 +183,11 @@ impl Toasts {
                         };
                         ui.add(icons::tool(mark, 16.0, color));
                         ui.add(egui::Label::new(&shown.toast.text).wrap());
+                        if shown.toast.undo.is_some() {
+                            undo = ui
+                                .add(style::button("Undo", style::ButtonKind::Secondary).small())
+                                .clicked();
+                        }
                         if shown.toast.details.is_some() {
                             let label = if shown.open { "Hide" } else { "Details" };
                             toggle = ui
@@ -182,9 +213,12 @@ impl Toasts {
                 });
             })
             .response;
+        if undo {
+            return self.shown.take().and_then(|s| s.toast.undo);
+        }
         if dismiss {
             self.shown = None;
-            return;
+            return None;
         }
         if toggle && let Some(shown) = &mut self.shown {
             shown.open = !shown.open;
@@ -193,6 +227,7 @@ impl Toasts {
             self.hold(now);
         }
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(remaining.max(0.05)));
+        None
     }
 }
 

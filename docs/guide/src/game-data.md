@@ -12,7 +12,7 @@ Start `spyglass-viewer`. If you have no bundles yet, it offers to make one:
 2. Pick a game version.
 3. Press **Extract**.
 
-To add another version later, open **Settings** in the toolbar and choose **Add a game version**.
+To add another version later, open **Settings** (the gear in the top bar) and choose **Add a game version**.
 
 ## From a terminal
 
@@ -67,4 +67,4 @@ spyglass --version
 
 This lists the game versions this build of spyglass was checked against the real game for. A bundle for any other version still works, but spyglass warns that its answers may differ from the game's. A newer spyglass may support that version.
 
-If you have several bundles, the `spyglass` command uses the newest release unless you pick one with `--game-version <id>`. It uses a snapshot only when you name it. With `--world`, it uses your world's own version. The viewer opens the version you used last, and you can switch with **Version** in the toolbar.
+If you have several bundles, the `spyglass` command uses the newest release unless you pick one with `--game-version <id>`. It uses a snapshot only when you name it. With `--world`, it uses your world's own version. The viewer opens the version you used last, and you can switch with **Game version** in the world switcher.

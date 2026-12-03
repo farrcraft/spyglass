@@ -225,6 +225,26 @@ pub enum Tool {
     Warning,
     /// Close or dismiss.
     Close,
+    /// Opens a list below.
+    ChevronDown,
+    /// Copy to the clipboard.
+    Copy,
+    /// A random seed.
+    Random,
+    /// Settings.
+    Settings,
+    /// Share or save the view.
+    Share,
+    /// A view link.
+    Link,
+    /// An image.
+    Image,
+    /// Find, and the command bar.
+    Find,
+    /// A folder.
+    Folder,
+    /// A pinned seed.
+    Pin,
 }
 
 impl Tool {
@@ -235,6 +255,16 @@ impl Tool {
             Tool::Info => icon!("ui/info"),
             Tool::Warning => icon!("ui/warning"),
             Tool::Close => icon!("ui/close"),
+            Tool::ChevronDown => icon!("ui/chevron_down"),
+            Tool::Copy => icon!("ui/copy"),
+            Tool::Random => icon!("ui/random"),
+            Tool::Settings => icon!("ui/settings"),
+            Tool::Share => icon!("ui/share"),
+            Tool::Link => icon!("ui/link"),
+            Tool::Image => icon!("ui/image"),
+            Tool::Find => icon!("ui/find"),
+            Tool::Folder => icon!("ui/folder"),
+            Tool::Pin => icon!("ui/pin"),
         }
     }
 }

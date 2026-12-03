@@ -81,6 +81,26 @@ const PIXEL: &[(&str, &[u8])] = pixel_files![
     "woodland_mansion",
 ];
 
+/// A picture of what's on the map rather than of something in it, from Pixel's folder: the
+/// world switcher's seed and Minecraft world.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emblem {
+    /// A seed, shown with a game version.
+    Seed,
+    /// A Minecraft world, from a save.
+    World,
+}
+
+impl Emblem {
+    /// Its PNG file, and the name its texture is kept under.
+    fn file(self) -> (&'static [u8], &'static str) {
+        match self {
+            Emblem::Seed => (include_bytes!("../icons/pixel/seed.png"), "seed"),
+            Emblem::World => (include_bytes!("../icons/pixel/world.png"), "world"),
+        }
+    }
+}
+
 /// Which set draws the map's icons.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum Choice {
@@ -239,6 +259,8 @@ pub struct Icons {
     pub folder_problem: Option<String>,
     /// The icon sets folder, if there's a folder for user data.
     dir: Option<PathBuf>,
+    /// The emblems' textures, made when first drawn: the seed's, then the world's.
+    emblems: [OnceCell<TextureHandle>; 2],
 }
 
 impl Icons {
@@ -250,9 +272,31 @@ impl Icons {
             folder_sets: Vec::new(),
             folder_problem: None,
             dir: data_dir.map(|dir| dir.join(FOLDER)),
+            emblems: Default::default(),
         };
         icons.reload();
         icons
+    }
+
+    /// Paints `emblem` centred on `centre`, `multiple` × `UNIT` points square, in whole pixels
+    /// as the map's pixel art is.
+    pub fn paint_emblem(&self, painter: &Painter, emblem: Emblem, centre: Pos2, multiple: u32) {
+        let side = UNIT * multiple as f32;
+        let (bytes, name) = emblem.file();
+        let ctx = painter.ctx();
+        let texture = self.emblems[emblem as usize].get_or_init(|| {
+            let (side, rgba) = match crate::icon_set::png_pixels(bytes) {
+                Ok(Picture::Pixels { side, rgba }) => (side as usize, rgba),
+                // The files are spyglass's own and a test reads them.
+                _ => (1, vec![0; 4]),
+            };
+            let image = egui::ColorImage::from_rgba_unmultiplied([side, side], &rgba);
+            ctx.load_texture(format!("emblems/{name}"), image, PIXELATED)
+        });
+        let ppp = ctx.pixels_per_point();
+        let side_px = pixel_side(texture.size()[0] as u32, side * ppp, true);
+        let at = snapped(centre, side_px, ppp);
+        painter.image(texture.id(), at, WHOLE, Color32::WHITE);
     }
 
     /// Reads the icon sets folder again.
@@ -608,6 +652,18 @@ mod tests {
         // Pictures that aren't pixel art fill what's wanted.
         assert_eq!(pixel_side(64, 24.0, false), 24.0);
         assert_eq!(pixel_side(64, 24.0, true), 24.0);
+    }
+
+    #[test]
+    fn the_emblems_are_twelve_pixel_pictures() {
+        for emblem in [Emblem::Seed, Emblem::World] {
+            let (bytes, name) = emblem.file();
+            let picture = crate::icon_set::png_pixels(bytes);
+            assert!(
+                matches!(picture, Ok(Picture::Pixels { side: 12, .. })),
+                "{name}"
+            );
+        }
     }
 
     #[test]

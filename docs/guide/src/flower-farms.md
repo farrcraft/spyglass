@@ -55,7 +55,7 @@ Turn on **Bone meal flowers** in the **Flowers** section of the Layers tab. The 
 - **Hover** the map: the status bar gives the answer at the block under the pointer, at the height shown.
 - **Best height**, with a flower chosen, tries every other height of the world over the area in view and lists the best, most certain first. Click a height to move the map to it.
 
-A shared view text keeps the flower layer and the flower shown.
+A shared view link keeps the flower layer and the flower shown.
 
 ## Finding a seed
 

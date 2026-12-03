@@ -143,7 +143,7 @@ pub(super) fn menu(
         ui.close();
     }
     if ui
-        .button("Copy the view text")
+        .button("Copy view link")
         .on_hover_text("A line that opens this view in another spyglass")
         .clicked()
     {

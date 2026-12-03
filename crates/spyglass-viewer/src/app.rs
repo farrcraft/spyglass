@@ -358,8 +358,11 @@ pub struct App {
     locating: Option<Pending<Result<Found, String>>>,
     /// The last locate's hits, or why it failed.
     found: Option<Result<Found, String>>,
-    /// Minecraft worlds in the launchers' folders, listed when the world switcher opens.
+    /// Minecraft worlds in the launchers' folders, as last listed: at start, and again each
+    /// time the world switcher opens.
     saves: Option<Vec<saves::ListedSave>>,
+    /// The worlds being listed, in the background: reading every `level.dat` takes a second.
+    listing_saves: Option<Pending<Vec<saves::ListedSave>>>,
     /// A save being read.
     inspecting: Option<Pending<Result<(SaveReport, SaveDetails), String>>>,
     /// The save on the map, if it came from one.
@@ -537,6 +540,7 @@ impl App {
             locating: None,
             found: None,
             saves: None,
+            listing_saves: None,
             inspecting: None,
             save_details: None,
             unshown_save: None,

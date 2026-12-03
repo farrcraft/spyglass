@@ -76,11 +76,11 @@ A button showing what's on the map: a seed icon and the seed in monospace, or a 
 - **Seed** (a number or any text, applied on Enter), with **Copy** and **Random**, and **Game version**, a list of the versions on this computer plus "Get another version…", which opens Settings › Game versions.
 - **Pinned seeds**: name, seed, version and marker count. Pinning happens in Places.
 - **Recent**: seed, version and when; each can be removed.
-- **Your Minecraft worlds**: a filter, then each world's name (its folder name too when two match), launcher, when it was last played, and its version, marked when there's no game version for it yet ("26.1 · get it"). **Open a world folder…** at the end.
+- **Your Minecraft worlds**: a filter, then each world's name (its folder name too when two in one launcher match), launcher, when it was last played, and its version, marked when there's no game version for it yet ("26.1 · get it"). **Open a world folder…** at the end.
 
 Changing the seed or version while a Minecraft world is shown closes it, and a toast says so with **Undo**.
 
-Built: the button and its popover, with the seed, Copy, Random and the game version, pinned seeds, recent ones (removable, with Undo), and Minecraft worlds by folder name with their launcher and when they were played. Still to come: Minecraft worlds by their own name, with their version.
+Built: all of it. The worlds are listed in the background, at start and each time the popover opens, since reading every `level.dat` can take a second.
 
 ### Command bar
 

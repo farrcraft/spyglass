@@ -139,6 +139,16 @@ impl SaveSource {
     }
 }
 
+/// What a save's world list entry shows: its name and version, from `level.dat` alone, for
+/// listing many saves without reading their generator settings or players.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LevelSummary {
+    /// `Data.LevelName`, empty if missing.
+    pub name: String,
+    /// `Data.Version.Name`, e.g. `26.3`, if present (from 1.9).
+    pub version_name: Option<String>,
+}
+
 /// Where [`Save::read`] found each value, by the save's layout (`docs/specs/world-saves.md`,
 /// "The report").
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -313,6 +323,21 @@ impl Save {
     /// Whether `dir` looks like a save: it has a `level.dat`.
     pub fn is_save(dir: &Path) -> bool {
         dir.join("level.dat").is_file()
+    }
+
+    /// Reads only `level.dat`'s name and version: much less than [`Save::read`].
+    pub fn read_summary(dir: &Path) -> Result<LevelSummary, WorldError> {
+        let level = read_nbt(&dir.join(LEVEL_DAT))?;
+        let field = |path: &str| {
+            path.split('.')
+                .try_fold(&level, |t, name| t.get(name))
+                .and_then(Tag::as_str)
+                .map(str::to_string)
+        };
+        Ok(LevelSummary {
+            name: field("Data.LevelName").unwrap_or_default(),
+            version_name: field("Data.Version.Name"),
+        })
     }
 
     /// Reads the save in `dir`: `level.dat`, then the generator settings and the single player

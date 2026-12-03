@@ -5,7 +5,7 @@
 
 use std::hash::{BuildHasher, Hasher};
 
-use super::saves::{ListedSave, listed_saves};
+use super::saves::listed_saves;
 use super::*;
 use crate::icons::{self, Tool};
 use crate::map_icons::Emblem;
@@ -68,10 +68,19 @@ impl App {
         if button.clicked() {
             self.switcher_open = !self.switcher_open;
             if self.switcher_open {
-                // Listed again each time, so a world made since shows.
-                self.saves = None;
+                // Listed again each time, so a world made since shows; the last list shows
+                // meanwhile.
+                self.list_saves(ui.ctx());
                 self.save_filter.clear();
             }
+        }
+        if self.saves.is_none() && self.listing_saves.is_none() {
+            // Listed once at start, so the first opening has them.
+            self.list_saves(ui.ctx());
+        }
+        if let Some(listed) = self.listing_saves.as_ref().and_then(Pending::poll) {
+            self.listing_saves = None;
+            self.saves = Some(listed.unwrap_or_default());
         }
         // Open by a flag of the app's, not egui's popup memory, which holds one popup at a
         // time: the version list is a popup of its own inside this one.
@@ -448,12 +457,29 @@ impl App {
         self.toast(ctx, toast);
     }
 
+    /// Lists the launchers' worlds again, in the background, unless that's under way.
+    fn list_saves(&mut self, ctx: &egui::Context) {
+        if self.listing_saves.is_none() {
+            self.listing_saves = Some(Pending::spawn(ctx, listed_saves));
+        }
+    }
+
     /// The Minecraft worlds in the launchers' folders, most recently played first, with a
     /// filter.
     fn minecraft_worlds(&mut self, ui: &mut egui::Ui) {
         list_heading(ui, "Your Minecraft worlds");
         // Taken out while the rows draw, which borrow the app, and put back after.
-        let saves = self.saves.take().unwrap_or_else(listed_saves);
+        let Some(saves) = self.saves.take() else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(
+                    egui::RichText::new("Looking in the launchers' folders…")
+                        .small()
+                        .color(style::FAINT),
+                );
+            });
+            return;
+        };
         if saves.is_empty() {
             ui.label(
                 egui::RichText::new("No worlds in the launchers' folders.")
@@ -471,14 +497,26 @@ impl App {
         ui.add_space(4.0);
         let needle = self.save_filter.to_lowercase();
         let now = now();
+        let here: Vec<String> = self
+            .bundles
+            .iter()
+            .flatten()
+            .map(|b| b.version.clone())
+            .collect();
         let mut chosen = None;
         for listed in saves
             .iter()
-            .filter(|s| s.name().to_lowercase().contains(&needle))
+            .filter(|s| s.title().to_lowercase().contains(&needle))
         {
             let mut detail = vec![listed.save.launcher.clone()];
             if let Some(played) = listed.played {
                 detail.push(format!("played {}", when(now, played)));
+            }
+            if let Some(version) = &listed.version {
+                detail.push(version.clone());
+                if gettable(version, &here) {
+                    detail.push("get it".to_string());
+                }
             }
             let shown = self
                 .save
@@ -486,7 +524,7 @@ impl App {
                 .is_some_and(|r| r.save.dir == listed.save.dir);
             let row = Row {
                 icon: RowIcon::Emblem(Emblem::World),
-                title: egui::RichText::new(listed.name()),
+                title: egui::RichText::new(listed.title()),
                 detail: egui::RichText::new(detail.join(" · ")),
                 end: if shown {
                     RowEnd::Shown
@@ -673,14 +711,10 @@ fn year_month(millis: i64) -> (i64, u32) {
     (year, month as u32)
 }
 
-impl ListedSave {
-    /// The name the list shows.
-    fn name(&self) -> String {
-        self.save
-            .dir
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-    }
+/// Whether a world's game version is one spyglass checks but this computer doesn't have yet,
+/// so the list marks it "get it".
+fn gettable(version: &str, here: &[String]) -> bool {
+    spyglass::CHECKED.iter().any(|c| c.id == version) && !here.iter().any(|h| h == version)
 }
 
 #[cfg(test)]
@@ -703,6 +737,14 @@ mod tests {
         assert_eq!(when(now, now - 400 * DAY), "in October 2025");
         // A clock set back says now, not a time to come.
         assert_eq!(when(now, now + DAY), "just now");
+    }
+
+    #[test]
+    fn only_checked_versions_not_here_are_marked_get_it() {
+        let here = ["26.3".to_string()];
+        assert!(gettable("26.2", &here));
+        assert!(!gettable("26.3", &here));
+        assert!(!gettable("1.12.2", &here));
     }
 
     #[test]

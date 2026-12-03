@@ -2,6 +2,7 @@
 //! bundle.
 
 use super::*;
+use spyglass::LevelSummary;
 
 impl App {
     /// Reads a save in the background, and the report of what spyglass read from it, which
@@ -128,14 +129,31 @@ impl App {
     }
 }
 
-/// The launchers' saves, most recently played first.
-/// A Minecraft world in a launcher's folder, and when it was last played.
+/// A Minecraft world in a launcher's folder, as the world switcher lists it.
 #[derive(Clone)]
 pub(super) struct ListedSave {
     /// Which launcher, and its folder.
     pub save: LauncherSave,
     /// When its `level.dat` was last written, in milliseconds since 1970.
     pub played: Option<i64>,
+    /// Its name in the game's world list, or its folder's if `level.dat` has none or can't be
+    /// read.
+    pub name: String,
+    /// Its folder's name, when another world in the same launcher has the same name and the
+    /// folder's is different.
+    pub folder: Option<String>,
+    /// The game version it was last played in, if `level.dat` says.
+    pub version: Option<String>,
+}
+
+impl ListedSave {
+    /// What the list shows as its name: the world's, then its folder's where two match.
+    pub fn title(&self) -> String {
+        match &self.folder {
+            Some(folder) => format!("{} \u{2014} {folder}", self.name),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// The Minecraft worlds in the launchers' folders, most recently played first.
@@ -147,13 +165,96 @@ pub(super) fn listed_saves() -> Vec<ListedSave> {
         let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
         i64::try_from(since.as_millis()).ok()
     };
-    let mut saves: Vec<ListedSave> = spyglass::launcher_saves()
+    let saves = spyglass::launcher_saves()
         .into_iter()
-        .map(|save| ListedSave {
-            played: played(&save),
+        .map(|save| {
+            let summary = save.summary().unwrap_or_default();
+            (played(&save), summary, save)
+        })
+        .collect();
+    named(saves)
+}
+
+/// The saves with their names, the folder's where the game's is missing, and the folder's
+/// too where two in one launcher match; most recently played first.
+fn named(saves: Vec<(Option<i64>, LevelSummary, LauncherSave)>) -> Vec<ListedSave> {
+    let folder = |save: &LauncherSave| {
+        save.dir
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
+    let mut listed: Vec<ListedSave> = saves
+        .into_iter()
+        .map(|(played, summary, save)| ListedSave {
+            played,
+            name: if summary.name.trim().is_empty() {
+                folder(&save)
+            } else {
+                summary.name
+            },
+            folder: None,
+            version: summary.version_name,
             save,
         })
         .collect();
-    saves.sort_by_key(|s| std::cmp::Reverse(s.played));
-    saves
+    // Two worlds in different launchers are told apart by the launcher, on the line below.
+    let mut counts: HashMap<(String, String), usize> = HashMap::new();
+    for save in &listed {
+        *counts
+            .entry((save.save.launcher.clone(), save.name.clone()))
+            .or_default() += 1;
+    }
+    for save in &mut listed {
+        let folder = folder(&save.save);
+        if counts[&(save.save.launcher.clone(), save.name.clone())] > 1 && folder != save.name {
+            save.folder = Some(folder);
+        }
+    }
+    listed.sort_by_key(|s| std::cmp::Reverse(s.played));
+    listed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn save(
+        played: i64,
+        launcher: &str,
+        name: &str,
+        folder: &str,
+    ) -> (Option<i64>, LevelSummary, LauncherSave) {
+        let summary = LevelSummary {
+            name: name.to_string(),
+            version_name: Some("26.3".to_string()),
+        };
+        let save = LauncherSave {
+            launcher: launcher.to_string(),
+            dir: PathBuf::from("saves").join(folder),
+        };
+        (Some(played), summary, save)
+    }
+
+    #[test]
+    fn worlds_are_listed_by_their_own_name_and_folder_where_two_in_a_launcher_match() {
+        let listed = named(vec![
+            save(1, "Minecraft Launcher", "New World", "New World"),
+            save(3, "Minecraft Launcher", "Castle", "castle-2024"),
+            save(2, "Minecraft Launcher", "New World", "New World (1)"),
+            save(4, "Minecraft Launcher", "", "unnamed"),
+            save(0, "Modrinth (Fabric 26.3)", "New World", "New World"),
+        ]);
+        let titles: Vec<String> = listed.iter().map(ListedSave::title).collect();
+        assert_eq!(
+            titles,
+            [
+                "unnamed",
+                "Castle",
+                "New World \u{2014} New World (1)",
+                "New World",
+                "New World",
+            ]
+        );
+        assert_eq!(listed[1].version.as_deref(), Some("26.3"));
+    }
 }

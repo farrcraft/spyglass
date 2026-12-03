@@ -195,6 +195,8 @@ Saves are untrusted input, so reads are capped well above anything the game writ
 - the official launcher's `saves/`: `%APPDATA%\.minecraft` on Windows, `~/Library/Application Support/minecraft` on macOS, `~/.minecraft` on Linux;
 - each Modrinth App profile's `saves/`: `ModrinthApp/profiles/<profile>/` in the platform's data folder (`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`).
 
+Each `LauncherSave`'s `summary()` reads only its `level.dat`, for its name (`Data.LevelName`) and the version it was last played in (`Data.Version.Name`): enough for a list of worlds, at a small part of what reading the save costs.
+
 `find_save(text)` takes a path to a save, or a save folder's name if exactly one launcher save has it.
 
 ## Testing

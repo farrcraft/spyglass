@@ -118,7 +118,7 @@ pub use spyglass_terrain::Heightmap;
 /// Coarse timing of terrain, for finding where the time goes; not a stable interface.
 #[cfg(feature = "timing")]
 pub use spyglass_terrain::timing;
-pub use spyglass_world::{SaveSource, open_pack};
+pub use spyglass_world::{LevelSummary, SaveSource, open_pack};
 
 /// A search query's syntax tree, from [`SearchQuery::query`] (`docs/specs/search.md`).
 pub mod query {

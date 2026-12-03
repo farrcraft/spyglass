@@ -131,6 +131,8 @@ The **query editor** completes ids as the user types (Tab accepts), shows each c
 
 The **hit card** on the map, for a seed or a match: rank ("#1 of 20"), the seed, Previous, Next and close; one row per condition with Certain, Likely or No; **Copy seed**, **Pin**.
 
+Built: the hit card, but **Pin**. N and P step through the list the card is from, and with no card open through the last find's matches.
+
 Search options **Check with terrain** follows the map's setting unless the user changes it for this search.
 
 ### Places

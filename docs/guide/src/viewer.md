@@ -166,7 +166,7 @@ The **Search** tab has two modes.
 3. Optionally, turn on **Confirm with terrain** to check each structure's ground (off by default here, since it's slower), or **Certain only**. **Seed range and start** limits the search to some seeds.
 4. Press **Search**. The best seeds are listed as they're found. **Stop** ends the search early.
 
-Click a seed to open it. The map opens in its first constraint's dimension, centered on that constraint's place, with everything the query matched ringed. A card on the map shows each constraint as **Certain**, **Likely** (met if the uncertain candidates generate) or **No**, and **Copy seed** copies the seed.
+Click a seed to open it. The map opens in its first constraint's dimension, centered on that constraint's place, with everything the query matched ringed. A card on the map shows each constraint as **Certain**, **Likely** (met if the uncertain candidates generate) or **No**, and **Copy seed** copies the seed. The card gives the seed's rank ("#2 of 20"); **Previous** and **Next**, or P and N on the map, open the seeds beside it, and **×** closes the card and its rings.
 
 Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Confirm with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 

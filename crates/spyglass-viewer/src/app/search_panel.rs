@@ -12,14 +12,21 @@ use crate::style::{self, Section, Summary};
 pub(super) struct Opened {
     /// The hit's seed.
     pub seed: i64,
-    /// What the card on the map calls it.
-    pub title: String,
-    /// For a `find` match: its index and how many there are, for stepping through them.
-    pub step: Option<(usize, usize)>,
+    /// The list it's from, which its rank and Previous and Next go by.
+    pub of: Of,
     /// What its constraints matched, to ring on the map.
     pub matches: Vec<Match>,
     /// Its constraints, for the card and their areas.
     pub constraints: Vec<OpenedConstraint>,
+}
+
+/// The list an opened hit is from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Of {
+    /// The last search's seeds.
+    Hits,
+    /// The last `find`'s places in the seed shown.
+    Matches,
 }
 
 /// One of an opened hit's constraints.
@@ -350,24 +357,90 @@ impl App {
             });
         }
         if let Some((seed, evaluation)) = open {
-            self.search_error = None;
-            match evaluation {
-                Some(evaluation) => self.open_hit(seed, &evaluation),
-                None => {
-                    let run = self
-                        .search_run
-                        .as_ref()
-                        .map(|r| (r.query.clone(), r.confirm));
-                    if let Some((query, confirm)) = run {
-                        self.opening = Some(Pending::spawn(ui.ctx(), move || {
-                            game.session(seed)
-                                .evaluate(&query, confirm)
-                                .map(|e| (seed, e))
-                                .map_err(|e| e.to_string())
-                        }));
-                    }
-                }
+            self.request_hit(ui.ctx(), seed, evaluation);
+        }
+    }
+
+    /// Opens the search's hit `seed` on the map: now with its `evaluation`, else once it's
+    /// evaluated in the background, as it is while the search runs.
+    fn request_hit(&mut self, ctx: &egui::Context, seed: i64, evaluation: Option<Evaluation>) {
+        self.search_error = None;
+        if let Some(evaluation) = evaluation {
+            self.open_hit(seed, &evaluation);
+            return;
+        }
+        let (Some(game), Some(run)) = (self.game, &self.search_run) else {
+            return;
+        };
+        let (query, confirm) = (run.query.clone(), run.confirm);
+        self.opening = Some(Pending::spawn(ctx, move || {
+            game.session(seed)
+                .evaluate(&query, confirm)
+                .map(|e| (seed, e))
+                .map_err(|e| e.to_string())
+        }));
+    }
+
+    /// The last search's seeds, best first: its hits once it's done, the best so far while it
+    /// runs.
+    fn hit_seeds(&self) -> Vec<i64> {
+        let Some(run) = &self.search_run else {
+            return Vec::new();
+        };
+        match &run.outcome {
+            Some(Ok(outcome)) => outcome.hits.iter().map(|h| h.seed).collect(),
+            Some(Err(_)) => Vec::new(),
+            None => run
+                .running
+                .as_ref()
+                .and_then(Running::progress)
+                .map(|p| p.top.iter().map(|h| h.seed).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The finished search's evaluation of `seed`, if it's one of its hits.
+    fn hit_evaluation(&self, seed: i64) -> Option<Evaluation> {
+        let Some(Ok(outcome)) = &self.search_run.as_ref()?.outcome else {
+            return None;
+        };
+        let hit = outcome.hits.iter().find(|h| h.seed == seed)?;
+        Some(hit.evaluation.clone())
+    }
+
+    /// Where the hit on the map is in its list, and the list's length: `(index, count)`.
+    pub(super) fn opened_rank(&self) -> Option<(usize, usize)> {
+        let opened = self.opened.as_ref()?;
+        match opened.of {
+            Of::Hits => {
+                let seeds = self.hit_seeds();
+                let at = seeds.iter().position(|&s| s == opened.seed)?;
+                Some((at, seeds.len()))
             }
+            Of::Matches => {
+                let run = self.find_run.as_ref()?;
+                let Some(Ok(outcome)) = &run.outcome else {
+                    return None;
+                };
+                Some((run.current?, outcome.matches.len()))
+            }
+        }
+    }
+
+    /// Opens the next (`delta` 1) or previous (−1) in the list the hit on the map is from: the
+    /// search's seeds, or the `find`'s matches, which are also what N and P step through with
+    /// nothing open.
+    pub(super) fn step_opened(&mut self, ctx: &egui::Context, delta: isize) {
+        if self.opened.as_ref().is_none_or(|o| o.of == Of::Matches) {
+            self.step_match(ctx, delta);
+            return;
+        }
+        let Some(seed) = self.opened.as_ref().map(|o| o.seed) else {
+            return;
+        };
+        if let Some(to) = step_in(&self.hit_seeds(), seed, delta) {
+            let evaluation = self.hit_evaluation(to);
+            self.request_hit(ctx, to, evaluation);
         }
     }
 
@@ -380,7 +453,6 @@ impl App {
         };
         let matches = search::matches(&run.query, evaluation);
         let query = run.query.clone();
-        let title = "Search hit".to_string();
         let dimension = query.first_dimension();
         // The query was resolved against this game, so its dimensions are loaded.
         let Ok(world) = game.world(dimension) else {
@@ -431,8 +503,7 @@ impl App {
             .collect();
         self.opened = Some(Opened {
             seed,
-            title,
-            step: None,
+            of: Of::Hits,
             matches,
             constraints,
         });
@@ -688,7 +759,7 @@ impl App {
                 return;
             }
         };
-        if self.opened.as_ref().is_some_and(|o| o.step.is_some()) {
+        if self.opened.as_ref().is_some_and(|o| o.of == Of::Matches) {
             self.opened = None;
         }
         let options = self.settings.search.find_options(origin, search::threads());
@@ -719,7 +790,6 @@ impl App {
             return;
         };
         run.current = Some(index);
-        let count = outcome.matches.len();
         let (query, seed, dimension) = (run.query.clone(), run.seed, run.dimension);
         if self.settings.dimension() != dimension {
             self.switch_dimension(ctx, dimension);
@@ -772,15 +842,14 @@ impl App {
             .collect();
         self.opened = Some(Opened {
             seed,
-            title: format!("Match {} of {count}", index + 1),
-            step: Some((index, count)),
+            of: Of::Matches,
             matches: search::find_matches(&query, dimension, &found),
             constraints,
         });
     }
 
     /// Opens the next (`delta` 1) or previous (−1) match of the last `find`, if there is one.
-    pub(super) fn step_match(&mut self, ctx: &egui::Context, delta: isize) {
+    fn step_match(&mut self, ctx: &egui::Context, delta: isize) {
         let Some(run) = &self.find_run else {
             return;
         };
@@ -793,6 +862,14 @@ impl App {
             self.open_match(ctx, at as usize);
         }
     }
+}
+
+/// The seed `delta` places from `seed` in `seeds`, if `seed` is there and the step stays in
+/// the list.
+fn step_in(seeds: &[i64], seed: i64, delta: isize) -> Option<i64> {
+    let at = seeds.iter().position(|&s| s == seed)?;
+    let to = at.checked_add_signed(delta)?;
+    seeds.get(to).copied()
 }
 
 /// A query's text coloured by kind of word, in monospace of `size`: keywords, ids, numbers,
@@ -895,4 +972,19 @@ pub(super) fn highlight(ctx: &egui::Context, text: &str) -> egui::text::LayoutJo
         rest = tail;
     }
     job
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hits_step_to_their_neighbours_and_stop_at_the_ends() {
+        let seeds = [30, 10, 20];
+        assert_eq!(step_in(&seeds, 10, 1), Some(20));
+        assert_eq!(step_in(&seeds, 10, -1), Some(30));
+        assert_eq!(step_in(&seeds, 30, -1), None, "the best seed is first");
+        assert_eq!(step_in(&seeds, 20, 1), None, "the last seed");
+        assert_eq!(step_in(&seeds, 99, 1), None, "a seed no longer in the list");
+    }
 }

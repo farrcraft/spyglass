@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use super::markers_panel::MenuTarget;
-use super::search_panel::Opened;
+use super::search_panel::{Of, Opened};
 use super::*;
 use crate::map_icons::{self, Chosen, IconSize};
 use crate::markers::{DONE_OPACITY, Size};
@@ -123,7 +123,7 @@ impl App {
 
         let spawn_block = spawn.map_block();
         if keys.step != 0 {
-            self.step_match(ui.ctx(), keys.step);
+            self.step_opened(ui.ctx(), keys.step);
         }
         if keys.focus_goto {
             self.focus_command = true;
@@ -538,7 +538,7 @@ fn map_card(ui: &egui::Ui, rect: Rect, id: &str, contents: impl FnOnce(&mut egui
 struct MapKeys {
     /// G: put the cursor in the command bar, to go to a position.
     focus_goto: bool,
-    /// N and P step through the last find's matches: 1, −1, or 0.
+    /// N and P step through the list the hit on the map is from: 1, −1, or 0.
     step: isize,
     /// M adds a marker under the pointer.
     add_marker: bool,

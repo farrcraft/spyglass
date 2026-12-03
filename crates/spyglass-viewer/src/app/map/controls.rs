@@ -31,16 +31,16 @@ impl App {
         let inner = rect.shrink(12.0);
         let step = self.hit_card_corner(ui, inner);
         if step != 0 {
-            self.step_match(ui.ctx(), step);
+            self.step_opened(ui.ctx(), step);
         }
         self.edge_controls(ui, inner, Some(spawn))
     }
 
-    /// Top left: the open search hit's card. Returns its step through the hit's matches: 1,
-    /// −1 or 0.
+    /// Top left: the open search hit's card. Returns its step through the hit's list: 1, −1
+    /// or 0.
     pub(super) fn hit_card_corner(&mut self, ui: &mut egui::Ui, inner: Rect) -> isize {
-        let mut step = 0;
-        let mut copied_seed = None;
+        let rank = self.opened_rank();
+        let mut asked = HitCardAsks::default();
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(inner)
@@ -52,18 +52,19 @@ impl App {
                         .as_ref()
                         .is_some_and(|s| s.session.seed() == opened.seed)
                 {
-                    let (moved, copied) = hit_card(ui, opened);
-                    step = moved;
-                    if copied {
-                        copied_seed = Some(opened.seed);
-                    }
+                    asked = hit_card(ui, opened, rank);
                 }
             },
         );
-        if let Some(seed) = copied_seed {
-            self.copy_seed(ui.ctx(), seed);
+        if asked.copy
+            && let Some(opened) = &self.opened
+        {
+            self.copy_seed(ui.ctx(), opened.seed);
         }
-        step
+        if asked.close {
+            self.opened = None;
+        }
+        asked.step
     }
 
     /// The right edge's column, top down: zoom (+, the scale, −), the height slider with
@@ -488,42 +489,70 @@ pub(super) fn paint_swatch(
     }
 }
 
-/// The open search hit or find match: its seed, and each constraint with its outcome. Returns
-/// 1 or −1 when the next or previous match is asked for, and whether its seed was copied.
-pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
-    let mut step = 0;
-    let mut copied = false;
+/// What the hit card was asked this frame.
+#[derive(Default)]
+pub(super) struct HitCardAsks {
+    /// Previous or Next: −1, 1, or 0.
+    step: isize,
+    /// Close: the card goes, and its rings with it.
+    close: bool,
+    /// Copy seed.
+    copy: bool,
+}
+
+/// The card for a search's seed or a `find`'s match: its rank in its list (`rank`, as
+/// `(index, count)`) and seed, Previous, Next and close; one row per constraint with
+/// Certain, Likely or No; Copy seed.
+pub(super) fn hit_card(
+    ui: &mut egui::Ui,
+    opened: &Opened,
+    rank: Option<(usize, usize)>,
+) -> HitCardAsks {
+    let mut asked = HitCardAsks::default();
+    let (one, first, last) = match opened.of {
+        Of::Hits => ("seed", "This is the best seed", "This is the last seed"),
+        Of::Matches => ("match", "This is the first match", "This is the last match"),
+    };
     style::overlay().show(ui, |ui| {
         ui.set_max_width(460.0);
         ui.horizontal(|ui| {
-            ui.label(style::strong(&opened.title));
+            let title = match (rank, opened.of) {
+                (Some((at, count)), _) => format!("#{} of {count}", at + 1),
+                (None, Of::Hits) => "Search hit".to_string(),
+                (None, Of::Matches) => "Match".to_string(),
+            };
+            ui.label(style::strong(title));
             ui.label(style::mono(opened.seed.to_string()).color(style::MUTED));
-            if ui.small_button("Copy seed").clicked() {
-                ui.ctx().copy_text(opened.seed.to_string());
-                copied = true;
-            }
-            if let Some((at, count)) = opened.step {
+            ui.add_space(12.0);
+            if let Some((at, count)) = rank {
                 if style::add_or(
                     ui,
-                    (at == 0).then_some("This is the first match"),
+                    (at == 0).then_some(first),
                     egui::Button::new("Previous").small(),
                 )
-                .on_hover_text("Previous (P)")
+                .on_hover_text(format!("The previous {one} (P)"))
                 .clicked()
                 {
-                    step = -1;
+                    asked.step = -1;
                 }
                 if style::add_or(
                     ui,
-                    (at + 1 >= count).then_some("This is the last match"),
+                    (at + 1 >= count).then_some(last),
                     egui::Button::new("Next").small(),
                 )
-                .on_hover_text("Next (N)")
+                .on_hover_text(format!("The next {one} (N)"))
                 .clicked()
                 {
-                    step = 1;
+                    asked.step = 1;
                 }
             }
+            asked.close = ui
+                .add(
+                    egui::Button::image(icons::tool(icons::Tool::Close, 12.0, style::MUTED))
+                        .frame_when_inactive(false),
+                )
+                .on_hover_text("Close the card and its rings on the map")
+                .clicked();
         });
         for constraint in &opened.constraints {
             ui.horizontal(|ui| {
@@ -538,8 +567,9 @@ pub(super) fn hit_card(ui: &mut egui::Ui, opened: &Opened) -> (isize, bool) {
                 );
             });
         }
+        asked.copy = ui.small_button("Copy seed").clicked();
     });
-    (step, copied)
+    asked
 }
 
 /// A scale bar, bottom left: a round number of blocks.

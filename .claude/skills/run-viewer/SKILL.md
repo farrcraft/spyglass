@@ -50,9 +50,9 @@ Shots include the window's 32-px title bar (1402 × 932). The guide's images are
 
 These are positions in the screenshot, as of the redesigned viewer. Take a shot before relying on them.
 
-- **Tabs:** Layers, Search and Locate are at the top of the side panel, around y 110.
-- **Structure list:** the checkboxes are at x 25, starting at y 518 and 30 px apart, in alphabetical order by family.
-- **The map:** x 302 to 1400, y 88 to 898. Its centre, about (851, 493), is the view's centre block.
+- **Rail:** the items are at x 34: Layers y 115, Find 172, Places 228, Area 284, World 340, and Keys at 868. Clicking the open one folds the panel.
+- **Find:** its Nearest, In this seed and Seeds switch is at y 140 (x 118, 193, 263). Sections below shift as the query box grows, so take a shot before clicking.
+- **The map:** x 397 to 1400, y 83 to 900. Its center, about (898, 492), is the view's center block. Zoom's − is at (1353, 162), from the screenshot.
 - **The right-click menu:** opens at the pointer. "Nearest structure" is its first item. The submenu lists every structure alphabetically, starting with 18 abandoned-camp kinds, so scroll it with `wheel` over the submenu.
 - **Status bar:** the bottom row. It shows the block under the pointer and "Drawing, n tiles left" while tiles are still coming.
 

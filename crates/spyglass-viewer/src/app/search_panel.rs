@@ -90,6 +90,7 @@ impl App {
     fn seeds_section(&mut self, ui: &mut egui::Ui, game: &'static Game) {
         let text = self.settings.search.query.clone();
         let parsed = self.parsed_query(ui.ctx(), game, &text);
+        let map_terrain = self.settings.confirm;
         let folded = &mut self.settings.folded;
         let search_settings = &mut self.settings.search;
         let query = Section::new("search.query", "Query").summary(query_summary(parsed.as_ref()));
@@ -144,8 +145,8 @@ impl App {
         let options = Section::new("search.options", "Options").summary(Summary::new(format!(
             "best {}{}",
             search_settings.top,
-            if search_settings.confirm {
-                ", confirmed"
+            if search_settings.confirm(map_terrain) {
+                " · terrain checked"
             } else {
                 ""
             }
@@ -171,11 +172,7 @@ impl App {
                         );
                         ui.end_row();
                     });
-                ui.checkbox(&mut search_settings.confirm, "Confirm with terrain")
-                    .on_hover_text(
-                        "Decide structure starts with each seed's terrain, as the game does. \
-                         Slower, but only ties and platform-dependent results stay uncertain.",
-                    );
+                terrain_override(ui, search_settings, map_terrain);
                 ui.checkbox(&mut search_settings.certain, "Certain only")
                     .on_hover_text(
                         "Only seeds whose required constraints hold whatever is left undecided, \
@@ -207,7 +204,7 @@ impl App {
             });
         }
 
-        let options = search_settings.options(search::threads());
+        let options = search_settings.options(search::threads(), map_terrain);
         let limit = search_settings.seconds;
         let running = self
             .search_run
@@ -340,7 +337,11 @@ impl App {
 
         if let Some((query, next)) = continue_from {
             self.settings.search.from = next;
-            if let Ok(options) = self.settings.search.options(search::threads()) {
+            if let Ok(options) = self
+                .settings
+                .search
+                .options(search::threads(), self.settings.confirm)
+            {
                 start = Some((query, options));
             }
         }
@@ -514,6 +515,7 @@ impl App {
     fn find_section(&mut self, ui: &mut egui::Ui, game: &'static Game) {
         let text = self.settings.search.find.clone();
         let parsed = self.parsed_query(ui.ctx(), game, &text);
+        let map_terrain = self.settings.confirm;
         let folded = &mut self.settings.folded;
         let search_settings = &mut self.settings.search;
         let header = Section::new("search.query", "Query").summary(query_summary(parsed.as_ref()));
@@ -580,8 +582,8 @@ impl App {
         let options = Section::new("search.options", "Options").summary(Summary::new(format!(
             "at most {}{}",
             search_settings.find_top,
-            if search_settings.confirm {
-                ", confirmed"
+            if map_terrain {
+                " · terrain checked"
             } else {
                 ""
             }
@@ -592,20 +594,21 @@ impl App {
                     ui.label("Find at most");
                     ui.add(egui::DragValue::new(&mut search_settings.find_top).range(1..=1000));
                 });
-                ui.checkbox(&mut search_settings.confirm, "Confirm with terrain")
-                    .on_hover_text(
-                        "Decide structure starts with the seed's terrain, as the game does. \
-                         Slower, but only ties and platform-dependent results stay uncertain.",
-                    );
                 ui.checkbox(&mut search_settings.certain, "Certain only")
                     .on_hover_text(
                         "Only places whose required constraints hold whatever is left \
                          undecided. Without confirming, most structures are undecided.",
                     );
                 ui.label(
-                    egui::RichText::new("Searches around the view's centre, nearest first.")
-                        .small()
-                        .color(style::MUTED),
+                    egui::RichText::new(if map_terrain {
+                        "Searches around the view's center, nearest first, checking with \
+                         terrain as the map does."
+                    } else {
+                        "Searches around the view's center, nearest first, without checking \
+                         with terrain, as the map does."
+                    })
+                    .small()
+                    .color(style::MUTED),
                 );
             });
         }
@@ -762,7 +765,10 @@ impl App {
         if self.opened.as_ref().is_some_and(|o| o.of == Of::Matches) {
             self.opened = None;
         }
-        let options = self.settings.search.find_options(origin, search::threads());
+        let options =
+            self.settings
+                .search
+                .find_options(origin, search::threads(), self.settings.confirm);
         let repaint = {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
@@ -874,6 +880,30 @@ fn step_in(seeds: &[i64], seed: i64, delta: isize) -> Option<i64> {
 
 /// A query's text coloured by kind of word, in monospace of `size`: keywords, ids, numbers,
 /// the rest. The hit card on the map colours its constraints' lines the same way.
+/// The seed search's Check with terrain: the map's setting, which this search can override.
+/// Choosing what the map does follows it again.
+fn terrain_override(ui: &mut egui::Ui, settings: &mut SearchSettings, map_terrain: bool) {
+    let mut on = settings.confirm(map_terrain);
+    let follows = settings.terrain.is_none();
+    ui.horizontal(|ui| {
+        if ui.checkbox(&mut on, "Check with terrain").changed() {
+            settings.terrain = (on != map_terrain).then_some(on);
+        }
+        style::info(
+            ui,
+            "Decide structure starts with each seed's terrain, as the game does. Slower, but \
+             only ties and platform-dependent results stay uncertain. Starts from the map's \
+             setting, in Layers.",
+        );
+        let note = if follows {
+            "as the map"
+        } else {
+            "this search only"
+        };
+        ui.label(egui::RichText::new(note).small().color(style::FAINT));
+    });
+}
+
 /// What a folded Query section says: how many constraints it has, or that it isn't valid.
 fn query_summary(parsed: Option<&Result<SearchQuery, String>>) -> Summary {
     match parsed {

@@ -189,7 +189,7 @@ impl App {
     pub(super) fn height_unused(&self) -> Option<&'static str> {
         let deep = self.underground().any() || self.settings.flowers;
         (self.settings.surface && self.terrain_allowed() && !deep).then_some(
-            "Biomes are drawn at the surface, so nothing uses the height. It's used again with              an underground or flower layer on, or At the surface off.",
+            "Biomes are drawn at the surface, so nothing uses the height. It's used again with an underground or flower layer on, or Biomes at the surface off.",
         )
     }
 

@@ -1,8 +1,8 @@
 # m39. Layers and Find
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-03
 - Completed: —
 
 ## Goal
@@ -23,9 +23,9 @@ The Layers panel reordered, with Structures first and one home for each setting,
 
 ## Tasks
 
-- [ ] Layers: six groups in order, switches and checkboxes, "i" for explanations, summaries, "Show all".
-- [ ] One Check with terrain; search's option an override that starts from it.
-- [ ] Done in Overlays only.
+- [x] Layers: six groups in order, switches and checkboxes, "i" for explanations, summaries, "Show all".
+- [x] One Check with terrain; search's option an override that starts from it.
+- [x] Done in Overlays only.
 - [ ] Library: stop signals on the locate and nearest calls, with tests that they stop.
 - [ ] Find › Nearest: target list with icons, From and Pick, results with pins, `/locate` line, Clear, Stop.
 - [ ] Find › In this seed and Seeds: options summary, progress, results, score bars, Continue, Pin.
@@ -46,3 +46,8 @@ The Layers panel reordered, with Structures first and one home for each setting,
 - [ ] [viewer-design.md](../specs/viewer-design.md): Layers and Find marked as built.
 
 ## Notes
+
+- 2026-12-03: Layers is `app/layers_panel.rs`. Structures is open by default and the other five groups start folded, each with a summary ("2 on · 11 in view", "Relief, Ore veins", "2 on · Zoom to 1:4", "Off"). Every layer row is `zoom::layer` with a `zoom::Row`: its label, an "i", and a switch, or in the switch's place why it can't show here ("Overworld only", "Open a Minecraft world", "Not under a ceiling"). The hint lines are gone; what they said is behind each "i". Structures lists the first 8 families plus any with something chosen, then **Show all 18**; its fold is kept as `layers.structures.all`. A family's disclosure reads "2 of 5 kinds" when some are chosen. "Variants" became "kinds", "carver caves" "carved caves", "At the surface" "Biomes at the surface", and "lookup history" left the tied cells' explanation.
+- 2026-12-03: Check with terrain is the map's `confirm`, in Structures. In this seed always follows it (`find_options` takes it); a seed search's `SearchSettings::terrain` is `None` to follow it, or an override for seed searches, which the search's checkbox sets only when it differs from the map ("as the map", "this search only"). The old `search.confirm` is dropped from saved settings, so a search that had it off follows the map, which is on by default.
+- 2026-12-03: Done is only in Layers › Overlays; Places' Done section lists the done places without the switch.
+- 2026-12-03: the panel's scroll area keeps 10 points clear on its right for the scroll bar, which floated over the switches.

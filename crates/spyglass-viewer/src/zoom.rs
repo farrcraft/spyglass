@@ -38,30 +38,10 @@ pub const DRAW_FOUND: bool = true;
 /// blob, and the hatch covers most of the map.
 pub const FOUND_REACH: u32 = 2;
 
-/// What a layer with a limit is doing at a scale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LayerState {
-    /// Off.
-    Off,
-    /// On, and drawn.
-    Shown,
-    /// On, but past its limit: not drawn until the view zooms back in.
-    Paused,
-}
-
 impl Limit {
     /// Whether the layer is drawn at `scale`.
     pub fn shows(self, scale: u32) -> bool {
         scale <= self.0
-    }
-
-    /// What a layer that's `on` is doing at `scale`.
-    pub fn state(self, on: bool, scale: u32) -> LayerState {
-        match (on, self.shows(scale)) {
-            (false, _) => LayerState::Off,
-            (true, true) => LayerState::Shown,
-            (true, false) => LayerState::Paused,
-        }
     }
 
     /// Whether points found earlier are drawn at `scale`, past the limit: for the layers whose
@@ -74,54 +54,105 @@ impl Limit {
     pub fn hint(self) -> String {
         format!("Zoom to 1:{} or closer", self.0)
     }
+
+    /// The pill on a paused layer's row: "Zoom to 1:4".
+    pub fn pill(self) -> String {
+        format!("Zoom to 1:{}", self.0)
+    }
 }
 
-/// A layer's switch, by the zoom rule: greyed past `limit` at `scale`, with hover text saying
-/// how far to zoom in, and a "Zoom to 1:N" pill beside it while it's on there. `unavailable` is another
-/// reason it can't be drawn here (only in the Overworld, say), which comes first. Hover text the
-/// caller adds shows while it's usable.
-pub fn checkbox(
-    ui: &mut egui::Ui,
-    on: &mut bool,
-    label: &str,
-    limit: Limit,
-    scale: u32,
-    unavailable: Option<&str>,
-) -> egui::Response {
-    let usable = unavailable.is_none() && limit.shows(scale);
-    let paused = unavailable.is_none() && limit.state(*on, scale) == LayerState::Paused;
-    let why = match unavailable {
-        Some(reason) => reason.to_string(),
+/// One row of the Layers panel: what a layer switch needs to draw itself.
+pub struct Row<'a> {
+    /// The layer's name.
+    pub label: &'a str,
+    /// What it shows, behind the row's "i".
+    pub info: &'a str,
+    /// The scale it's drawn to, if it has one.
+    pub limit: Option<Limit>,
+    /// Why it can't show here at all ("Overworld only"), said in the row where the switch
+    /// would be.
+    pub unavailable: Option<&'a str>,
+}
+
+impl<'a> Row<'a> {
+    /// A row for a layer drawn at any scale, everywhere.
+    pub fn new(label: &'a str, info: &'a str) -> Self {
+        Row {
+            label,
+            info,
+            limit: None,
+            unavailable: None,
+        }
+    }
+
+    /// Drawn only up to `limit`.
+    pub fn limit(self, limit: Limit) -> Self {
+        Row {
+            limit: Some(limit),
+            ..self
+        }
+    }
+
+    /// Unable to show here, for `why`, if there's a reason.
+    pub fn unavailable(self, why: Option<&'a str>) -> Self {
+        Row {
+            unavailable: why,
+            ..self
+        }
+    }
+}
+
+/// A layer's row, by the zoom rule: its label and "i", then its switch, greyed past its limit at
+/// `scale` with hover text saying how far to zoom in, and a "Zoom to 1:N" pill while it's on
+/// there. A layer that can't show here says why in place of the switch.
+pub fn layer(ui: &mut egui::Ui, on: &mut bool, row: Row<'_>, scale: u32) -> egui::Response {
+    if let Some(why) = row.unavailable {
+        return ui
+            .horizontal(|ui| {
+                ui.set_min_height(26.0);
+                ui.add(
+                    egui::Label::new(egui::RichText::new(row.label).color(style::FAINT))
+                        .selectable(false),
+                );
+                style::info(ui, row.info);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(why).small().color(style::FAINT))
+                            .truncate(),
+                    )
+                })
+                .inner
+            })
+            .inner;
+    }
+    let past = row.limit.filter(|limit| !limit.shows(scale));
+    let why = past.map(|limit| match found_note(limit, scale) {
+        Some(note) => format!("{} to see it. {note}", limit.hint()),
         None => format!("{} to see it.", limit.hint()),
-    };
-    style::enabled_or(ui, (!usable).then_some(why.as_str()), |ui| {
-        style::toggle(ui, on, label, |ui| {
-            if paused {
-                style::paused_pill(ui, limit.hint().replace(" or closer", ""));
+    });
+    let paused = past.is_some() && *on;
+    style::enabled_or(ui, why.as_deref(), |ui| {
+        style::toggle(ui, on, row.label, |ui| {
+            style::info(ui, row.info);
+            if let (true, Some(limit)) = (paused, past) {
+                style::paused_pill(ui, limit.pill());
             }
         })
     })
 }
 
-/// What a folded section of layers says: how many are on, and which are paused, `on` of them
-/// on and `paused` of those past `limit`. "off" with none on; "on, paused" when every one
-/// that's on is.
+/// What a folded group of layers says: "Off", how many are on, and how far to zoom in when
+/// any that's on is past `limit` ("2 on · Zoom to 1:4").
 pub fn summary(on: usize, paused: usize, limit: Limit) -> String {
     match (on, paused) {
-        (0, _) => "off".to_string(),
+        (0, _) => "Off".to_string(),
         (on, 0) => format!("{on} on"),
-        (on, paused) if paused >= on => "on, paused".to_string(),
-        (on, _) => format!("{on} on, paused: {}", limit.hint().to_lowercase()),
+        (on, _) => format!("{on} on · {}", limit.pill()),
     }
 }
 
-/// The line under a section with layers paused by `limit`: how far to zoom in.
-pub fn paused_hint(ui: &mut egui::Ui, limit: Limit) {
-    style::hint(ui, &format!("Paused: {}.", limit.hint().to_lowercase()));
-}
-
 /// What's drawn of a layer paused by `limit` at `scale`, when points found earlier are: for
-/// the hover text and the line under its section.
+/// the hover text.
 pub fn found_note(limit: Limit, scale: u32) -> Option<&'static str> {
     limit.draws_found(scale).then_some(
         "What's drawn was found earlier, closer in: outlined where it was looked for, \
@@ -134,16 +165,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_limit_is_shown_to_its_scale_and_paused_past_it() {
+    fn each_limit_is_shown_to_its_scale_and_not_past_it() {
         for limit in [UNDERGROUND, FEATURES, LOOT, SLIME_CHUNKS, GENERATED, BOUNDS] {
             let at = limit.0;
-            assert_eq!(limit.state(true, at), LayerState::Shown);
-            assert_eq!(limit.state(true, at / 2), LayerState::Shown);
-            assert_eq!(limit.state(true, at * 2), LayerState::Paused);
-            // Back in, it's drawn again: the setting never changed.
-            assert_eq!(limit.state(true, at), LayerState::Shown);
-            assert_eq!(limit.state(false, at * 2), LayerState::Off);
-            assert_eq!(limit.state(false, at), LayerState::Off);
+            assert!(limit.shows(at));
+            assert!(limit.shows(at / 2));
+            assert!(!limit.shows(at * 2));
         }
     }
 
@@ -160,13 +187,10 @@ mod tests {
 
     #[test]
     fn a_folded_section_says_what_s_on_and_paused() {
-        assert_eq!(summary(0, 0, UNDERGROUND), "off");
+        assert_eq!(summary(0, 0, UNDERGROUND), "Off");
         assert_eq!(summary(2, 0, UNDERGROUND), "2 on");
-        assert_eq!(summary(2, 2, UNDERGROUND), "on, paused");
-        assert_eq!(
-            summary(3, 1, SLIME_CHUNKS),
-            "3 on, paused: zoom to 1:16 or closer"
-        );
+        assert_eq!(summary(2, 2, UNDERGROUND), "2 on · Zoom to 1:4");
+        assert_eq!(summary(3, 1, SLIME_CHUNKS), "3 on · Zoom to 1:16");
     }
 
     #[test]
@@ -196,9 +220,11 @@ mod tests {
     #[test]
     fn a_paused_checkbox_keeps_its_setting() {
         let ctx = egui::Context::default();
+        style::apply(&ctx);
         let mut on = true;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let response = checkbox(ui, &mut on, "Dungeons", FEATURES, 16, None);
+            let row = Row::new("Dungeons", "Dungeons").limit(FEATURES);
+            let response = layer(ui, &mut on, row, 16);
             assert!(!response.enabled());
         });
         output.textures_delta.clear();

@@ -121,6 +121,8 @@ Rows are switches for layers and checkboxes for picking structures. A layer past
 
 The height the map is drawn at is no longer in Layers: it's the map's height slider.
 
+Built: all of it. Structures lists its first 8 families and any with something chosen before **Show all**; the other groups start folded.
+
 ### Find
 
 A three-way switch at the top: **Nearest**, **In this seed**, **Seeds**. The Find rail item shows the active mode's result count.

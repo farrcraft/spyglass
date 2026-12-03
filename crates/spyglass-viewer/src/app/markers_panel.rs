@@ -524,13 +524,6 @@ impl App {
             .summary(Summary::new(format!("{} here", done.len())));
         if self.section(ui, header) {
             style::section_body(ui, |ui| {
-                style::toggle(
-                    ui,
-                    &mut self.settings.show_done,
-                    "Show done things on the map",
-                    |_| {},
-                )
-                .on_hover_text("Done things are drawn dimmed; off, they're hidden.");
                 if done.is_empty() {
                     style::hint(
                         ui,

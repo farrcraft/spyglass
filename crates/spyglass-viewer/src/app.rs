@@ -42,6 +42,7 @@ mod area_panel;
 mod container;
 mod copy;
 mod extract_panel;
+mod layers_panel;
 mod map;
 mod markers_panel;
 mod rail;
@@ -465,8 +466,8 @@ pub struct App {
     /// The name being typed for a world, and which.
     world_name: (Option<WorldKey>, String),
     /// Best height being worked out for a flower, and the answer last worked out.
-    flower_heights: Option<Pending<Result<side_panel::BestHeights, String>>>,
-    best_heights: Option<Result<side_panel::BestHeights, String>>,
+    flower_heights: Option<Pending<Result<layers_panel::BestHeights, String>>>,
+    best_heights: Option<Result<layers_panel::BestHeights, String>>,
     /// The flowers the view's own tiles showed last frame, most pixels first, and how many
     /// pixels those tiles have: the Layers tab's key.
     flowers_in_view: Vec<InView>,

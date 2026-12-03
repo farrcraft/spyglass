@@ -14,7 +14,7 @@ The window has three parts:
 
 - **Pan:** drag the map, or use the arrow keys. With **Area** open, a drag with Shift held draws the rectangle to count instead.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale between **+** and **−**: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
-- **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **At the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
+- **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **Biomes at the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
 - **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
 - **Back to spawn:** the button under the height slider centers the map on the world spawn. It's only in the Overworld.
 
@@ -42,22 +42,21 @@ The rail down the left has an item for each job: **Layers**, **Find**, **Places*
 
 A small count on an item's icon shows what its panel holds: Find's results, your markers in this dimension, or the shown world's warnings (in amber). A spinner shows there while a search, locate or count is running, and the panel itself shows a thin progress bar with what's happening.
 
-Each panel is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **on, paused** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
+Each panel is divided into sections. Click a section's title to fold it away. A folded section still sums up what's in it, such as **2 on**, **2 on · Zoom to 1:4** or **3 warnings**, so folding never hides a warning. The viewer remembers which sections you folded.
 
 ## Layers
 
-**Layers** chooses what the map draws.
+**Layers** chooses what the map draws, in six groups. **Structures** is open; the others start folded, each summing up what's on in it. Hover a row's **i** for what it shows. A layer that can't show here says why in its row, such as **Overworld only** or **Open a Minecraft world**.
 
-- **Biomes:** the biomes at the height the map's [height slider](#moving-around) sets. **At the surface** draws each column's biome at its own ground level instead. **Tied biome cells** marks the rare places where two biomes fit exactly as well, so the game's choice can't be predicted. **+ Highlight a biome** keeps the biomes you pick bright and dims the rest.
-- **Overlays:** **World spawn**, **Slime chunks**, **Done things** (see [markers](#markers-and-done-places)) and **Relief shading**, which shades the map by terrain height. With a save open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
-- **Underground:** **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carver caves and ravines** (caves yellow, ravines magenta), all at the height the map is drawn at.
+- **Structures:** a row for each family of structures, with a checkbox, its icon and how many start in view. Families with more than one kind, such as villages, open to choose among them (**2 of 5 kinds**). The first few families show, with any you've chosen; **Show all** lists the rest, and **Filter structures** finds one. **Clear** shows none. Hover a marker on the map to see what it is.
+  - **Check with terrain** (on unless you turn it off) checks the ground at each structure, as the game does, so the markers show only structures that really generate. Up close, it also draws the outlines of villages, other structures built from pieces, and mineshafts. **Find** uses the same setting, and a seed search starts from it.
+- **Biomes:** **+ Highlight a biome** keeps the biomes you pick bright and dims the rest. **Show tied cells** marks the rare places where two biomes fit exactly as well, so the game's choice can't be predicted. The height the biomes are drawn at is the map's [height slider](#moving-around).
+- **Terrain and caves:** **Relief shading**, which shades the map by terrain height; **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carved caves and ravines** (caves yellow, ravines magenta), all at the slider's height; and **Biomes at the surface**, which draws each column's biome at its own ground level instead.
+- **Features and loot:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely. An [icon set](icon-sets.md) can give them pictures instead. Then chests and other containers: see [loot](#loot).
 - **Flowers:** **Bone meal flowers** shows which flower bone meal grows on grass at each block. See [flower farms](flower-farms.md#in-the-viewer).
-- **Features:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely. An [icon set](icon-sets.md) can give them pictures instead.
-- **Loot:** chests and other containers. See [loot](#loot).
-- **Structures:** the structures to mark. Type in **Filter structures** to find one, and hover a marker on the map to see what it is.
-- **Confirm with terrain** (on unless you turn it off) checks the ground at each structure, as the game does, so the markers show only structures that really generate. Up close, it also draws the outlines of villages, other structures built from pieces, and mineshafts.
+- **Overlays:** **World spawn**, **Slime chunks**, and **Done** (see [markers](#markers-and-done-places)). With a Minecraft world open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
 
-**At the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at the slider's height show until they're ready.
+**Biomes at the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at the slider's height show until they're ready.
 
 ### Zoom limits
 
@@ -81,7 +80,7 @@ Seed 8675309 in 26.3 at 1:4, after finding dungeons at 1:2:
 
 Zooming reuses work already done. Zoom in from 1:2 to 1:1 and the features are all there at once. Zoom out over tiles already drawn and they're reused, not worked out again.
 
-Seed 8675309 in 26.3 at 1:1, centered on a plains village at -320, -320, with **At the surface** and **Relief shading** on and the village's outline drawn:
+Seed 8675309 in 26.3 at 1:1, centered on a plains village at -320, -320, with **Biomes at the surface** and **Relief shading** on and the village's outline drawn:
 
 ![A close-up at 1:1: shaded terrain, a river, and a plains village's outline](images/viewer-relief.png)
 
@@ -121,7 +120,7 @@ Structures are drawn from an icon set: **Pixel**, pixel art in each structure's 
 ## Markers and done places
 
 - **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. **Places** lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
-- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done things** in Layers. A structure stays done when you switch game versions.
+- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done** in Layers › Overlays. A structure stays done when you switch game versions.
 - **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height. In its window, set its height, direction and size. In the other dimension, the viewer then draws where the portal leads and which portal it lands at, or _new portal_ if it would build one. Right-click a portal and choose **Show its link area** to see where a portal on the other side would link to it. See [Nether portals](portals.md).
 - **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in **Places** to pin it, and open any of them from the world switcher. **Forget this world** removes one.
 
@@ -165,12 +164,12 @@ When spyglass has warnings about the world shown, the top bar says how many besi
 
 1. Type the query.
 2. Set when to stop: **Time limit**, **Seed limit**, or both. **Keep the best** says how many seeds to keep.
-3. Optionally, turn on **Confirm with terrain** to check each structure's ground (off by default here, since it's slower), or **Certain only**. **Seed range and start** limits the search to some seeds.
+3. Optionally, change **Check with terrain**, which starts as the map has it in Layers, for this search only, or turn on **Certain only**. **Seed range and start** limits the search to some seeds.
 4. Press **Search**. The best seeds are listed as they're found. **Stop** ends the search early.
 
 Click a seed to open it. The map opens in its first constraint's dimension, centered on that constraint's place, with everything the query matched ringed. A card on the map shows each constraint as **Certain**, **Likely** (met if the uncertain candidates generate) or **No**, and **Copy seed** copies the seed. The card gives the seed's rank ("#2 of 20"); **Previous** and **Next**, or P and N on the map, open the seeds beside it, and **×** closes the card and its rings.
 
-Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Confirm with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
+Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Check with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 
 ![Find's Seeds listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
 
@@ -180,7 +179,7 @@ Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200
 
 The nearest match opens on the map. **Previous** and **Next**, or P and N on the map, step through the rest.
 
-Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** preset and **Confirm with terrain** on:
+Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** preset and **Check with terrain** on:
 
 ![In this seed: the preset's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
 

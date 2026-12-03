@@ -24,7 +24,7 @@ Some things change what's in a world: a world type other than Default, data pack
 
 ## A structure is shown, but isn't there
 
-It's probably a **candidate**: a place where the game tries to build the structure, but the ground decides whether it actually does. Turn on **Confirm with terrain** in the viewer, or pass `--confirm` to maps and searches, so spyglass checks the ground too. See [certain and candidate](answers.md#certain-and-candidate).
+It's probably a **candidate**: a place where the game tries to build the structure, but the ground decides whether it actually does. Turn on **Check with terrain** in the viewer's Layers, or pass `--confirm` to maps and searches, so spyglass checks the ground too. See [certain and candidate](answers.md#certain-and-candidate).
 
 ## Quotes on Windows
 

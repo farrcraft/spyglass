@@ -2,7 +2,7 @@
 
 - Status: In progress
 - Depends on: [13](completed/13-viewer-redesign.md), [32](completed/32-viewer-polish.md)
-- Plans, in order: [m39-foundations](../plans/completed/m39-foundations.md) (done), [m39-icon-sets](../plans/completed/m39-icon-sets.md) (done), [m39-shell](../plans/m39-shell.md), [m39-layers-and-find](../plans/m39-layers-and-find.md), [m39-places-area-world](../plans/m39-places-area-world.md), [m39-command-bar](../plans/m39-command-bar.md), [m39-first-run-and-settings](../plans/m39-first-run-and-settings.md)
+- Plans, in order: [m39-foundations](../plans/completed/m39-foundations.md) (done), [m39-icon-sets](../plans/completed/m39-icon-sets.md) (done), [m39-shell](../plans/completed/m39-shell.md) (done), [m39-layers-and-find](../plans/m39-layers-and-find.md), [m39-places-area-world](../plans/m39-places-area-world.md), [m39-command-bar](../plans/m39-command-bar.md), [m39-first-run-and-settings](../plans/m39-first-run-and-settings.md)
 
 ## Goal
 

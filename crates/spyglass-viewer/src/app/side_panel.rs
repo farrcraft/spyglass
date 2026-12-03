@@ -274,49 +274,6 @@ impl App {
         }
     }
 
-    /// The height biomes and the underground layers are drawn at: a slider over the level, and
-    /// presets for the surface at the view's centre, y 0, and just above the bottom.
-    fn height_row(&mut self, ui: &mut egui::Ui) {
-        let [min_y, height] = self.world.map_or([-64, 384], |w| w.level());
-        let top = min_y + height - 1;
-        ui.horizontal(|ui| {
-            ui.label("Height");
-            ui.add(
-                egui::Slider::new(&mut self.settings.view.y, min_y..=top)
-                    .clamping(egui::SliderClamping::Always),
-            )
-            .on_hover_text(
-                "Biomes, the underground layers and flowers are drawn at this y: a slice.",
-            );
-        });
-        ui.horizontal(|ui| {
-            let centre = self.settings.view.centre.map(|c| c.floor() as i32);
-            if let Some(shown) = &self.shown
-                && ui
-                    .small_button("Surface")
-                    .on_hover_text("The terrain's top block at the centre of the view.")
-                    .clicked()
-            {
-                let height = shown.session.height_at(centre, Heightmap::WorldSurfaceWg);
-                self.settings.view.y = (height - 1).clamp(min_y, top);
-            }
-            if ui
-                .small_button("Underground")
-                .on_hover_text("y 0.")
-                .clicked()
-            {
-                self.settings.view.y = 0.clamp(min_y, top);
-            }
-            if ui
-                .small_button("Bottom")
-                .on_hover_text("8 above the level's bottom.")
-                .clicked()
-            {
-                self.settings.view.y = (min_y + 8).min(top);
-            }
-        });
-    }
-
     /// The underground layers: ore veins, noise caves and carvers at the view's height.
     fn underground_section(&mut self, ui: &mut egui::Ui) {
         let scale = self.settings.view.scale;
@@ -738,7 +695,7 @@ impl App {
         let mut parts = vec![if self.settings.surface && self.terrain_allowed() {
             "at the surface".to_string()
         } else {
-            format!("y {}", self.settings.view.y)
+            format!("at y {}", self.settings.view.y)
         }];
         if !self.settings.highlight.is_empty() {
             parts.push(format!("{} highlighted", self.settings.highlight.len()));
@@ -834,18 +791,11 @@ impl App {
         Summary::new(format!("{chosen} chosen, {in_view} in view"))
     }
 
-    /// The Biomes section: the height, biomes at the surface, the End's void, tied cells and
-    /// the highlighted biomes.
+    /// The Biomes section: biomes at the surface, the End's void, tied cells and the
+    /// highlighted biomes. The height they're drawn at is the map's height slider.
     fn biomes_section(&mut self, ui: &mut egui::Ui) {
         let terrain = self.terrain_allowed();
         let ceiling = "Not under a ceiling: the surface there is the ceiling.";
-        // The height is the underground layers' and the flowers' too, so it stays usable for
-        // them.
-        let deep = self.underground().any() || self.settings.flowers;
-        let why = (self.settings.surface && terrain && !deep).then_some(
-            "Biomes are drawn at the surface. The height is used again with an underground or              flower layer on, or At the surface off.",
-        );
-        style::enabled_or(ui, why, |ui| ui.scope(|ui| self.height_row(ui)).response);
         style::enabled_or(ui, (!terrain).then_some(ceiling), |ui| {
             style::toggle(ui, &mut self.settings.surface, "At the surface", |_| {})
         })

@@ -13,9 +13,12 @@ The window has three parts:
 ## Moving around
 
 - **Pan:** drag the map, or use the arrow keys. In the **Area** tab, a drag with Shift held draws the rectangle to count instead.
-- **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
+- **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale between **+** and **−**: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
+- **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **At the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
 - **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
-- **Back to spawn:** the button beside the zoom control centers the map on the world spawn.
+- **Back to spawn:** the button under the height slider centers the map on the world spawn. It's only in the Overworld.
+
+The legend at the bottom right lists the structures marked, with how many of each the map shows. Click one to hide it from the map; it stays in the legend, faded, so a second click shows it again.
 
 The status bar shows the block, chunk, biome and terrain height under the pointer. While the map is still being drawn, it shows how many tiles are left.
 
@@ -43,7 +46,7 @@ Each tab is divided into sections. Click a section's title to fold it away. A fo
 
 The **Layers** tab chooses what the map draws.
 
-- **Biomes:** the biomes at the height **Height** sets. **Surface**, **Underground** (y 0) and **Bottom** set it quickly. **At the surface** draws each column's biome at its own ground level instead. **Tied biome cells** marks the rare places where two biomes fit exactly as well, so the game's choice can't be predicted. **+ Highlight a biome** keeps the biomes you pick bright and dims the rest.
+- **Biomes:** the biomes at the height the map's [height slider](#moving-around) sets. **At the surface** draws each column's biome at its own ground level instead. **Tied biome cells** marks the rare places where two biomes fit exactly as well, so the game's choice can't be predicted. **+ Highlight a biome** keeps the biomes you pick bright and dims the rest.
 - **Overlays:** **World spawn**, **Slime chunks**, **Done things** (see [markers](#markers-and-done-places)) and **Relief shading**, which shades the map by terrain height. With a save open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
 - **Underground:** **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carver caves and ravines** (caves yellow, ravines magenta), all at the height the map is drawn at.
 - **Flowers:** **Bone meal flowers** shows which flower bone meal grows on grass at each block. See [flower farms](flower-farms.md#in-the-viewer).
@@ -52,7 +55,7 @@ The **Layers** tab chooses what the map draws.
 - **Structures:** the structures to mark. Type in **Filter structures** to find one, and hover a marker on the map to see what it is.
 - **Confirm with terrain** (on unless you turn it off) checks the ground at each structure, as the game does, so the markers show only structures that really generate. Up close, it also draws the outlines of villages, other structures built from pieces, and mineshafts.
 
-**At the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at **Height** show until they're ready.
+**At the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at the slider's height show until they're ready.
 
 ### Zoom limits
 

@@ -30,7 +30,7 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - [x] World switcher, with pinned, recent (removable) and Minecraft worlds by name.
 - [x] The notices row's lines re-homed; the row removed.
 - [x] Rail and foldable panel, World always present, fold and width kept.
-- [ ] Map edges: zoom, height slider, spawn (Overworld only), legend toggles.
+- [x] Map edges: zoom, height slider, spawn (Overworld only), legend toggles.
 - [ ] Loading card and blocking-error card (the error card is done).
 - [ ] Hit card: close, Previous, Next.
 - [ ] Status bar.
@@ -59,3 +59,4 @@ The viewer's new frame: the top bar with the world switcher, the rail with a pan
 - 2026-12-03: the rail is `app/rail.rs`. Which panel is chosen, the fold, the width and whether Find shows Nearest are `PanelSettings`, in the settings; the width is kept only while it's within 280 to 460, so a window too narrow for the panel doesn't shrink the user's choice. Find's three-way switch is in place now: Nearest is today's Locate, and In this seed and Seeds are the search's two modes, whose own switch is gone. The panel's header is its name for now; each panel's actions come with its redesign. A window narrower than 900 at start opens with the panel folded.
 - 2026-12-03: **Keys** opens a keyboard list of the keys that work today; [m39-command-bar](m39-command-bar.md) adds `?` and its new keys. `[` folds when no text field has focus.
 - 2026-12-03: at 640 × 400 the rail's items shrink to 44 high so Keys fits, and the brand drops its word below 800 wide, which Share was running into. The run-viewer skill's `start` takes `-Width` and `-Height` for this check.
+- 2026-12-03: the map's right edge is one column, top down: zoom as +, the scale, −; the height slider with its y and **Surface** (the old preset: the ground at the view's center); spawn. Underground and Bottom, the other presets, are gone. **At the surface** stays in Layers › Biomes until [m39-layers-and-find](m39-layers-and-find.md) moves it to Terrain and caves. The slider is 60 to 140 long, shorter as the window is, and the legend moves left of the column where it would cover it (at 640 × 400). A legend row hidden by a click stays, faded, until the selection changes some other way (`LegendHidden` keeps the selection it left to tell).

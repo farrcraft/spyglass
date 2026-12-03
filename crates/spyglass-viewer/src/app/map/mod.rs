@@ -20,6 +20,7 @@ mod marker_layer;
 mod menu;
 pub(in crate::app) mod portal_layer;
 
+pub(super) use controls::LegendHidden;
 use controls::scale_bar;
 pub(super) use marker_layer::contents_lines;
 
@@ -120,8 +121,8 @@ impl App {
         if keys.focus_goto {
             self.focus_command = true;
         }
-        self.map_controls(ui, rect, spawn_block);
-        self.map_legend(ui, rect, world);
+        let column = self.map_controls(ui, rect, spawn_block);
+        self.map_legend(ui, rect, world, column);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
         scale_bar(&painter, rect, view.scale);
         // A seed typed wrong leaves the last seed's map under the card.

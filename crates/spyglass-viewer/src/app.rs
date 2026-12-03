@@ -433,6 +433,8 @@ pub struct App {
     switcher_open: bool,
     /// How many starts of each structure the map showed last frame, for the Layers tab.
     in_view: HashMap<String, usize>,
+    /// Structures hidden from the map's legend, kept there dimmed so a click shows them again.
+    legend_hidden: map::LegendHidden,
     /// The structure families opened to their variants in the Layers tab.
     expanded: std::collections::HashSet<String>,
     /// How long the map takes to fill the window, with `SPYGLASS_VIEWER_TIMING`.
@@ -584,6 +586,7 @@ impl App {
             settings_open: false,
             switcher_open: false,
             in_view: HashMap::new(),
+            legend_hidden: map::LegendHidden::default(),
             expanded: std::collections::HashSet::new(),
             fill: crate::timing::Fill::default(),
             timing_zoom: crate::timing::zoom(),

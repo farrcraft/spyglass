@@ -5,16 +5,35 @@ use super::*;
 /// The scale bar's longest length, in points.
 const SCALE_BAR: f32 = 120.0;
 
+/// The width inside each of the right edge's controls, so they line up in one column.
+const EDGE_WIDTH: f32 = 62.0;
+
+/// The height slider's longest and shortest lengths, in points: shorter in a small window,
+/// so the column leaves room for the legend.
+const HEIGHT_SLIDER: std::ops::RangeInclusive<f32> = 60.0..=140.0;
+
+/// The column's height less the slider's: zoom, the slider's y and Surface, spawn, and the
+/// gaps between them.
+const EDGE_REST: f32 = 190.0;
+
+/// The room kept under the column for the legend.
+const LEGEND_ROOM: f32 = 130.0;
+
+/// The frame of one of the right edge's controls.
+fn edge_frame() -> egui::Frame {
+    style::overlay().inner_margin(egui::Margin::same(4))
+}
+
 impl App {
-    /// The controls over the map: the open search hit's card (top left), and centre on spawn
-    /// and zoom in a row (top right).
-    pub(super) fn map_controls(&mut self, ui: &mut egui::Ui, rect: Rect, spawn: [i32; 2]) {
+    /// The controls over the map: the open search hit's card (top left), and the right edge's
+    /// column of zoom, height and center on spawn (top right). Returns the column's rect.
+    pub(super) fn map_controls(&mut self, ui: &mut egui::Ui, rect: Rect, spawn: [i32; 2]) -> Rect {
         let inner = rect.shrink(12.0);
         let step = self.hit_card_corner(ui, inner);
         if step != 0 {
             self.step_match(ui.ctx(), step);
         }
-        self.zoom_controls(ui, inner, spawn);
+        self.edge_controls(ui, inner, spawn)
     }
 
     /// Top left: the open search hit's card. Returns its step through the hit's matches: 1,
@@ -47,103 +66,193 @@ impl App {
         step
     }
 
-    /// Top right, in one row: centre on spawn, then zoom as − 1:N +. Right to left, so the
-    /// zoom is in the corner.
-    pub(super) fn zoom_controls(&mut self, ui: &mut egui::Ui, inner: Rect, spawn: [i32; 2]) {
+    /// The right edge's column, top down: zoom (+, the scale, −), the height slider with
+    /// Surface, then center on the spawn where there is one (the Overworld). Returns its rect.
+    pub(super) fn edge_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        inner: Rect,
+        spawn: [i32; 2],
+    ) -> Rect {
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(inner)
-                .layout(egui::Layout::right_to_left(egui::Align::Min)),
+                .layout(egui::Layout::top_down(egui::Align::Max)),
             |ui| {
-                // Each part as wide as its text plus a little padding, so the control is as
-                // wide as the scale it shows.
-                const HEIGHT: f32 = 28.0;
-                const PAD: f32 = 7.0;
-                let text_width = |text: &str, font: egui::FontId| {
-                    ui.painter()
-                        .layout_no_wrap(text.to_string(), font, style::TEXT)
-                        .size()
-                        .x
-                };
-                let symbol = style::font(ui.ctx(), egui::TextStyle::Heading);
-                let number = style::font(ui.ctx(), egui::TextStyle::Monospace);
-                let scale_text = format!("1:{}", self.settings.view.scale);
-                let minus = egui::vec2(text_width("−", symbol.clone()) + 2.0 * PAD, HEIGHT);
-                let plus = egui::vec2(text_width("+", symbol.clone()) + 2.0 * PAD, HEIGHT);
-                let scale = egui::vec2(text_width(&scale_text, number.clone()) + PAD, HEIGHT);
-                let button = egui::vec2(HEIGHT, HEIGHT);
-                style::overlay()
-                    .inner_margin(egui::Margin::same(4))
-                    .show(ui, |ui| {
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(minus.x + scale.x + plus.x, HEIGHT),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.spacing_mut().item_spacing.x = 0.0;
-                                let view = &mut self.settings.view;
-                                let zoom = |ui: &mut egui::Ui, text: &str, size, hint: &str| {
-                                    let text = egui::RichText::new(text).font(symbol.clone());
-                                    ui.add(egui::Button::new(text).frame(false).min_size(size))
-                                        .on_hover_text(hint)
-                                        .clicked()
-                                };
-                                if zoom(ui, "−", minus, "Zoom out (−)") {
-                                    view.zoom(false, [0.0, 0.0]);
-                                }
-                                ui.add_sized(
-                                    scale,
-                                    egui::Label::new(
-                                        egui::RichText::new(scale_text).font(number.clone()),
-                                    ),
-                                )
-                                .on_hover_text(format!(
-                                    "1 pixel = {} block{}",
-                                    view.scale,
-                                    if view.scale == 1 { "" } else { "s" }
-                                ));
-                                if zoom(ui, "+", plus, "Zoom in (+)") {
-                                    view.zoom(true, [0.0, 0.0]);
-                                }
-                            },
-                        );
-                    });
-                style::overlay()
-                    .inner_margin(egui::Margin::same(4))
-                    .show(ui, |ui| {
-                        let (button_rect, response) =
-                            ui.allocate_exact_size(button, Sense::click());
-                        if response.hovered() {
-                            ui.painter().rect_filled(button_rect, 5.0, style::RAISED);
-                        }
-                        markers::spawn_sized(ui.painter(), button_rect.center(), 7.0);
-                        if response.on_hover_text("Centre on the spawn").clicked() {
-                            self.settings.view.centre =
-                                [f64::from(spawn[0]) + 0.5, f64::from(spawn[1]) + 0.5];
-                        }
-                    });
+                ui.spacing_mut().item_spacing.y = 8.0;
+                self.zoom_control(ui);
+                let slider = (inner.height() - EDGE_REST - LEGEND_ROOM)
+                    .clamp(*HEIGHT_SLIDER.start(), *HEIGHT_SLIDER.end());
+                self.height_control(ui, slider);
+                if self.spawn_allowed() {
+                    self.spawn_control(ui, spawn);
+                }
             },
-        );
+        )
+        .response
+        .rect
     }
 
-    /// What's marked, bottom right: the structure families chosen, highlighted biomes and the
-    /// spawn. Painted, not laid out, so it takes only the room its rows need.
-    pub(super) fn map_legend(&self, ui: &egui::Ui, rect: Rect, world: &World) {
+    /// Zoom, top down: +, the scale, −.
+    fn zoom_control(&mut self, ui: &mut egui::Ui) {
+        let symbol = style::font(ui.ctx(), egui::TextStyle::Heading);
+        let number = style::font(ui.ctx(), egui::TextStyle::Monospace);
+        edge_frame().show(ui, |ui| {
+            ui.set_width(EDGE_WIDTH);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.vertical_centered(|ui| {
+                let view = &mut self.settings.view;
+                let zoom = |ui: &mut egui::Ui, text: &str, hint: &str| {
+                    let text = egui::RichText::new(text).font(symbol.clone());
+                    ui.add(
+                        egui::Button::new(text)
+                            .frame_when_inactive(false)
+                            .min_size(egui::vec2(EDGE_WIDTH, 28.0)),
+                    )
+                    .on_hover_text(hint)
+                    .clicked()
+                };
+                if zoom(ui, "+", "Zoom in (+)") {
+                    view.zoom(true, [0.0, 0.0]);
+                }
+                ui.add_sized(
+                    egui::vec2(EDGE_WIDTH, 20.0),
+                    egui::Label::new(
+                        egui::RichText::new(format!("1:{}", view.scale)).font(number.clone()),
+                    ),
+                )
+                .on_hover_text(format!(
+                    "1 pixel = {} block{}",
+                    view.scale,
+                    if view.scale == 1 { "" } else { "s" }
+                ));
+                if zoom(ui, "−", "Zoom out (−)") {
+                    view.zoom(false, [0.0, 0.0]);
+                }
+            });
+        });
+    }
+
+    /// The height the map is drawn at: its y, a slider `slider` long over the level, and Surface, which sets
+    /// it to the terrain's top block at the view's center. Biomes, the underground layers and
+    /// flowers use it, so it's here rather than with any one of them; off, with the reason,
+    /// while nothing does.
+    fn height_control(&mut self, ui: &mut egui::Ui, slider: f32) {
+        let [min_y, height] = self.world.map_or([-64, 384], |w| w.level());
+        let top = min_y + height - 1;
+        let why = self.height_unused();
+        let mut to_surface = false;
+        edge_frame().show(ui, |ui| {
+            ui.set_width(EDGE_WIDTH);
+            ui.vertical_centered(|ui| {
+                style::enabled_or(ui, why, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.label(style::mono(format!("y {}", self.settings.view.y)))
+                            .on_hover_text("The height the map is drawn at.");
+                        ui.spacing_mut().slider_width = slider;
+                        ui.add(
+                            egui::Slider::new(&mut self.settings.view.y, min_y..=top)
+                                .vertical()
+                                .show_value(false)
+                                .clamping(egui::SliderClamping::Always),
+                        )
+                        .on_hover_text(
+                            "Biomes, the underground layers and flowers are drawn at this y:                              a slice.",
+                        );
+                        to_surface = self.shown.is_some()
+                            && ui
+                                .add(
+                                    egui::Button::new("Surface")
+                                        .small()
+                                        .wrap_mode(egui::TextWrapMode::Extend),
+                                )
+                                .on_hover_text("The terrain's top block at the center of the view.")
+                                .clicked();
+                    })
+                    .response
+                });
+            });
+        });
+        if to_surface && let Some(shown) = &self.shown {
+            let centre = self.settings.view.centre.map(|c| c.floor() as i32);
+            let height = shown.session.height_at(centre, Heightmap::WorldSurfaceWg);
+            self.settings.view.y = (height - 1).clamp(min_y, top);
+        }
+    }
+
+    /// Why the height is off: biomes are drawn at the surface and no underground or flower
+    /// layer is on, so nothing on the map is drawn at it.
+    pub(super) fn height_unused(&self) -> Option<&'static str> {
+        let deep = self.underground().any() || self.settings.flowers;
+        (self.settings.surface && self.terrain_allowed() && !deep).then_some(
+            "Biomes are drawn at the surface, so nothing uses the height. It's used again with              an underground or flower layer on, or At the surface off.",
+        )
+    }
+
+    /// Center on the world spawn.
+    fn spawn_control(&mut self, ui: &mut egui::Ui, spawn: [i32; 2]) {
+        edge_frame().show(ui, |ui| {
+            ui.set_width(EDGE_WIDTH);
+            let (button_rect, response) =
+                ui.allocate_exact_size(egui::vec2(EDGE_WIDTH, 28.0), Sense::click());
+            if response.hovered() {
+                ui.painter().rect_filled(button_rect, 5.0, style::RAISED);
+            }
+            markers::spawn_sized(ui.painter(), button_rect.center(), 7.0);
+            if response
+                .on_hover_text("Center on the world spawn")
+                .clicked()
+            {
+                self.settings.view.centre = [f64::from(spawn[0]) + 0.5, f64::from(spawn[1]) + 0.5];
+            }
+        });
+    }
+
+    /// What's marked, bottom right: the structure families chosen, each with its count in
+    /// view, then highlighted biomes and the spawn. Clicking a family's row hides or shows its
+    /// structures; a hidden one stays, dimmed, until the selection changes some other way.
+    /// Painted, not laid out, so it takes only the room its rows need. In a window too short
+    /// for both, it moves left of the right edge's `column`.
+    pub(super) fn map_legend(&mut self, ui: &egui::Ui, rect: Rect, world: &World, column: Rect) {
+        self.settle_legend();
         let rows = self.legend_rows(world);
         if rows.is_empty() {
             return;
         }
         let painter = ui.painter_at(rect);
         let font = style::font(ui.ctx(), egui::TextStyle::Small);
-        let galleys: Vec<_> = rows
+        let layout =
+            |text: &str| painter.layout_no_wrap(text.to_string(), font.clone(), style::TEXT);
+        let galleys: Vec<_> = rows.iter().map(|row| layout(&row.text)).collect();
+        let counts: Vec<_> = rows
             .iter()
-            .map(|(_, text)| painter.layout_no_wrap(text.clone(), font.clone(), style::TEXT))
+            .map(|row| row.count.map(|count| layout(&count.to_string())))
             .collect();
+        let count_width = counts
+            .iter()
+            .flatten()
+            .map(|g| g.size().x)
+            .fold(0.0, f32::max);
         // Icons at ×2, as on the map.
-        let (swatch, gap, row, pad) = (map_icons::UNIT * 2.0, 8.0, 28.0, 8.0);
+        let (swatch, gap, row_height, pad) = (map_icons::UNIT * 2.0, 8.0, 28.0, 8.0);
         let icons = self.icons.chosen(&self.settings.icon_set);
-        let width = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + swatch + gap;
-        let size = Vec2::new(width + 2.0 * pad, row * rows.len() as f32 + 2.0 * pad - 6.0);
-        let frame = Rect::from_min_size(rect.right_bottom() - Vec2::splat(12.0) - size, size);
+        let text_width = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max);
+        let width = swatch
+            + gap
+            + text_width
+            + if count_width > 0.0 {
+                gap * 2.0 + count_width
+            } else {
+                0.0
+            };
+        let size = Vec2::new(
+            width + 2.0 * pad,
+            row_height * rows.len() as f32 + 2.0 * pad - 6.0,
+        );
+        let mut frame = Rect::from_min_size(rect.right_bottom() - Vec2::splat(12.0) - size, size);
+        if frame.top() < column.bottom() + 8.0 {
+            frame = frame.translate(Vec2::new(column.left() - 8.0 - frame.right(), 0.0));
+        }
         painter.rect(
             frame,
             8.0,
@@ -151,57 +260,187 @@ impl App {
             egui::Stroke::new(1.0, style::BORDER),
             egui::StrokeKind::Inside,
         );
-        for (i, ((key, _), galley)) in rows.iter().zip(galleys).enumerate() {
-            let top = frame.top() + pad + row * i as f32;
+        let mut toggled = None;
+        for (i, ((row, galley), count)) in rows.iter().zip(galleys).zip(counts).enumerate() {
+            let top = frame.top() + pad + row_height * i as f32;
+            let row_rect = Rect::from_min_size(
+                Pos2::new(frame.left() + 4.0, top - 3.0),
+                Vec2::new(frame.width() - 8.0, row_height - 2.0),
+            );
+            if !row.ids.is_empty() {
+                let hint = if row.hidden {
+                    format!("Show {} on the map", row.text)
+                } else {
+                    format!("Hide {} from the map", row.text)
+                };
+                let response = ui
+                    .interact(row_rect, ui.scope_id().with(("legend", i)), Sense::click())
+                    .on_hover_text(hint);
+                if response.hovered() {
+                    painter.rect_filled(row_rect, 5.0, style::RAISED);
+                }
+                if response.clicked() {
+                    toggled = Some(i);
+                }
+            }
             let swatch_rect =
                 Rect::from_min_size(Pos2::new(frame.left() + pad, top), Vec2::splat(swatch));
-            paint_swatch(&painter, &icons, world, key, swatch_rect);
-            let colour = if matches!(key, LegendKey::More) {
-                style::MUTED
+            // A hidden row is faded, as done things are on the map.
+            let mut swatch_painter = painter.clone();
+            if row.hidden {
+                swatch_painter.multiply_opacity(DONE_OPACITY);
+            }
+            paint_swatch(&swatch_painter, &icons, world, &row.key, swatch_rect);
+            let colour = if row.hidden || matches!(row.key, LegendKey::More) {
+                style::FAINT
             } else {
                 style::TEXT
             };
-            let at = Pos2::new(
-                swatch_rect.right() + gap,
-                swatch_rect.center().y - galley.size().y / 2.0,
-            );
+            let middle = swatch_rect.center().y;
+            let at = Pos2::new(swatch_rect.right() + gap, middle - galley.size().y / 2.0);
             painter.galley(at, galley, colour);
+            if let Some(count) = count
+                && !row.hidden
+            {
+                let at = Pos2::new(
+                    frame.right() - pad - count.size().x,
+                    middle - count.size().y / 2.0,
+                );
+                painter.galley(at, count, style::MUTED);
+            }
+        }
+        if let Some(i) = toggled {
+            let row = &rows[i];
+            let (ids, hidden) = (row.ids.clone(), row.hidden);
+            self.toggle_legend_row(&ids, hidden);
         }
     }
 
-    /// The legend's rows, each with its swatch and its text.
-    pub(super) fn legend_rows<'w>(&'w self, world: &World) -> Vec<(LegendKey<'w>, String)> {
+    /// Forgets what the legend hid once the selection has changed some other way (in Layers, a
+    /// view opened, a search's hit), so a family unchecked there leaves the legend.
+    fn settle_legend(&mut self) {
+        if self.legend_hidden.left != self.settings.structures {
+            self.legend_hidden = LegendHidden::default();
+        }
+    }
+
+    /// Hides `ids` from the map, keeping them in the legend, or shows them again when
+    /// `hidden`.
+    pub(super) fn toggle_legend_row(&mut self, ids: &[String], hidden: bool) {
+        let structures = &mut self.settings.structures;
+        if hidden {
+            for id in ids {
+                if !structures.contains(id) {
+                    structures.push(id.clone());
+                }
+            }
+            structures.sort();
+            self.legend_hidden.ids.retain(|id| !ids.contains(id));
+        } else {
+            structures.retain(|id| !ids.contains(id));
+            for id in ids {
+                if !self.legend_hidden.ids.contains(id) {
+                    self.legend_hidden.ids.push(id.clone());
+                }
+            }
+        }
+        self.legend_hidden.left = structures.clone();
+        self.select();
+    }
+
+    /// The legend's rows: one per family chosen or hidden from the legend, then highlighted
+    /// biomes and the spawn.
+    pub(super) fn legend_rows(&self, world: &World) -> Vec<LegendRow<'_>> {
         const MAX_ROWS: usize = 8;
-        // One row per family chosen, with the first of its structures for the icon.
-        let mut families: Vec<(String, &str)> = Vec::new();
-        for id in self
-            .settings
-            .structures
-            .iter()
-            .filter(|id| world.structure_generates(id))
-        {
+        // One row per family, with the first of its structures for the icon.
+        let mut families: Vec<(String, Vec<String>, bool)> = Vec::new();
+        let chosen = self.settings.structures.iter().map(|id| (id, false));
+        let hidden = self.legend_hidden.ids.iter().map(|id| (id, true));
+        for (id, hidden) in chosen.chain(hidden) {
+            if !world.structure_generates(id) {
+                continue;
+            }
             let name = icons::family_name(id);
-            if !families.iter().any(|(n, _)| *n == name) {
-                families.push((name, id));
+            match families.iter_mut().find(|(n, _, _)| *n == name) {
+                // A family with some kinds shown counts as shown.
+                Some((_, ids, all_hidden)) => {
+                    ids.push(id.clone());
+                    *all_hidden &= hidden;
+                }
+                None => families.push((name, vec![id.clone()], hidden)),
             }
         }
         families.sort();
-        let mut rows: Vec<(LegendKey<'w>, String)> = Vec::new();
+        let mut rows = Vec::new();
         let more = families.len().saturating_sub(MAX_ROWS);
-        for (name, id) in families.into_iter().take(MAX_ROWS) {
-            rows.push((LegendKey::Structure(id), name));
+        for (name, mut ids, hidden) in families.into_iter().take(MAX_ROWS) {
+            ids.sort();
+            let count = ids.iter().filter_map(|id| self.in_view.get(id)).sum();
+            // The icon is the first structure's, chosen or hidden, borrowed from the settings.
+            let first = self
+                .settings
+                .structures
+                .iter()
+                .chain(&self.legend_hidden.ids)
+                .find(|id| ids.contains(id))
+                .map_or("", String::as_str);
+            rows.push(LegendRow {
+                key: LegendKey::Structure(first),
+                text: name,
+                count: Some(count),
+                hidden,
+                ids: if hidden {
+                    ids
+                } else {
+                    // Hiding a family hides only its kinds that are shown.
+                    ids.into_iter()
+                        .filter(|id| self.settings.structures.contains(id))
+                        .collect()
+                },
+            });
         }
+        let plain = |key, text| LegendRow {
+            key,
+            text,
+            count: None,
+            hidden: false,
+            ids: Vec::new(),
+        };
         if more > 0 {
-            rows.push((LegendKey::More, format!("and {more} more")));
+            rows.push(plain(LegendKey::More, format!("and {more} more")));
         }
         for id in self.settings.highlight.iter().take(MAX_ROWS) {
-            rows.push((LegendKey::Biome(id), spyglass::display_name(id)));
+            rows.push(plain(LegendKey::Biome(id), spyglass::display_name(id)));
         }
         if self.settings.spawn && self.spawn_allowed() {
-            rows.push((LegendKey::Spawn, "World spawn".to_string()));
+            rows.push(plain(LegendKey::Spawn, "World spawn".to_string()));
         }
         rows
     }
+}
+
+/// Structures the legend hid, and the selection it left, so they stay in it, dimmed, until
+/// the selection changes some other way.
+#[derive(Debug, Default)]
+pub(in crate::app) struct LegendHidden {
+    /// The structures hidden, by id.
+    ids: Vec<String>,
+    /// The selection as the legend left it.
+    left: Vec<String>,
+}
+
+/// One row of the legend.
+pub(super) struct LegendRow<'a> {
+    /// Its swatch.
+    key: LegendKey<'a>,
+    /// Its name.
+    text: String,
+    /// For a family, how many of its starts the map shows.
+    count: Option<usize>,
+    /// Whether the family was hidden from the legend.
+    hidden: bool,
+    /// The structures a click hides or shows: none for rows that aren't families.
+    ids: Vec<String>,
 }
 
 /// A legend row's swatch.
@@ -363,6 +602,36 @@ pub(super) fn thousands(n: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click on a family's row takes its structures out of the selection and a second puts
+    /// them back; the hidden row is forgotten once the selection changes elsewhere.
+    #[test]
+    fn the_legend_toggle_changes_the_structure_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_tests(&ctx, dir.path());
+        let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        app.settings.structures = ids(&["minecraft:swamp_hut", "minecraft:village_plains"]);
+        let village = ids(&["minecraft:village_plains"]);
+
+        app.toggle_legend_row(&village, false);
+        app.settle_legend();
+        assert_eq!(app.settings.structures, ids(&["minecraft:swamp_hut"]));
+        assert_eq!(app.legend_hidden.ids, village);
+
+        app.toggle_legend_row(&village, true);
+        app.settle_legend();
+        assert_eq!(
+            app.settings.structures,
+            ids(&["minecraft:swamp_hut", "minecraft:village_plains"])
+        );
+        assert!(app.legend_hidden.ids.is_empty());
+
+        app.toggle_legend_row(&village, false);
+        app.settings.structures.clear();
+        app.settle_legend();
+        assert!(app.legend_hidden.ids.is_empty());
+    }
 
     #[test]
     fn the_scale_bar_is_a_round_length_at_every_zoom() {

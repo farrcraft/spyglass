@@ -33,7 +33,7 @@ impl App {
         if step != 0 {
             self.step_match(ui.ctx(), step);
         }
-        self.edge_controls(ui, inner, spawn)
+        self.edge_controls(ui, inner, Some(spawn))
     }
 
     /// Top left: the open search hit's card. Returns its step through the hit's matches: 1,
@@ -67,12 +67,13 @@ impl App {
     }
 
     /// The right edge's column, top down: zoom (+, the scale, −), the height slider with
-    /// Surface, then center on the spawn where there is one (the Overworld). Returns its rect.
+    /// Surface, then center on the spawn where there is one (the Overworld) and it's known: not
+    /// while the world loads. Returns its rect.
     pub(super) fn edge_controls(
         &mut self,
         ui: &mut egui::Ui,
         inner: Rect,
-        spawn: [i32; 2],
+        spawn: Option<[i32; 2]>,
     ) -> Rect {
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -84,7 +85,9 @@ impl App {
                 let slider = (inner.height() - EDGE_REST - LEGEND_ROOM)
                     .clamp(*HEIGHT_SLIDER.start(), *HEIGHT_SLIDER.end());
                 self.height_control(ui, slider);
-                if self.spawn_allowed() {
+                if let Some(spawn) = spawn
+                    && self.spawn_allowed()
+                {
                     self.spawn_control(ui, spawn);
                 }
             },

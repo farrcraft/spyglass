@@ -2,6 +2,7 @@
 //! picking, the controls over the map, and the status bar.
 
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 use super::markers_panel::MenuTarget;
 use super::search_panel::Opened;
@@ -60,6 +61,12 @@ impl App {
         }
         self.poll_save_portals(ui.ctx());
         let (Some(shown), Some(world)) = (&self.shown, self.world) else {
+            // Nothing of a world to draw yet: the controls stay, with a card saying why.
+            if self.settings.version.is_some() {
+                self.edge_controls(ui, rect.shrink(12.0), None);
+                scale_bar(&painter, rect, self.settings.view.scale);
+            }
+            self.loading_card(ui, rect, true);
             self.error_card(ui, rect);
             return;
         };
@@ -125,7 +132,9 @@ impl App {
         self.map_legend(ui, rect, world, column);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
         scale_bar(&painter, rect, view.scale);
-        // A seed typed wrong leaves the last seed's map under the card.
+        // A new world's map is blank until its first tiles are drawn, and a world loading
+        // leaves the last one's map under the card; a seed typed wrong, the last seed's.
+        self.loading_card(ui, rect, drawn[0] == 0);
         self.error_card(ui, rect);
 
         if response.secondary_clicked()
@@ -442,6 +451,44 @@ impl App {
         self.load_error.as_deref().or(self.seed_error.as_deref())
     }
 
+    /// What the loading card says, while the map has nothing of the world to show: the world
+    /// is loading, or it's new and `blank`, none of its tiles drawn yet. A blocking error's card
+    /// takes its place.
+    pub(super) fn loading_text(&self, blank: bool) -> Option<String> {
+        if self.blocking_error().is_some() {
+            return None;
+        }
+        if self.loading.is_none() && !(self.shown.is_some() && blank) {
+            return None;
+        }
+        let version = self.settings.version.as_deref()?;
+        let seed = spyglass::parse_seed(&self.settings.seed).ok()?;
+        Some(format!("Loading {version} for seed {seed}…"))
+    }
+
+    /// The card over the map's center while it loads, once it has waited [`LOADING_GRACE`],
+    /// so a quick load doesn't flash it.
+    fn loading_card(&mut self, ui: &mut egui::Ui, rect: Rect, blank: bool) {
+        let Some(text) = self.loading_text(blank) else {
+            self.loading_since = None;
+            return;
+        };
+        let waited = self
+            .loading_since
+            .get_or_insert_with(Instant::now)
+            .elapsed();
+        if waited < LOADING_GRACE {
+            ui.ctx().request_repaint_after(LOADING_GRACE - waited);
+            return;
+        }
+        map_card(ui, rect, "map loading", |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new().size(16.0));
+                ui.label(egui::RichText::new(text).color(style::TEXT));
+            });
+        });
+    }
+
     /// The card over the map's center saying why it can't draw.
     fn error_card(&self, ui: &mut egui::Ui, rect: Rect) {
         let Some(error) = self.blocking_error() else {
@@ -452,30 +499,38 @@ impl App {
         } else {
             "That isn't a seed"
         };
-        egui::Area::new(egui::Id::unique("map error"))
-            .order(egui::Order::Middle)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .fixed_pos(rect.center())
-            .show(ui.ctx(), |ui| {
-                style::overlay()
-                    .corner_radius(10)
-                    .inner_margin(egui::Margin::same(16))
-                    .show(ui, |ui| {
-                        ui.set_max_width((rect.width() - 48.0).clamp(120.0, 420.0));
-                        ui.horizontal(|ui| {
-                            ui.add(icons::tool(icons::Tool::Warning, 16.0, style::ERROR));
-                            ui.label(
-                                egui::RichText::new(title)
-                                    .family(style::semibold())
-                                    .color(style::TEXT),
-                            );
-                        });
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(error).color(style::MUTED)).wrap(),
-                        );
-                    });
+        map_card(ui, rect, "map error", |ui| {
+            ui.horizontal(|ui| {
+                ui.add(icons::tool(icons::Tool::Warning, 16.0, style::ERROR));
+                ui.label(
+                    egui::RichText::new(title)
+                        .family(style::semibold())
+                        .color(style::TEXT),
+                );
             });
+            ui.add(egui::Label::new(egui::RichText::new(error).color(style::MUTED)).wrap());
+        });
     }
+}
+
+/// How long the map waits for a world before its loading card shows.
+const LOADING_GRACE: Duration = Duration::from_millis(250);
+
+/// A floating card over the center of the map `rect`, holding `contents`.
+fn map_card(ui: &egui::Ui, rect: Rect, id: &str, contents: impl FnOnce(&mut egui::Ui)) {
+    egui::Area::new(egui::Id::unique(id))
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .fixed_pos(rect.center())
+        .show(ui.ctx(), |ui| {
+            style::overlay()
+                .corner_radius(10)
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_max_width((rect.width() - 48.0).clamp(120.0, 420.0));
+                    contents(ui);
+                });
+        });
 }
 
 /// The keys pressed on the map this frame that the map acts on after drawing.

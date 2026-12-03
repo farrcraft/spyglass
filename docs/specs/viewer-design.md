@@ -174,11 +174,11 @@ Icons are 12 points at ×1: ×2 on the map up close and ×1 from 1:16 (one step 
 
 Built: icons from the chosen set on the map, in the legend, the Layers list, the Done list and the hover card, with the four marks. Still to come: icons in Find's lists, with the Find panel.
 
-Built: the right edge's column (zoom, the height slider with **Surface**, spawn in the Overworld only), whose slider shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way.
+Built: the right edge's column (zoom, the height slider with **Surface**, spawn in the Overworld only), whose slider shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way. The loading card, with the controls kept while a world loads; it shows only once the map has waited a quarter of a second, so a quick load doesn't flash it.
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error card. Still to come: **Undo** for the other removals, **Show** in toasts, **Stop** for the other jobs, and confirmations.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Undo** for the other removals, **Show** in toasts, **Stop** for the other jobs, and confirmations.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.

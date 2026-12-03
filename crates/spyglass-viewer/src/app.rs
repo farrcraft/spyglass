@@ -330,6 +330,8 @@ pub struct App {
     loading: Option<Loading>,
     /// Why the last load failed.
     load_error: Option<String>,
+    /// When the map began waiting for a world to show, while it waits.
+    loading_since: Option<std::time::Instant>,
     /// The world and seed on the map; `None` while loading or with a bad seed.
     shown: Option<Shown>,
     /// Why the seed box's text isn't a seed.
@@ -536,6 +538,7 @@ impl App {
             world: None,
             loading: None,
             load_error: None,
+            loading_since: None,
             shown: None,
             seed_error: None,
             next_id: 0,
@@ -1157,6 +1160,24 @@ mod tests {
         let mut app = App::for_tests(&egui::Context::default(), dir.path());
         app.seed_error = Some("not a seed".to_string());
         assert_eq!(app.blocking_error(), Some("not a seed"));
+    }
+
+    #[test]
+    fn a_world_loading_is_a_card_on_the_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::for_tests(&egui::Context::default(), dir.path());
+        app.settings.version = Some("26.3".to_string());
+        app.settings.seed = "12345".to_string();
+        assert_eq!(app.loading_text(true), None, "nothing loading");
+        let (_send, pending) = running();
+        app.loading = Some(((game_key(dir.path(), &[]), Dimension::Overworld), pending));
+        assert_eq!(
+            app.loading_text(false).as_deref(),
+            Some("Loading 26.3 for seed 12345…")
+        );
+        // An error's card takes its place.
+        app.seed_error = Some("not a seed".to_string());
+        assert_eq!(app.loading_text(false), None);
     }
 
     #[test]

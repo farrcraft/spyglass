@@ -164,25 +164,26 @@ When spyglass has warnings about the world shown, the top bar says how many besi
 
 **Seeds** finds the seeds that best fit a query, written in the [search language](seed-search.md):
 
-1. Type the query.
-2. Set when to stop: **Time limit**, **Seed limit**, or both. **Keep the best** says how many seeds to keep.
-3. Optionally, change **Check with terrain**, which starts as the map has it in Layers, for this search only, or turn on **Certain only**. **Seed range and start** limits the search to some seeds.
-4. Press **Search**. The best seeds are listed as they're found. **Stop** ends the search early.
+1. Type the query. The line under it says how many lines it requires and prefers, or what's wrong.
+2. The options are one line under the query ("Keep the best 20 · stop after 60 s · all seeds · terrain checked"). **Edit** opens them: how many seeds to keep, when to stop (after a time, a number of seeds, or both), **Skip the first** seeds, **Only seeds from** one to another, **Check with terrain** (which starts as the map has it in Layers, and can be changed for seed searches only), and **Certain only**. **Done** folds them again.
+3. Press **Search seeds**. A bar shows how far the search is toward its limit, with the seeds looked at, how many a second, and how many fit, and the best seeds are listed as they're found. **Stop** ends the search early; the best seeds found are then checked in full, and a second **Stop** skips that.
 
-Click a seed to open it. The map opens in its first constraint's dimension, centered on that constraint's place, with everything the query matched ringed. A card on the map shows each constraint as **Certain**, **Likely** (met if the uncertain candidates generate) or **No**, and **Copy seed** copies the seed. The card gives the seed's rank ("#2 of 20"); **Previous** and **Next**, or P and N on the map, open the seeds beside it, and **×** closes the card and its rings.
+When it ends, a line says what it did ("Looked at 165,648 seeds in 40 s · 1,328 fit · stopped by you"). **Continue** looks at the seeds after those, and **Search again** runs it again. Each seed is listed with its rank and its score, with a bar against the best.
 
-Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (**Seed limit** 200000, **Check with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
+Click a seed to open it; then the arrow keys, or N and P, step through the list. The map opens in its first constraint's dimension, centered on that constraint's place, with everything the query matched ringed. A card on the map shows each constraint as **Certain**, **Likely** (met if the uncertain candidates generate) or **No**. **Copy seed** copies the seed, and **Pin** keeps it in the world switcher's pinned seeds, named for the query's first comment (a line starting with `#` and a space), which you can change in Places. The card gives the seed's rank ("#2 of 20"); **Previous** and **Next**, or P and N on the map, open the seeds beside it, and **×** closes the card and its rings.
+
+Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (stopping after 200000 seeds, **Check with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 
 ![Find's Seeds listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
 
 ### In this seed
 
-**In this seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Presets**, or write your own, and press **Find**. The presets are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, a cherry grove by the sea, and a village by the sea or by a cherry grove or flower forest.
+**In this seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Examples**, or write your own, and press **Find**. Its options line has **Edit** for how many places to find and **Certain only**; it checks with terrain as the map does. A bar shows the places checked while it runs, with **Stop**, and a line says what it did when it ends. The examples are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, a cherry grove by the sea, and a village by the sea or by a cherry grove or flower forest.
 
-The nearest match opens on the map. **Previous** and **Next**, or P and N on the map, step through the rest.
+The nearest match opens on the map. **Previous** and **Next**, P and N on the map, or the arrow keys once you've clicked a place, step through the rest. The hit card's **Pin** keeps the seed, as for Seeds.
 
-Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** preset and **Check with terrain** on:
+Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** example and **Check with terrain** on:
 
-![In this seed: the preset's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
+![In this seed: the example's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
 
 The map is drawn in the background on all but one of your processor's cores, so the viewer stays responsive while tiles fill in.

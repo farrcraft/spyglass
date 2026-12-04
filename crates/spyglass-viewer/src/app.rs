@@ -495,6 +495,14 @@ struct InView {
 struct SearchRun {
     /// The query searched for.
     query: SearchQuery,
+    /// The query's text, for a pinned hit's name.
+    text: String,
+    /// Its time limit, to tell how it ended.
+    time: Option<std::time::Duration>,
+    /// Its seed limit, to tell how it ended.
+    seeds: Option<u64>,
+    /// Whether the user stopped it.
+    stopped: bool,
     /// Whether the search decided starts with terrain, so opening a hit does too.
     confirm: bool,
     /// The search, while it runs.
@@ -507,6 +515,10 @@ struct SearchRun {
 struct FindState {
     /// The query whose `find` it is.
     query: SearchQuery,
+    /// The query's text, for a pinned match's name.
+    text: String,
+    /// Whether the user stopped it.
+    stopped: bool,
     /// The seed it ran in.
     seed: i64,
     /// The dimension its targets are in.

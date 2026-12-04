@@ -40,6 +40,7 @@ impl App {
     /// or 0.
     pub(super) fn hit_card_corner(&mut self, ui: &mut egui::Ui, inner: Rect) -> isize {
         let rank = self.opened_rank();
+        let pinned = self.here().and_then(|w| w.name.clone());
         let mut asked = HitCardAsks::default();
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -52,7 +53,7 @@ impl App {
                         .as_ref()
                         .is_some_and(|s| s.session.seed() == opened.seed)
                 {
-                    asked = hit_card(ui, opened, rank);
+                    asked = hit_card(ui, opened, rank, pinned.as_deref());
                 }
             },
         );
@@ -60,6 +61,22 @@ impl App {
             && let Some(opened) = &self.opened
         {
             self.copy_seed(ui.ctx(), opened.seed);
+        }
+        if asked.pin
+            && let Some(opened) = &self.opened
+        {
+            let (seed, name) = (opened.seed, opened.pin_name.clone());
+            if let Some(here) = self.here_mut() {
+                here.set_name(Some(name.clone()));
+                // Places' name box shows the new name.
+                self.world_name = (self.world_key.clone(), name.clone());
+                let text = if name == format!("Seed {seed}") {
+                    format!("Pinned seed {seed}")
+                } else {
+                    format!("Pinned seed {seed} as “{name}”")
+                };
+                self.toast(ui.ctx(), toast::Toast::done(text));
+            }
         }
         if asked.close {
             self.opened = None;
@@ -498,15 +515,18 @@ pub(super) struct HitCardAsks {
     close: bool,
     /// Copy seed.
     copy: bool,
+    /// Pin: the seed is kept as a pinned seed, named for the query.
+    pin: bool,
 }
 
 /// The card for a search's seed or a `find`'s match: its rank in its list (`rank`, as
 /// `(index, count)`) and seed, Previous, Next and close; one row per constraint with
-/// Certain, Likely or No; Copy seed.
+/// Certain, Likely or No; Copy seed and Pin, or what it's pinned as (`pinned`).
 pub(super) fn hit_card(
     ui: &mut egui::Ui,
     opened: &Opened,
     rank: Option<(usize, usize)>,
+    pinned: Option<&str>,
 ) -> HitCardAsks {
     let mut asked = HitCardAsks::default();
     let (one, first, last) = match opened.of {
@@ -567,7 +587,28 @@ pub(super) fn hit_card(
                 );
             });
         }
-        asked.copy = ui.small_button("Copy seed").clicked();
+        ui.horizontal(|ui| {
+            asked.copy = ui
+                .add(style::button("Copy seed", style::ButtonKind::Secondary).small())
+                .clicked();
+            match pinned {
+                None => {
+                    asked.pin = ui
+                        .add(style::button("Pin", style::ButtonKind::Secondary).small())
+                        .on_hover_text(format!(
+                            "Keep this seed in the world switcher as “{}”",
+                            opened.pin_name
+                        ))
+                        .clicked();
+                }
+                Some(name) => {
+                    ui.label(egui::RichText::new("Pinned").small().color(style::MUTED))
+                        .on_hover_text(format!(
+                            "Pinned as “{name}”. Rename or unpin it in Places."
+                        ));
+                }
+            }
+        });
     });
     asked
 }
@@ -575,7 +616,7 @@ pub(super) fn hit_card(
 /// A scale bar, bottom left: a round number of blocks.
 pub(super) fn scale_bar(painter: &egui::Painter, rect: Rect, scale: u32) {
     let (blocks, length) = bar_length(scale, SCALE_BAR);
-    let text = format!("{} blocks", thousands(blocks));
+    let text = format!("{} blocks", style::thousands(u64::from(blocks)));
     let galley = painter.layout_no_wrap(
         text,
         style::font(painter.ctx(), egui::TextStyle::Monospace),
@@ -617,19 +658,6 @@ pub(super) fn bar_length(scale: u32, max: f32) -> (u32, f32) {
         step = next;
     }
     (best, best as f32 / scale as f32)
-}
-
-/// `n` with commas between thousands.
-pub(super) fn thousands(n: u32) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }
 
 #[cfg(test)]
@@ -686,8 +714,5 @@ mod tests {
             scale *= 2;
         }
         assert_eq!(bar_length(4, SCALE_BAR), (200, 50.0));
-        assert_eq!(thousands(200_000), "200,000");
-        assert_eq!(thousands(5), "5");
-        assert_eq!(thousands(1000), "1,000");
     }
 }

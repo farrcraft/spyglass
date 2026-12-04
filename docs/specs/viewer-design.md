@@ -135,7 +135,7 @@ The **query editor** completes ids as the user types (Tab accepts), shows each c
 
 The **hit card** on the map, for a seed or a match: rank ("#1 of 20"), the seed, Previous, Next and close; one row per condition with Certain, Likely or No; **Copy seed**, **Pin**.
 
-Built: **Nearest**: its list of structures by family, features, the Loot item and biomes, with icons and a filter; **From** and **Pick…**; numbered rows and pins; the `/locate` line; **Clear** and **Stop**. A new find, or changing dimension, stops the one running. The hit card, but **Pin**. N and P step through the list the card is from, and with no card open through the last find's matches.
+Built: **Nearest**: its list of structures by family, features, the Loot item and biomes, with icons and a filter; **From** and **Pick…**; numbered rows and pins; the `/locate` line; **Clear** and **Stop**. A new find, or changing dimension, stops the one running. **In this seed** and **Seeds**: the query with a line saying what it holds or what's wrong, **Examples**, the options as one line with **Edit**, the primary button with why it's off on hover, one progress look with **Stop** (for Seeds, a second **Stop** skips checking the best seeds in full), the line saying what the run did, **Search again** and **Continue**, and score bars. The hit card, with **Pin**, which names the seed for the query's first comment. N and P step through the list the card is from, and with no card open through the last find's matches; once a row is clicked, the arrow keys step through its list too. Still to come: completion in the query editor, error marks on their line, and the reason beside an off button.
 
 Search options **Check with terrain** follows the map's setting unless the user changes it for this search.
 

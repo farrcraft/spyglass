@@ -1,6 +1,6 @@
 # Searching within a seed
 
-`spyglass find` searches one seed, or one of your worlds with `--world`, for places that fit a query, and lists them nearest first. The viewer's **Find** panel does the same in **In this seed**, with presets to start from.
+`spyglass find` searches one seed, or one of your worlds with `--world`, for places that fit a query, and lists them nearest first. The viewer's **Find** panel does the same in **In this seed**, with examples to start from.
 
 The query's first line starts with `find` and names what to look for. The lines after it are [constraints](seed-search.md#queries), checked around each place found. In them, `here` means the place being checked:
 

@@ -776,6 +776,19 @@ pub fn mono(text: impl Into<String>) -> RichText {
     RichText::new(text).monospace()
 }
 
+/// `n` with commas between thousands: 189,431.
+pub fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The frame of something floating over the map.
 pub fn overlay() -> egui::Frame {
     egui::Frame::new()
@@ -794,6 +807,17 @@ pub fn overlay() -> egui::Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thousands_are_comma_separated() {
+        assert_eq!(thousands(200_000), "200,000");
+        assert_eq!(thousands(5), "5");
+        assert_eq!(thousands(1000), "1,000");
+        assert_eq!(
+            thousands(18_446_744_073_709_551_615),
+            "18,446,744,073,709,551,615"
+        );
+    }
 
     /// WCAG 2's contrast ratio between two opaque colors, from 1 to 21.
     fn contrast(a: Color32, b: Color32) -> f64 {

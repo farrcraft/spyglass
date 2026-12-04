@@ -117,13 +117,28 @@ impl App {
         {
             self.portal_tooltip(&response, &portals, hover);
         }
-        if response.clicked()
+        // While Find › Nearest picks its block, a click on the map picks it, and nothing else.
+        let picking = self.nearest.picking;
+        if picking && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        if picking
+            && response.clicked()
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let [x, z] = view.block_at(offset(p)).map(|b| b.floor() as i32);
+            self.nearest.from = Some([x, view.y, z]);
+            self.nearest.picking = false;
+        }
+        if !picking
+            && response.clicked()
             && let Some((MenuTarget::Marker(id), _)) = &pointed.target
         {
             self.editing = Some(id.clone());
         }
         // A click on a container opens its contents.
-        if response.clicked()
+        if !picking
+            && response.clicked()
             && let Some(container) = pointed.container
         {
             self.open_container = Some(container);

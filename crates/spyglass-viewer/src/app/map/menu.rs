@@ -170,7 +170,7 @@ pub(super) fn nearest_menus(
                 ids.sort_unstable_by_key(|id| spyglass::display_name(id));
                 for id in ids {
                     if ui.button(spyglass::display_name(id)).clicked() {
-                        picked = Some(Target::Structure(id.to_string()));
+                        picked = Some(Target::structure(id));
                         ui.close();
                     }
                 }

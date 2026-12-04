@@ -45,6 +45,7 @@ mod extract_panel;
 mod layers_panel;
 mod map;
 mod markers_panel;
+mod nearest_panel;
 mod rail;
 mod saves;
 mod search_panel;
@@ -364,10 +365,12 @@ pub struct App {
     too_many_markers: bool,
     /// The block the map's context menu was opened on.
     menu_block: Option<[i32; 2]>,
-    /// A locate running.
+    /// A find running in Find › Nearest.
     locating: Option<Pending<Result<Found, String>>>,
-    /// The last locate's hits, or why it failed.
+    /// The last find's hits, or why it failed.
     found: Option<Result<Found, String>>,
+    /// What Find › Nearest finds, and from where.
+    nearest: nearest_panel::Nearest,
     /// Minecraft worlds in the launchers' folders, as last listed: at start, and again each
     /// time the world switcher opens.
     saves: Option<Vec<saves::ListedSave>>,
@@ -560,6 +563,7 @@ impl App {
             menu_block: None,
             locating: None,
             found: None,
+            nearest: nearest_panel::Nearest::default(),
             saves: None,
             listing_saves: None,
             inspecting: None,
@@ -699,7 +703,9 @@ impl App {
         let left = std::mem::replace(&mut self.settings.view, view);
         self.settings.views.insert(from.id().to_string(), left);
         self.settings.dimension = dimension.id().to_string();
+        self.stop_locate();
         self.found = None;
+        self.nearest.from = None;
         self.menu_block = None;
     }
 
@@ -818,19 +824,6 @@ impl App {
                 }
             }
         }
-    }
-
-    /// Starts a locate from `from`.
-    fn locate(&mut self, ctx: &egui::Context, target: Target, from: [i32; 3]) {
-        let Some(shown) = &self.shown else {
-            return;
-        };
-        let session = shown.session.clone();
-        let confirm = self.settings.confirm;
-        self.found = None;
-        self.locating = Some(Pending::spawn(ctx, move || {
-            locate::run(&session, target, from, confirm)
-        }));
     }
 
     /// Whether structures generate in what's shown.

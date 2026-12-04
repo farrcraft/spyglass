@@ -283,6 +283,25 @@ pub fn pin(painter: &Painter, tip: Pos2, certain: bool) {
     teardrop(painter, tip, 7.5, fill, line, dot);
 }
 
+/// A find's pin with `number` in its head, as Find › Nearest numbers its rows: amber if
+/// `certain`, dark and outlined if only likely.
+pub fn numbered_pin(painter: &Painter, tip: Pos2, certain: bool, number: usize) {
+    let (fill, line, ink) = if certain {
+        (style::PIN_CERTAIN, style::GROUND, style::GROUND)
+    } else {
+        (style::GROUND, Color32::WHITE, Color32::WHITE)
+    };
+    let radius = 8.5;
+    teardrop(painter, tip, radius, fill, line, fill);
+    painter.text(
+        tip - Vec2::Y * 2.0 * radius,
+        Align2::CENTER_CENTER,
+        number.to_string(),
+        style::font(painter.ctx(), style::label_style()),
+        ink,
+    );
+}
+
 /// A user's marker: a pin in its colour, larger than a locate pin, with its name beside it when
 /// `named`.
 pub fn user(painter: &Painter, tip: Pos2, marker: &Marker, named: bool) {
@@ -337,8 +356,8 @@ pub enum Picked<'a> {
     Container(&'a LootMark),
     /// The world spawn.
     Spawn(&'a SpawnOrigin),
-    /// A locate hit's pin.
-    Hit(&'a Hit),
+    /// A find's pin: its hit, and its number in Find › Nearest's list if it's listed there.
+    Hit(&'a Hit, Option<usize>),
     /// Something a search hit's constraint matched.
     Match(&'a crate::search::Match),
     /// One of the user's markers.
@@ -354,7 +373,7 @@ impl Picked<'_> {
                 id: start.set.clone(),
                 at: [start.position[0], start.position[2]],
             }),
-            Picked::Hit(hit) => Some(hit.place.clone()),
+            Picked::Hit(hit, _) => Some(hit.place.clone()),
             Picked::Match(found) => found.place.clone(),
             Picked::Feature(feature) => Some(crate::locate::feature_place(feature)),
             Picked::Container(mark) => Some(Place {

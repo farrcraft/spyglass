@@ -135,7 +135,7 @@ The **query editor** completes ids as the user types (Tab accepts), shows each c
 
 The **hit card** on the map, for a seed or a match: rank ("#1 of 20"), the seed, Previous, Next and close; one row per condition with Certain, Likely or No; **Copy seed**, **Pin**.
 
-Built: the hit card, but **Pin**. N and P step through the list the card is from, and with no card open through the last find's matches.
+Built: **Nearest**: its list of structures by family, features, the Loot item and biomes, with icons and a filter; **From** and **Pick…**; numbered rows and pins; the `/locate` line; **Clear** and **Stop**. A new find, or changing dimension, stops the one running. The hit card, but **Pin**. N and P step through the list the card is from, and with no card open through the last find's matches.
 
 Search options **Check with terrain** follows the map's setting unless the user changes it for this search.
 
@@ -178,7 +178,7 @@ Markers on the map keep their meaning in every icon set ([ADR 0084](../adr/0084-
 
 Icons are 12 points at ×1: ×2 on the map up close and ×1 from 1:16 (one step more at **Large**), ×3 when hovered, and ×2 in the legend, the Layers list, Places and the hover card. Pixel art is drawn at the nearest whole multiple of its size in physical pixels (×2.5 rounds down), with no smoothing, its corner on a physical pixel. Past 1:64, structures are dots in their set's color, as before.
 
-Built: icons from the chosen set on the map, in the legend, the Layers list, the Done list and the hover card, with the four marks. Still to come: icons in Find's lists, with the Find panel.
+Built: icons from the chosen set on the map, in the legend, the Layers list, the Done list and the hover card, with the four marks. Find › Nearest's target list has them too.
 
 Built: the right edge's column (zoom, the height slider with **Surface**, spawn in the Overworld only), whose slider shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way. The loading card, with the controls kept while a world loads; it shows only once the map has waited a quarter of a second, so a quick load doesn't flash it.
 

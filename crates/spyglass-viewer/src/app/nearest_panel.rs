@@ -1,0 +1,437 @@
+//! Find › Nearest (`docs/specs/viewer-design.md#find`): what to find, from where, and the
+//! answer, numbered as its pins on the map. The right-click menu's Nearest items run here too.
+
+use super::*;
+use crate::style::{self, ButtonKind};
+use spyglass::Stop;
+
+/// What Find › Nearest is set to find, and the find running.
+#[derive(Default)]
+pub(super) struct Nearest {
+    /// What to find; `None` until the user picks something.
+    pub target: Option<Target>,
+    /// The block to find from; `None` for the view's center.
+    pub from: Option<[i32; 3]>,
+    /// Whether the next click on the map picks the block to find from.
+    pub picking: bool,
+    /// The target list's filter, as typed.
+    pub filter: String,
+    /// Raised to stop the find running.
+    pub stop: Stop,
+}
+
+impl App {
+    /// Find › Nearest: the target, From, **Find nearest**, then the answer.
+    pub(super) fn nearest_section(&mut self, ui: &mut egui::Ui) {
+        let Some(world) = self.world else {
+            return;
+        };
+        style::heading(ui, "Nearest");
+        self.target_picker(ui, world);
+        ui.add_space(6.0);
+        style::heading(ui, "From");
+        self.start_row(ui);
+        ui.add_space(8.0);
+
+        let running = self.locating.is_some();
+        let why = self.why_not_find(world);
+        let button = style::button("Find nearest", ButtonKind::Primary)
+            .min_size(egui::vec2(ui.available_width(), 32.0));
+        if style::add_or(ui, why.as_deref(), button).clicked()
+            && let Some(target) = self.nearest.target.clone()
+        {
+            let from = self.nearest_from();
+            self.locate(ui.ctx(), target, from);
+        }
+        if running {
+            let what = match &self.nearest.target {
+                Some(target) => format!("Finding the nearest {}…", target.name().to_lowercase()),
+                None => "Finding…".to_string(),
+            };
+            if style::progress(ui, None, &what, true) {
+                self.stop_locate();
+            }
+            return;
+        }
+        ui.add_space(4.0);
+        self.nearest_answer(ui);
+    }
+
+    /// Why **Find nearest** can't run now, if it can't.
+    fn why_not_find(&self, world: &World) -> Option<String> {
+        let Some(target) = &self.nearest.target else {
+            return Some("Choose what to find above.".to_string());
+        };
+        if self.shown.is_none() {
+            return Some("Wait for the map to load.".to_string());
+        }
+        if self.locating.is_some() {
+            return Some("A find is running: stop it first.".to_string());
+        }
+        if matches!(target, Target::Structure { .. }) && !self.structures_generate() {
+            return Some("Structures don't generate in this world.".to_string());
+        }
+        if let Target::Structure { ids, .. } = target
+            && !ids.iter().any(|id| world.structure_generates(id))
+        {
+            return Some(format!(
+                "{} don't generate in this dimension.",
+                target.name()
+            ));
+        }
+        None
+    }
+
+    /// The block a find starts from: the picked one, or the view's center at the map's height.
+    fn nearest_from(&self) -> [i32; 3] {
+        self.nearest.from.unwrap_or_else(|| {
+            let [x, z] = self.settings.view.centre;
+            [x.floor() as i32, self.settings.view.y, z.floor() as i32]
+        })
+    }
+
+    /// The target: its icon and name, opening the list of what can be found.
+    fn target_picker(&mut self, ui: &mut egui::Ui, world: &'static World) {
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            match &self.nearest.target {
+                Some(target) => self.target_icon(ui, world, target),
+                None => {
+                    ui.add_space(24.0);
+                }
+            }
+            let label = match &self.nearest.target {
+                Some(target) => format!("{}  ▾", target.name()),
+                None => "Choose…  ▾".to_string(),
+            };
+            ui.menu_button(label, |ui| {
+                picked = self.target_list(ui, world);
+            });
+        });
+        if let Some(target) = picked {
+            self.nearest.target = Some(target);
+            self.nearest.filter.clear();
+        }
+    }
+
+    /// The list of what can be found, in groups: structures by family, features, the Loot
+    /// item, and biomes, each with its icon. A filter narrows it. The one clicked, if any.
+    fn target_list(&mut self, ui: &mut egui::Ui, world: &'static World) -> Option<Target> {
+        ui.add(
+            style::text_box(&mut self.nearest.filter)
+                .hint_text("Filter")
+                .desired_width(240.0),
+        )
+        .request_focus();
+        let needle = self.nearest.filter.to_lowercase();
+        let fits = |name: &str, id: &str| {
+            needle.is_empty() || name.to_lowercase().contains(&needle) || id.contains(&needle)
+        };
+        let mut targets: Vec<(&str, Target)> = Vec::new();
+        let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for id in world
+            .structures()
+            .filter(|id| world.structure_generates(id))
+        {
+            families
+                .entry(icons::family_name(id))
+                .or_default()
+                .push(id.to_string());
+        }
+        for (name, ids) in families {
+            if fits(&name, &ids.join(" ")) {
+                targets.push(("Structures", Target::Structure { name, ids }));
+            }
+        }
+        for (name, placed) in icons::FEATURE_KINDS {
+            if fits(name, &placed.join(" ")) {
+                targets.push((
+                    "Features",
+                    Target::Feature {
+                        name: name.to_string(),
+                        placed: placed.iter().map(|p| p.to_string()).collect(),
+                    },
+                ));
+            }
+        }
+        if let Some(item) = self
+            .selection
+            .loot
+            .as_ref()
+            .map(|q| q.argument().to_string())
+            && fits(&spyglass::display_name(&item), &item)
+        {
+            targets.push(("Loot", Target::Loot(item)));
+        }
+        let mut biomes: Vec<&String> = world.biomes().iter().collect();
+        biomes.sort_unstable_by_key(|id| spyglass::display_name(id));
+        for id in biomes {
+            if fits(&spyglass::display_name(id), id) {
+                targets.push(("Biomes", Target::Biome(id.clone())));
+            }
+        }
+
+        let mut picked = None;
+        egui::ScrollArea::vertical()
+            .max_height(360.0)
+            .show(ui, |ui| {
+                let mut group = "";
+                for (heading, target) in targets {
+                    if heading != group {
+                        style::heading(ui, heading);
+                        group = heading;
+                    }
+                    let chosen = self.nearest.target.as_ref() == Some(&target);
+                    let row = ui
+                        .horizontal(|ui| {
+                            self.target_icon(ui, world, &target);
+                            ui.selectable_label(chosen, target.name())
+                        })
+                        .inner;
+                    if row.clicked() {
+                        picked = Some(target);
+                        ui.close();
+                    }
+                }
+                if group.is_empty() {
+                    ui.label(egui::RichText::new("Nothing fits the filter.").color(style::MUTED));
+                }
+            });
+        picked
+    }
+
+    /// `target`'s icon, 24 points: a structure's from the icon set, a feature's diamond, a
+    /// biome's color, or a container's for the Loot item.
+    fn target_icon(&self, ui: &mut egui::Ui, world: &World, target: &Target) {
+        let side = 24.0;
+        match target {
+            Target::Structure { ids, .. } => {
+                let id = ids.first().map_or("", String::as_str);
+                let set = world.structure_set(id).unwrap_or_default();
+                let look = self
+                    .icons
+                    .chosen(&self.settings.icon_set)
+                    .structure(id, set);
+                map_icons::show(ui, look, set, 2, 1.0);
+            }
+            Target::Feature { placed, .. } => {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
+                let [r, g, b] = spyglass::feature_colour(placed.first().map_or("", String::as_str));
+                let c = rect.center();
+                let half = 7.0;
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![
+                        c + egui::vec2(0.0, -half),
+                        c + egui::vec2(half, 0.0),
+                        c + egui::vec2(0.0, half),
+                        c + egui::vec2(-half, 0.0),
+                    ],
+                    Color32::from_rgb(r, g, b),
+                    egui::Stroke::new(1.5, style::GROUND),
+                ));
+            }
+            Target::Biome(id) => swatch(ui, side, spyglass::biome_colour(id)),
+            Target::Loot(_) => {
+                let [r, g, b] = [
+                    style::CONTAINER.r(),
+                    style::CONTAINER.g(),
+                    style::CONTAINER.b(),
+                ];
+                swatch(ui, side, [r, g, b]);
+            }
+        }
+    }
+
+    /// From: the view's center, or a block picked on the map, with **Pick…** and, once
+    /// picked, **Center** to go back to the view's.
+    fn start_row(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if self.nearest.picking {
+                ui.label(egui::RichText::new("Click the map…").color(style::ACCENT));
+            } else {
+                let [x, y, z] = self.nearest_from();
+                match self.nearest.from {
+                    Some(_) => ui.label(style::mono(status_bar::block_position(x, Some(y), z))),
+                    None => ui.label("The view's center"),
+                };
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.nearest.picking {
+                    if ui
+                        .add(style::button("Cancel", ButtonKind::Ghost).small())
+                        .clicked()
+                    {
+                        self.nearest.picking = false;
+                    }
+                    return;
+                }
+                if ui
+                    .add(style::button("Pick…", ButtonKind::Secondary).small())
+                    .on_hover_text("Click a block on the map to find from it")
+                    .clicked()
+                {
+                    self.nearest.picking = true;
+                }
+                if self.nearest.from.is_some()
+                    && ui
+                        .add(style::button("Center", ButtonKind::Ghost).small())
+                        .on_hover_text("Find from the view's center")
+                        .clicked()
+                {
+                    self.nearest.from = None;
+                }
+            });
+        });
+    }
+
+    /// The last find's answer: numbered rows to go to, `/locate`'s answer where it differs,
+    /// what to know about it, and **Clear**.
+    fn nearest_answer(&mut self, ui: &mut egui::Ui) {
+        let mut go = None;
+        let mut clear = false;
+        match &self.found {
+            Some(Ok(found)) => {
+                ui.horizontal(|ui| {
+                    let rows = found.rows().len();
+                    let [x, y, z] = found.from;
+                    let what = match rows {
+                        0 => "None found".to_string(),
+                        1 => "1 place".to_string(),
+                        n => format!("{n} places"),
+                    };
+                    ui.label(style::strong(what)).on_hover_text(format!(
+                        "{} from {}",
+                        found.target.name(),
+                        status_bar::block_position(x, Some(y), z)
+                    ));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        clear = ui
+                            .add(style::button("Clear", ButtonKind::Ghost).small())
+                            .on_hover_text("Clear the answer and its pins")
+                            .clicked();
+                    });
+                });
+                go = hit_rows(ui, found.rows());
+                if let Some(hit) = found.locate_answer() {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        let text = format!(
+                            "Minecraft's /locate gives {}, {} blocks away",
+                            status_bar::block_position(hit.x, hit.y, hit.z),
+                            hit.blocks_away
+                        );
+                        if ui
+                            .add(
+                                egui::Label::new(
+                                    egui::RichText::new(text).small().color(style::MUTED),
+                                )
+                                .sense(Sense::click()),
+                            )
+                            .on_hover_text("Go there")
+                            .clicked()
+                        {
+                            go = Some([hit.x, hit.z]);
+                        }
+                        style::info(
+                            ui,
+                            "/locate takes the first start in its search order, which isn't \
+                             always the nearest.",
+                        );
+                    });
+                }
+                if let Some(note) = &found.note {
+                    ui.add_space(4.0);
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(note).small().color(style::FAINT))
+                            .wrap(),
+                    );
+                }
+            }
+            Some(Err(e)) => {
+                ui.colored_label(style::ERROR, e);
+            }
+            None => {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "Choose a structure, feature or biome, then Find nearest. Its pins \
+                             are numbered on the map as here.",
+                        )
+                        .small()
+                        .color(style::FAINT),
+                    )
+                    .wrap(),
+                );
+            }
+        }
+        if let Some([x, z]) = go {
+            self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+        }
+        if clear {
+            self.found = None;
+        }
+    }
+
+    /// Starts finding `target` from `from`, stopping any find running.
+    pub(super) fn locate(&mut self, ctx: &egui::Context, target: Target, from: [i32; 3]) {
+        let Some(session) = self.shown.as_ref().map(|s| s.session.clone()) else {
+            return;
+        };
+        self.stop_locate();
+        let confirm = self.settings.confirm;
+        let stop = Stop::new();
+        self.nearest.stop = stop.clone();
+        self.nearest.target = Some(target.clone());
+        self.found = None;
+        self.locating = Some(Pending::spawn(ctx, move || {
+            locate::run(&session, target, from, confirm, &stop)
+        }));
+    }
+
+    /// Stops the find running, if one is: it gives up within a fraction of a second, and its
+    /// answer is never shown.
+    pub(super) fn stop_locate(&mut self) {
+        self.nearest.stop.stop();
+        self.locating = None;
+    }
+}
+
+/// A find's rows: number, position, distance and certainty. The block of the row clicked, to
+/// go to.
+fn hit_rows(ui: &mut egui::Ui, hits: &[locate::Hit]) -> Option<[i32; 2]> {
+    let mut go = None;
+    egui::Grid::new("nearest rows")
+        .num_columns(4)
+        .spacing([8.0, 4.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for (i, hit) in hits.iter().enumerate() {
+                ui.label(style::mono(format!("{}", i + 1)).color(style::MUTED));
+                if ui
+                    .selectable_label(
+                        false,
+                        style::mono(status_bar::block_position(hit.x, None, hit.z)),
+                    )
+                    .on_hover_text(format!("{}. Go there.", hit.what))
+                    .clicked()
+                {
+                    go = Some([hit.x, hit.z]);
+                }
+                ui.label(style::mono(hit.blocks_away.to_string()).color(style::MUTED))
+                    .on_hover_text("Blocks away");
+                Certainty::found(hit.saved, hit.certain).show(ui);
+                ui.end_row();
+            }
+        });
+    go
+}
+
+/// A square of `color`, `side` points, for a biome or a container in a list.
+fn swatch(ui: &mut egui::Ui, side: f32, [r, g, b]: [u8; 3]) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
+    ui.painter().rect_filled(
+        Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),
+        3.0,
+        Color32::from_rgb(r, g, b),
+    );
+}

@@ -279,9 +279,17 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
         placed.push((at, 10.0, Picked::Spawn(spawn)));
     }
     if let Some(Ok(found)) = placing.found {
-        for hit in found.hits.iter().chain(&found.nearest) {
+        // Find › Nearest's rows, numbered as it lists them, and /locate's answer where it's
+        // another place.
+        for (i, hit) in found.rows().iter().enumerate() {
             let at = markers::pixel_centre(view, centre, [hit.x, hit.z]);
-            placed.push((at, 10.0, Picked::Hit(hit)));
+            placed.push((at, 10.0, Picked::Hit(hit, Some(i + 1))));
+        }
+        if let Some(hit) = found.locate_answer()
+            && !found.rows().iter().any(|r| [r.x, r.z] == [hit.x, hit.z])
+        {
+            let at = markers::pixel_centre(view, centre, [hit.x, hit.z]);
+            placed.push((at, 10.0, Picked::Hit(hit, None)));
         }
     }
     for marker in placing.user {
@@ -335,7 +343,10 @@ pub(super) fn draw_markers(
                 markers::container(painter_for(i), *at, mark, false);
             }
             Picked::Spawn(_) => markers::spawn(painter, *at),
-            Picked::Hit(hit) => markers::pin(painter_for(i), *at, hit.certain),
+            Picked::Hit(hit, Some(number)) => {
+                markers::numbered_pin(painter_for(i), *at, hit.certain, *number);
+            }
+            Picked::Hit(hit, None) => markers::pin(painter_for(i), *at, hit.certain),
             _ => {}
         }
     }
@@ -411,12 +422,16 @@ pub(in crate::app) fn describe(
         Picked::Spawn(origin) => describe_spawn(ui, origin),
         Picked::Feature(f) => describe_feature(ui, icons, f),
         Picked::Container(mark) => describe_container(ui, mark),
-        Picked::Hit(hit) => {
-            ui.label(style::strong(&hit.what));
-            let y = hit.y.map_or("~".to_string(), |y| y.to_string());
+        Picked::Hit(hit, number) => {
+            let what = match number {
+                Some(n) => format!("{n}. {}", hit.what),
+                None => hit.what.clone(),
+            };
+            ui.label(style::strong(what));
             ui.label(style::mono(format!(
-                "{} {y} {} · {} blocks away",
-                hit.x, hit.z, hit.blocks_away
+                "{} · {} blocks away",
+                status_bar::block_position(hit.x, hit.y, hit.z),
+                hit.blocks_away
             )));
             if let Some(answer) = hit.answer {
                 ui.label(answer);
@@ -424,7 +439,7 @@ pub(in crate::app) fn describe(
             Certainty::found(hit.saved, hit.certain).show(ui);
             if !hit.certain && !hit.saved {
                 ui.label(
-                    egui::RichText::new("The game's answer is the first of these it confirms.")
+                    egui::RichText::new("The game's answer is the first of these it generates.")
                         .color(style::MUTED),
                 );
             }

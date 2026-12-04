@@ -1,9 +1,9 @@
-//! The panel beside the rail: its header, Find's Nearest, and exporting the view. Layers is
-//! `layers_panel`'s, Find's searches `search_panel`'s, Places `markers_panel`'s, Area
-//! `area_panel`'s and World `world_panel`'s.
+//! The panel beside the rail: its header and Find's switch, and exporting the view. Layers is
+//! `layers_panel`'s, Find's Nearest `nearest_panel`'s and its searches `search_panel`'s,
+//! Places `markers_panel`'s, Area `area_panel`'s and World `world_panel`'s.
 
 use super::*;
-use crate::style::{self, Section, Summary};
+use crate::style::{self, Section};
 
 impl App {
     /// The open panel: its header, then its contents, scrolling.
@@ -29,7 +29,7 @@ impl App {
                 ui.add_space(4.0);
                 match panel {
                     Panel::Layers => self.layers_tab(ui),
-                    Panel::Find if self.settings.panel.nearest => self.locate_section(ui),
+                    Panel::Find if self.settings.panel.nearest => self.nearest_section(ui),
                     Panel::Find => self.search_section(ui),
                     Panel::Places => self.markers_tab(ui),
                     Panel::Area => self.area_tab(ui),
@@ -212,101 +212,10 @@ impl App {
         }));
     }
 
-    /// The last locate's answer: click a hit to go there. Locates start from the map's
-    /// right-click menu.
-    pub(super) fn locate_section(&mut self, ui: &mut egui::Ui) {
-        if self.locating.is_some() {
-            style::progress(ui, None, "Locating…", false);
-            return;
-        }
-        let mut go = None;
-        let mut close = false;
-        match &self.found {
-            Some(Ok(found)) => {
-                let [x, y, z] = found.from;
-                ui.label(style::strong(found.target.name()));
-                ui.label(egui::RichText::new(format!("from {x} {y} {z}")).color(style::MUTED));
-                ui.add_space(4.0);
-                if found.nearest.is_empty() {
-                    if let Some(answer) = found.hits.iter().find_map(|h| h.answer) {
-                        ui.label(egui::RichText::new(answer).color(style::MUTED));
-                    }
-                    go = go.or(hit_table(ui, "locate hits", &found.hits));
-                } else {
-                    let count = |n: usize| Summary::new(format!("{n} found"));
-                    let folded = &mut self.settings.folded;
-                    let nearest = Section::new("locate.nearest", "Nearest")
-                        .summary(count(found.nearest.len()));
-                    if style::section(ui, folded, nearest, |_| {}) {
-                        go = go.or(style::section_body(ui, |ui| {
-                            hit_table(ui, "nearest hits", &found.nearest)
-                        }));
-                    }
-                    let gives = Section::new("locate.gives", "/locate gives")
-                        .summary(count(found.hits.len()));
-                    if style::section(ui, folded, gives, |_| {}) {
-                        go = go.or(style::section_body(ui, |ui| {
-                            hit_table(ui, "locate hits", &found.hits)
-                        }));
-                    }
-                }
-                if let Some(note) = &found.note {
-                    style::hint(ui, note);
-                }
-                ui.add_space(4.0);
-                if ui.button("Clear").clicked() {
-                    close = true;
-                }
-            }
-            Some(Err(e)) => {
-                ui.colored_label(style::ERROR, e);
-            }
-            None => {
-                ui.label("Right-click the map to find the nearest structure, feature or biome from there.");
-            }
-        }
-        if let Some([x, z]) = go {
-            self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
-        }
-        if close {
-            self.found = None;
-        }
-    }
-
     /// A section of the side panel, folded as the settings keep it: whether it's open.
     pub(super) fn section(&mut self, ui: &mut egui::Ui, section: Section<'_>) -> bool {
         style::section(ui, &mut self.settings.folded, section, |_| {})
     }
-}
-
-/// A locate answer's hits as a table: where, how far, and whether certain. Returns the block
-/// of the hit clicked, to go to.
-fn hit_table(ui: &mut egui::Ui, id: &str, hits: &[locate::Hit]) -> Option<[i32; 2]> {
-    let mut go = None;
-    egui::Grid::new(id)
-        .num_columns(3)
-        .spacing([12.0, 4.0])
-        .striped(true)
-        .show(ui, |ui| {
-            ui.label(style::label("Where"));
-            ui.label(style::label("Away"));
-            ui.label("");
-            ui.end_row();
-            for hit in hits {
-                let y = hit.y.map_or("~".to_string(), |y| y.to_string());
-                if ui
-                    .selectable_label(false, style::mono(format!("{} {y} {}", hit.x, hit.z)))
-                    .on_hover_text(&hit.what)
-                    .clicked()
-                {
-                    go = Some([hit.x, hit.z]);
-                }
-                ui.label(style::mono(hit.blocks_away.to_string()));
-                Certainty::found(hit.saved, hit.certain).show(ui);
-                ui.end_row();
-            }
-        });
-    go
 }
 
 /// The width kept clear at the panel's right for its scroll bar.

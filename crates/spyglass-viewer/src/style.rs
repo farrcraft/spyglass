@@ -246,7 +246,7 @@ pub fn font(ctx: &egui::Context, style: TextStyle) -> FontId {
 }
 
 /// The label style, by name.
-fn label_style() -> TextStyle {
+pub fn label_style() -> TextStyle {
     TextStyle::Name(LABEL.into())
 }
 

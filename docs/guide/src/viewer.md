@@ -90,9 +90,11 @@ Seed 8675309 in 26.3, the Nether at 1:4 centered on 0, 0, with fortresses and ba
 
 ## Locating
 
-Right-click the map and choose **Nearest structure**, **Nearest feature** or **Nearest biome** to find the nearest one from that spot, as the game's `/locate` command would. The results are pinned on the map and listed in **Find**, under **Nearest**. Click one to go there.
+Open **Find** and choose **Nearest**. Under **Nearest**, choose what to find: a structure (a whole family, such as every kind of village), a feature, a biome, or, with an item to ring in Layers, the containers holding it. **From** is the view's center; **Pick…** and a click on the map finds from that block instead. Then **Find nearest**. While it runs, **Stop** gives up.
 
-The game's `/locate` doesn't always give the nearest structure. When it doesn't, **Nearest** lists both: **/locate gives** with the game's answer, and **Nearest** with the nearest one ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the pins.
+The answer is a numbered list, nearest first, each **Certain** or **Likely**, with matching numbered pins on the map. Click a row to go there. Likely ones nearer than the nearest certain one come first, since one of them may be the game's answer. The game's `/locate` doesn't always give the nearest structure; when it doesn't, a line under the list says where `/locate` goes ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the list and its pins.
+
+The right-click menu's **Nearest structure**, **Nearest feature** and **Nearest biome** find from the block you clicked, the same way.
 
 ## Counting an area
 
@@ -156,7 +158,7 @@ When spyglass has warnings about the world shown, the top bar says how many besi
 
 ## Searching
 
-**Find** has three views, chosen at its top: **Nearest** lists what you [located](#locating), and **In this seed** and **Seeds** search with a query.
+**Find** has three views, chosen at its top: **Nearest** finds the nearest of something ([locating](#locating)), and **In this seed** and **Seeds** search with a query.
 
 ### Seeds
 

@@ -93,6 +93,14 @@ impl Completer {
         }
     }
 
+    /// `game`'s biome tags, without their `#`, once they're gathered; asking starts gathering
+    /// them.
+    pub fn biome_tags(&mut self, ctx: &egui::Context, game: &'static Game) -> &[String] {
+        self.gather(ctx, game);
+        self.ready(game)
+            .map_or(&[], |v| v.tags(spyglass::IdKind::Biome))
+    }
+
     /// `game`'s ids, if they're gathered.
     fn ready(&self, game: &'static Game) -> Option<&Vocabulary> {
         self.vocabulary

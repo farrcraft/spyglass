@@ -154,6 +154,8 @@ Empty states invite the next step: "No markers in this seed yet", **Add at the c
 
 **Count in**: Visible map or Rectangle (Shift-drag on the map, from any panel; the rectangle shows whichever panel is open). **For**: This seed, Pinned, or Results. **What to count**: biomes (at the map's height), the structures on the map, slime chunks, and the largest patches of biomes, chosen as chips. **Detail**: how fine the grid is ("Fine · every 16 blocks"). **Count** is the panel's main action; **Copy command** is in its header. Biome results are bars in each biome's color, with names.
 
+Built: the panel's sections in this order, **Copy command** as the header's **Command**, and the results: biome bars (the largest ten, then **Show all**), structures by name with how many are certain, slime chunks and patches. **What to count** also has **Features on the map** when the map shows features. Turning off **Biomes** only hides them, since the samples are the biomes; turning off structures counts none, though the copied command, which can't ask for none, counts every one. **+ Biome** is a list of the dimension's biomes and the game's biome tags, narrowed by a name, an id or a `#tag` typed in it.
+
 ### World
 
 Always in the rail. With no Minecraft world shown, it invites opening one. With one shown:

@@ -47,6 +47,23 @@ impl App {
 
     /// The open panel's actions, at its header's right, laid out right to left.
     fn header_actions(&mut self, ui: &mut egui::Ui, panel: Panel) {
+        if panel == Panel::Area {
+            let job = self.area_job();
+            let why = job.as_ref().err().map(String::as_str);
+            let copy = style::enabled_or(ui, why, |ui| {
+                ui.add(
+                    egui::Button::image_and_text(
+                        icons::tool(Tool::Copy, 12.0, style::TEXT),
+                        "Command",
+                    )
+                    .small(),
+                )
+                .on_hover_text("Copy the spyglass stats command that gives the same numbers")
+            });
+            if copy.clicked() {
+                self.copy_area_command(ui.ctx());
+            }
+        }
         if panel == Panel::Places {
             let why = self
                 .world

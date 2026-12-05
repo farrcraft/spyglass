@@ -102,7 +102,7 @@ Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Villa
 
 ## Counting an area
 
-**Area** counts what's in the part of the map you see, or in a rectangle you drag with Shift held: each biome's share, the structures by type, and the patches of a biome, such as every mushroom island with its size. It can count the saved seeds or a search's results side by side, and copy the `spyglass stats` command that gives the same numbers. See [What's in an area](area-statistics.md).
+**Area** counts what's in the part of the map you see, or in a rectangle you drag with Shift held: each biome's share, the structures by type, and the patches of a biome, such as every mushroom island with its size. It can count the pinned seeds or a search's results side by side, and copy the `spyglass stats` command that gives the same numbers. See [What's in an area](area-statistics.md).
 
 ## Loot
 

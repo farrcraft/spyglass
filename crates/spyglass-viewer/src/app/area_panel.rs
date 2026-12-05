@@ -1,12 +1,14 @@
-//! The Area tab: each biome's share of the visible map or a Shift-dragged rectangle, its
-//! structures by type, and features, slime chunks and biome patches if asked, for the seed
-//! shown, the saved seeds or a search's results (`docs/specs/area-statistics.md`).
+//! The Area panel: what's in the visible map or a Shift-dragged rectangle (each biome's share,
+//! its structures by type, and features, slime chunks and biome patches if asked) for the seed
+//! shown, the pinned seeds or a search's results (`docs/specs/area-statistics.md`;
+//! `docs/specs/viewer-design.md#area`).
 
 use spyglass::{AreaStatistics, StatsArea, Stop};
 
 use super::*;
+use crate::icons::Tool;
 use crate::stats::{Seeds, StatsJob, area_box};
-use crate::style::{self, Section, Summary};
+use crate::style;
 
 /// A count's answer: each seed's statistics, or why it failed.
 type Counted = Result<Vec<AreaStatistics>, String>;
@@ -14,24 +16,57 @@ type Counted = Result<Vec<AreaStatistics>, String>;
 /// The most rows a table of biomes, starts or seeds shows before "and N more".
 const ROWS_SHOWN: usize = 40;
 
-/// The Area tab's choices, its run and its last answer.
+/// The biomes a count shows until **Show all** is clicked.
+const BIOMES_SHOWN: usize = 10;
+
+/// The steps **Detail** offers after Automatic, finest first, each with its word.
+const DETAILS: [(u32, &str); 7] = [
+    (1, "Every block"),
+    (4, "Very fine"),
+    (8, "Finer"),
+    (16, "Fine"),
+    (32, "Medium"),
+    (64, "Coarse"),
+    (256, "Very coarse"),
+];
+
+/// Where the Area panel counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum CountIn {
+    /// The blocks the map shows.
+    #[default]
+    VisibleMap,
+    /// The rectangle Shift-dragged on the map.
+    Rectangle,
+}
+
+/// The Area panel's choices, its run and its last answer.
 pub(super) struct AreaState {
-    /// The rectangle dragged on the map with Shift held, if any.
+    /// Whether to count the visible map or the rectangle.
+    pub count_in: CountIn,
+    /// The rectangle dragged on the map with Shift held, if any; kept while the visible map
+    /// is counted, for going back to.
     pub rect: Option<StatsArea>,
     /// Where a drag that's drawing the rectangle started.
     pub drag_from: Option<[i32; 2]>,
-    /// Whether the step is the library's choice.
-    pub auto_step: bool,
-    /// The step otherwise.
-    pub step: u32,
-    /// Count only the structures marked in the Layers tab, not every one.
-    pub marked_only: bool,
-    /// Count the features marked in the Layers tab.
+    /// The grid's step, or `None` for the library's choice.
+    pub step: Option<u32>,
+    /// Show the biomes' shares. They're always counted, being the samples themselves.
+    pub biomes: bool,
+    /// Show every biome's share, not only the largest.
+    all_biomes: bool,
+    /// Count the structures the map shows.
+    pub structures: bool,
+    /// Count the features the map shows.
     pub features: bool,
     /// Count slime chunks.
     pub slime: bool,
-    /// Biomes whose patches to find, as typed: ids or `#tags`, separated by commas.
-    pub patches: String,
+    /// Find the largest patches of [`AreaState::patches`].
+    pub patches_on: bool,
+    /// Biome ids and `#tags` whose patches to find.
+    pub patches: Vec<String>,
+    /// What's typed in **+ Biome**'s filter.
+    patch_filter: String,
     /// Which seeds.
     pub seeds: Seeds,
     /// The run, and the stop that ends it.
@@ -43,14 +78,18 @@ pub(super) struct AreaState {
 impl Default for AreaState {
     fn default() -> Self {
         AreaState {
+            count_in: CountIn::VisibleMap,
             rect: None,
             drag_from: None,
-            auto_step: true,
-            step: spyglass::DEFAULT_AREA_STEP,
-            marked_only: false,
+            step: None,
+            biomes: true,
+            all_biomes: false,
+            structures: true,
             features: false,
             slime: false,
-            patches: String::new(),
+            patches_on: false,
+            patches: Vec::new(),
+            patch_filter: String::new(),
             seeds: Seeds::Shown,
             running: None,
             result: None,
@@ -59,23 +98,72 @@ impl Default for AreaState {
 }
 
 impl AreaState {
-    /// Whether a run is going, for the tab's badge.
+    /// Whether a run is going, for the rail's badge.
     pub fn busy(&self) -> bool {
         self.running.is_some()
     }
+
+    /// The rectangle, when it's what's counted.
+    pub fn counted_rect(&self) -> Option<StatsArea> {
+        self.rect.filter(|_| self.count_in == CountIn::Rectangle)
+    }
 }
 
-/// A biome or structure id without the game's namespace, for tables.
-fn short(id: &str) -> &str {
-    id.strip_prefix("minecraft:").unwrap_or(id)
+/// **Detail**'s words for `step`: "Fine · every 16 blocks", or "Automatic".
+fn detail_text(step: Option<u32>) -> String {
+    let Some(step) = step else {
+        return "Automatic".to_string();
+    };
+    let word = DETAILS
+        .iter()
+        .find(|(s, _)| *s == step)
+        .map_or("Custom", |(_, w)| w);
+    match step {
+        1 => word.to_string(),
+        _ => format!("{word} · every {step} blocks"),
+    }
+}
+
+/// A biome or tag's name, as patches and results show it: "Mushroom fields", "#Is ocean".
+fn biome_name(id: &str) -> String {
+    match id.strip_prefix('#') {
+        Some(tag) => format!("#{}", spyglass::display_name(tag)),
+        None => spyglass::display_name(id),
+    }
+}
+
+/// A biome's color, as the map draws it; a tag's is neutral.
+fn biome_color(id: &str) -> Color32 {
+    if id.starts_with('#') {
+        return style::MUTED;
+    }
+    let [r, g, b] = spyglass::biome_colour(id);
+    Color32::from_rgb(r, g, b)
+}
+
+/// A small rounded square in `color`, as biome swatches are drawn.
+fn swatch(ui: &mut egui::Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+    ui.painter().rect_filled(rect, 3.0, color);
+}
+
+/// A label over a group of results, with a note at its right.
+fn results_label(ui: &mut egui::Ui, text: &str, note: &str) {
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(style::label(text));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(note).small().color(style::FAINT));
+        });
+    });
 }
 
 impl App {
-    /// The seeds the Area tab's choice names, or `None` for the seed shown.
+    /// The seeds the Area panel's **For** names, or `None` for the seed shown.
     fn area_seeds(&self) -> Option<Vec<i64>> {
         let mut seeds: Vec<i64> = match self.area.seeds {
             Seeds::Shown => return None,
-            Seeds::Saved => self
+            Seeds::Pinned => self
                 .store
                 .data
                 .worlds
@@ -95,14 +183,26 @@ impl App {
         Some(seeds)
     }
 
-    /// The job the Area tab's choices make now, or why there's none.
-    fn area_job(&self) -> Result<StatsJob, String> {
+    /// The structures the map shows, which **Structures on the map** counts.
+    fn map_structures(&self) -> &[String] {
+        if self.structures_generate() {
+            &self.settings.structures
+        } else {
+            &[]
+        }
+    }
+
+    /// The job the Area panel's choices make now, or why there's none.
+    pub(super) fn area_job(&self) -> Result<StatsJob, String> {
         let (Some(world), Some(shown)) = (self.world, self.shown.as_ref()) else {
             return Err("Open a seed to count what's in an area.".to_string());
         };
-        let area = match self.area.rect {
-            Some(rect) => rect,
-            None => area_box(
+        let area = match self.area.count_in {
+            CountIn::Rectangle => self
+                .area
+                .rect
+                .ok_or("Shift-drag on the map to draw the rectangle.")?,
+            CountIn::VisibleMap => area_box(
                 &visible_area(&self.settings.view, self.map_size)
                     .ok_or("The map has no area yet.")?,
             ),
@@ -110,10 +210,13 @@ impl App {
         let seeds = self.area_seeds();
         if seeds.as_ref().is_some_and(Vec::is_empty) {
             return Err(match self.area.seeds {
-                Seeds::Saved => "No pinned seeds: name a seed in Places to pin it.",
+                Seeds::Pinned => "No pinned seeds: pin one in Places.",
                 _ => "No search results yet: search for seeds in Find.",
             }
             .to_string());
+        }
+        if self.area.patches_on && self.area.patches.is_empty() {
+            return Err("Add a biome whose patches to find, or turn patches off.".to_string());
         }
         let source = match (&self.save, &seeds) {
             (Some(report), None) => Source::Save(report.save.dir.clone()),
@@ -125,14 +228,14 @@ impl App {
         let overworld = world.dimension_kind() == Dimension::Overworld;
         Ok(StatsJob {
             area,
-            step: (!self.area.auto_step).then_some(self.area.step),
+            step: self.area.step,
             surface: self.settings.surface && self.terrain_allowed(),
             y: self.settings.view.y,
-            structures: if self.area.marked_only {
-                self.settings.structures.clone()
+            structures: Some(if self.area.structures {
+                self.map_structures().to_vec()
             } else {
                 Vec::new()
-            },
+            }),
             confirm: self.settings.confirm,
             features: if self.area.features {
                 self.settings.features.clone()
@@ -140,20 +243,24 @@ impl App {
                 Vec::new()
             },
             slime: self.area.slime && overworld,
-            patches: self
-                .area
-                .patches
-                .split(',')
-                .map(str::trim)
-                .filter(|p| !p.is_empty())
-                .map(str::to_string)
-                .collect(),
+            patches: if self.area.patches_on {
+                self.area.patches.clone()
+            } else {
+                Vec::new()
+            },
             source,
             seeds: seeds.unwrap_or_default(),
             dimension: world.dimension_kind(),
             bundles: (self.settings.bundles != Settings::default().bundles)
                 .then(|| self.bundles_dir()),
         })
+    }
+
+    /// Copies the `spyglass stats` command for the panel's choices: its header's action.
+    pub(super) fn copy_area_command(&mut self, ctx: &egui::Context) {
+        if let Ok(job) = self.area_job() {
+            self.copy_stats_command(ctx, &job);
+        }
     }
 
     /// Starts counting `job`, stopping a count already going.
@@ -216,147 +323,59 @@ impl App {
         }
     }
 
+    /// The Area panel: **Count in**, **For**, **What to count** with **Detail**, **Count**,
+    /// then the last count's answer. **Copy command** is in the panel's header.
     pub(super) fn area_tab(&mut self, ui: &mut egui::Ui) {
-        let folded = &mut self.settings.folded;
-        let area_summary = match self.area.rect {
-            Some(_) => Summary::new("rectangle"),
-            None => Summary::new("visible map"),
-        };
-        if style::section(
-            ui,
-            folded,
-            Section::new("area.area", "Area").summary(area_summary),
-            |_| {},
-        ) {
-            style::section_body(ui, |ui| {
-                match self.area.rect {
-                    Some(StatsArea::Box { min, max }) => {
-                        ui.label(format!("{} {} to {} {}", min[0], min[1], max[0], max[1]));
-                        if ui.button("Use the visible map").clicked() {
-                            self.area.rect = None;
-                        }
-                    }
-                    _ => {
-                        ui.label("The visible map.");
-                    }
-                }
-                style::hint(ui, "Shift-drag on the map to count a rectangle instead.");
-            });
-        }
-        let folded = &mut self.settings.folded;
-        if style::section(
-            ui,
-            folded,
-            Section::new("area.count", "Count").summary(Summary::new(if self.area.auto_step {
-                "step automatic".to_string()
-            } else {
-                format!("step {}", self.area.step)
-            })),
-            |_| {},
-        ) {
-            style::section_body(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.area.auto_step, "Automatic step");
-                    let why = self.area.auto_step.then_some("Automatic step is on");
-                    style::enabled_or(ui, why, |ui| {
-                        ui.add(
-                            egui::DragValue::new(&mut self.area.step)
-                                .range(1..=spyglass::MAX_AREA_STEP)
-                                .suffix(" blocks"),
-                        )
-                    });
-                });
-                let height = if self.settings.surface && self.terrain_allowed() {
-                    "Biomes at the surface, as the map draws them.".to_string()
-                } else {
-                    format!(
-                        "Biomes at y {}, as the map draws them.",
-                        self.settings.view.y
-                    )
-                };
-                style::hint(ui, &height);
-                ui.checkbox(
-                    &mut self.area.marked_only,
-                    "Only the structures marked in Layers",
-                );
-                ui.checkbox(&mut self.area.features, "The features marked in Layers")
-                    .on_hover_text("Each chunk they could be in is placed, which takes a while.");
-                if self.world.map(World::dimension_kind) == Some(Dimension::Overworld) {
-                    ui.checkbox(&mut self.area.slime, "Slime chunks");
-                }
-                ui.label("Patches of");
-                ui.add(
-                    style::text_box(&mut self.area.patches)
-                        .hint_text("minecraft:mushroom_fields, #minecraft:is_ocean"),
-                );
-            });
-        }
-        let saved = self
-            .store
-            .data
-            .worlds
-            .iter()
-            .filter(|w| w.name.is_some())
-            .count();
-        let results = self
-            .search_run
-            .as_ref()
-            .and_then(|r| r.outcome.as_ref()?.as_ref().ok())
-            .map_or(0, |o| o.hits.len());
-        let saved = format!("Saved seeds ({saved})");
-        let results = format!("Search results ({results})");
-        if let Some(picked) = style::segmented(
-            ui,
-            self.area.seeds,
-            &[
-                (Seeds::Shown, "This seed"),
-                (Seeds::Saved, &saved),
-                (Seeds::Results, &results),
-            ],
-        ) {
-            self.area.seeds = picked;
-        }
-        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
+        self.count_in(ui);
+        ui.add_space(8.0);
+        self.count_for(ui);
+        ui.add_space(8.0);
+        self.what_to_count(ui);
+        ui.add_space(10.0);
+
         let job = self.area_job();
-        let why = job.as_ref().err().map(String::as_str);
-        ui.horizontal(|ui| {
-            let count_why = if self.area.running.is_some() {
-                Some("Counting already: stop it first")
-            } else {
-                why
-            };
-            if style::enabled_or(ui, count_why, |ui| {
-                ui.add(style::button("Count", style::ButtonKind::Primary))
-            })
-            .clicked()
-                && let Ok(job) = &job
-            {
-                self.start_area(ui.ctx(), job.clone());
-            }
-            if style::enabled_or(ui, why, |ui| ui.button("Copy command"))
-                .on_hover_text("The spyglass stats command that gives the same numbers")
-                .clicked()
-                && let Ok(job) = &job
-            {
-                self.copy_stats_command(ui.ctx(), job);
-            }
+        let why = if self.area.running.is_some() {
+            Some("Counting already: stop it first.")
+        } else {
+            job.as_ref().err().map(String::as_str)
+        };
+        let count = style::enabled_or(ui, why, |ui| {
+            ui.add_sized(
+                [ui.available_width(), 30.0],
+                style::button("Count", style::ButtonKind::Primary),
+            )
         });
-        if self.area.running.is_some() && style::progress(ui, None, "Counting…", true) {
-            self.stop_area();
+        if count.clicked()
+            && let Ok(job) = &job
+        {
+            self.start_area(ui.ctx(), job.clone());
         }
-        if let Err(why) = &job {
-            style::hint(ui, why);
+        if self.area.running.is_some() {
+            if style::progress(ui, None, "Counting…", true) {
+                self.stop_area();
+            }
+        } else {
+            style::reason(ui, why);
         }
-        ui.add_space(6.0);
+
         let (go, open) = match &self.area.result {
             Some((_, Err(e))) => {
+                ui.add_space(6.0);
                 ui.colored_label(style::ERROR, e);
                 (None, None)
             }
-            Some((_, Ok(results))) => match &results[..] {
-                [one] => (one_seed(ui, &mut self.settings.folded, one), None),
-                many => (None, many_seeds(ui, many)),
-            },
+            Some((_, Ok(results))) => {
+                ui.add_space(6.0);
+                ui.separator();
+                match &results[..] {
+                    [one] => {
+                        let biomes = self.area.biomes.then_some(&mut self.area.all_biomes);
+                        (one_seed(ui, biomes, one), None)
+                    }
+                    many => (None, many_seeds(ui, many)),
+                }
+            }
             None => (None, None),
         };
         if let Some([x, z]) = go {
@@ -369,151 +388,475 @@ impl App {
             self.apply_seed();
         }
     }
+
+    /// **Count in**: the visible map or the rectangle, and the rectangle's corners and size.
+    fn count_in(&mut self, ui: &mut egui::Ui) {
+        ui.label(style::label("Count in"));
+        if let Some(picked) = style::segmented(
+            ui,
+            self.area.count_in,
+            &[
+                (CountIn::VisibleMap, "Visible map"),
+                (CountIn::Rectangle, "Rectangle"),
+            ],
+        ) {
+            self.area.count_in = picked;
+        }
+        match (self.area.count_in, self.area.rect) {
+            (CountIn::Rectangle, Some(StatsArea::Box { min, max })) => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        style::mono(format!("{} {} → {} {}", min[0], min[1], max[0], max[1]))
+                            .color(style::MUTED),
+                    );
+                    let side = |d: usize| {
+                        style::thousands((i64::from(max[d]) - i64::from(min[d]) + 1) as u64)
+                    };
+                    ui.label(
+                        egui::RichText::new(format!("· {} × {} blocks", side(0), side(1)))
+                            .small()
+                            .color(style::FAINT),
+                    );
+                });
+                style::hint(ui, "Shift-drag on the map to redraw it.");
+            }
+            (CountIn::Rectangle, _) => style::hint(ui, "Shift-drag on the map to draw it."),
+            (CountIn::VisibleMap, _) => {
+                style::hint(
+                    ui,
+                    "What the map shows now. Shift-drag to count a rectangle.",
+                );
+            }
+        }
+    }
+
+    /// **For**: this seed, the pinned seeds or the search's results, each with how many.
+    fn count_for(&mut self, ui: &mut egui::Ui) {
+        ui.label(style::label("For"));
+        let pinned = self
+            .store
+            .data
+            .worlds
+            .iter()
+            .filter(|w| w.name.is_some())
+            .count();
+        let results = self
+            .search_run
+            .as_ref()
+            .and_then(|r| r.outcome.as_ref()?.as_ref().ok())
+            .map_or(0, |o| o.hits.len());
+        let pinned = format!("Pinned · {pinned}");
+        let results = format!("Results · {results}");
+        if let Some(picked) = style::segmented(
+            ui,
+            self.area.seeds,
+            &[
+                (Seeds::Shown, "This seed"),
+                (Seeds::Pinned, &pinned),
+                (Seeds::Results, &results),
+            ],
+        ) {
+            self.area.seeds = picked;
+        }
+    }
+
+    /// **What to count**: biomes, the map's structures (and features, when it shows some),
+    /// slime chunks, the largest patches of chosen biomes, and **Detail**.
+    fn what_to_count(&mut self, ui: &mut egui::Ui) {
+        ui.label(style::label("What to count"));
+        let height = if self.settings.surface && self.terrain_allowed() {
+            "at the surface".to_string()
+        } else {
+            format!("at y {}", self.settings.view.y)
+        };
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.area.biomes, "Biomes");
+            ui.label(egui::RichText::new(height).small().color(style::FAINT));
+        })
+        .response
+        .on_hover_text("Each biome's share, as the map draws it at this height");
+
+        let structures = self.map_structures().to_vec();
+        let why = structures
+            .is_empty()
+            .then_some("The map shows no structures: choose some in Layers.");
+        let mut on = self.area.structures && why.is_none();
+        ui.horizontal(|ui| {
+            if style::add_or(
+                ui,
+                why,
+                egui::Checkbox::new(&mut on, "Structures on the map"),
+            )
+            .changed()
+            {
+                self.area.structures = on;
+            }
+            self.structure_icons(ui, &structures);
+        });
+
+        if !self.settings.features.is_empty() {
+            ui.checkbox(&mut self.area.features, "Features on the map")
+                .on_hover_text("Each chunk they could be in is placed, which takes a while.");
+        }
+        if self.world.map(World::dimension_kind) == Some(Dimension::Overworld) {
+            ui.checkbox(&mut self.area.slime, "Slime chunks");
+        }
+        ui.checkbox(&mut self.area.patches_on, "Largest patches of");
+        if self.area.patches_on {
+            ui.indent("area.patches", |ui| self.patch_chips(ui));
+        }
+
+        ui.horizontal(|ui| {
+            ui.label("Detail");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                egui::ComboBox::from_id_salt("area.detail")
+                    .width(180.0)
+                    .selected_text(detail_text(self.area.step))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.area.step, None, "Automatic")
+                            .on_hover_text(
+                                "Every 16 blocks, or coarser until the area fits the limit",
+                            );
+                        for (step, _) in DETAILS {
+                            ui.selectable_value(
+                                &mut self.area.step,
+                                Some(step),
+                                detail_text(Some(step)),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text("How far apart the samples are: finer is slower");
+            });
+        });
+    }
+
+    /// The icons of the first few structure families in `ids`, as the map draws them.
+    fn structure_icons(&self, ui: &mut egui::Ui, ids: &[String]) {
+        let Some(world) = self.world else {
+            return;
+        };
+        let mut families = Vec::new();
+        for id in ids {
+            let family = icons::family_name(id);
+            if !families.iter().any(|(f, _)| *f == family) {
+                families.push((family, id.as_str()));
+            }
+        }
+        let chosen = self.icons.chosen(&self.settings.icon_set);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            if families.len() > 3 {
+                ui.label(
+                    egui::RichText::new(format!("+{}", families.len() - 3))
+                        .small()
+                        .color(style::FAINT),
+                );
+            }
+            for (family, id) in families.iter().take(3).rev() {
+                let set = world.structure_set(id).unwrap_or_default();
+                map_icons::show(ui, chosen.structure(id, set), set, 1, 1.0).on_hover_text(family);
+            }
+        });
+    }
+
+    /// The biomes whose patches to find, as chips that × removes, then **+ Biome**.
+    fn patch_chips(&mut self, ui: &mut egui::Ui) {
+        let mut remove = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+            for (i, id) in self.area.patches.iter().enumerate() {
+                egui::Frame::new()
+                    .fill(style::RAISED)
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin {
+                        left: 8,
+                        right: 4,
+                        top: 2,
+                        bottom: 2,
+                    })
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        swatch(ui, biome_color(id));
+                        ui.label(egui::RichText::new(biome_name(id)).small())
+                            .on_hover_text(id);
+                        if style::icon_button(ui, Tool::Close, 16.0, "Remove").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+            }
+            self.add_patch_menu(ui);
+        });
+        if let Some(i) = remove {
+            self.area.patches.remove(i);
+        }
+    }
+
+    /// **+ Biome**: a filter, typed as a name, an id or a `#tag`, over the dimension's biomes
+    /// and the game's biome tags. Enter takes the first that fits, or what's typed as it is.
+    fn add_patch_menu(&mut self, ui: &mut egui::Ui) {
+        let (Some(world), Some(game)) = (self.world, self.game) else {
+            return;
+        };
+        let tags = self.completer.biome_tags(ui.ctx(), game).to_vec();
+        let mut picked = None;
+        ui.menu_button("+ Biome", |ui| {
+            let filter = ui.add(
+                style::text_box(&mut self.area.patch_filter)
+                    .hint_text("Name, id or #tag")
+                    .desired_width(240.0),
+            );
+            filter.request_focus();
+            let typed = self.area.patch_filter.trim().to_lowercase();
+            let fits = |name: &str, id: &str| {
+                typed.is_empty()
+                    || name.to_lowercase().contains(&typed)
+                    || id.contains(typed.trim_start_matches('#'))
+            };
+            let mut biomes: Vec<String> = world.biomes().to_vec();
+            biomes.sort_unstable_by_key(|id| spyglass::display_name(id));
+            let choices: Vec<(&str, String)> = biomes
+                .into_iter()
+                .filter(|id| !typed.starts_with('#') && fits(&biome_name(id), id))
+                .map(|id| ("Biomes", id))
+                .chain(
+                    tags.iter()
+                        .map(|tag| format!("#{tag}"))
+                        .filter(|tag| fits(&biome_name(tag), tag))
+                        .map(|tag| ("Tags", tag)),
+                )
+                .filter(|(_, id)| !self.area.patches.contains(id))
+                .collect();
+            if ui.input(|i| i.key_pressed(Key::Enter)) {
+                picked = choices
+                    .first()
+                    .map(|(_, id)| id.clone())
+                    .or_else(|| (!typed.is_empty()).then(|| typed.clone()));
+                ui.close();
+            }
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    let mut group = "";
+                    for (heading, id) in &choices {
+                        if *heading != group {
+                            style::heading(ui, heading);
+                            group = heading;
+                        }
+                        let row = ui
+                            .horizontal(|ui| {
+                                swatch(ui, biome_color(id));
+                                ui.selectable_label(false, biome_name(id))
+                            })
+                            .inner
+                            .on_hover_text(id);
+                        if row.clicked() {
+                            picked = Some(id.clone());
+                            ui.close();
+                        }
+                    }
+                    if choices.is_empty() {
+                        ui.label(
+                            egui::RichText::new("Nothing fits: Enter adds it as typed.")
+                                .color(style::MUTED),
+                        );
+                    }
+                });
+        });
+        if let Some(id) = picked {
+            self.area.patches.push(id);
+            self.area.patch_filter.clear();
+        }
+    }
 }
 
-/// One seed's statistics: biomes, structures, features, slime chunks and patches. Returns a
-/// block to center the map on, when a row is clicked.
+/// One seed's statistics: biomes as bars in their colors, structures with how sure they are,
+/// features, slime chunks and patches. Returns a block to center the map on, when a row is
+/// clicked.
+/// `biomes`, when they're shown, is whether all of them are.
 fn one_seed(
     ui: &mut egui::Ui,
-    folded: &mut BTreeSet<String>,
+    biomes: Option<&mut bool>,
     stats: &AreaStatistics,
 ) -> Option<[i32; 2]> {
     let mut go = None;
-    let height = match stats.biome_height {
-        spyglass::BiomeHeight::At(y) => format!("y {y}"),
-        _ => "the surface".to_string(),
-    };
     style::hint(
         ui,
         &format!(
-            "Seed {}: {} samples, step {}, at {height}.",
-            stats.seed, stats.samples, stats.step
+            "Seed {}, every {} blocks.",
+            stats.seed,
+            style::thousands(u64::from(stats.step))
         ),
     );
-    let biomes = Section::new("area.biomes", "Biomes")
-        .summary(Summary::new(format!("{}", stats.biomes.len())));
-    if style::section(ui, folded, biomes, |_| {}) {
-        style::section_body(ui, |ui| {
-            egui::Grid::new("area biomes")
-                .num_columns(2)
-                .striped(true)
-                .show(ui, |ui| {
-                    for b in stats
-                        .biomes
-                        .iter()
-                        .filter(|b| b.samples > 0)
-                        .take(ROWS_SHOWN)
-                    {
-                        ui.horizontal(|ui| {
-                            let [r, g, bl] = spyglass::biome_colour(&b.biome);
-                            let (swatch, _) =
-                                ui.allocate_exact_size(egui::vec2(9.0, 9.0), Sense::hover());
-                            ui.painter()
-                                .rect_filled(swatch, 2.0, Color32::from_rgb(r, g, bl));
-                            ui.label(short(&b.biome));
-                        });
-                        // A share with tied samples is Likely; how many are is in its hover.
-                        let tied = b.samples - b.certain;
-                        let share = percent(b.samples, stats.samples);
-                        ui.horizontal(|ui| {
-                            ui.label(style::mono(share)).on_hover_text(format!(
-                                "{} samples, {tied} tied; one of the candidates in {}",
-                                b.samples, b.possible
-                            ));
-                            if tied > 0 {
-                                Certainty::Likely.show_mark(ui);
-                            }
-                        });
-                        ui.end_row();
-                    }
-                });
-            if stats.biomes.iter().any(|b| b.certain < b.samples) {
-                style::hint(
-                    ui,
-                    "Shares marked Likely have tied samples: the game may give another biome \
-                     there.",
-                );
-            }
-        });
+    if let Some(all) = biomes {
+        results_label(
+            ui,
+            "Biomes",
+            &format!("{} samples", style::thousands(stats.samples)),
+        );
+        biome_bars(ui, stats, all);
     }
-    let total: usize = stats.structures.iter().map(|c| c.starts.len()).sum();
-    let structures =
-        Section::new("area.structures", "Structures").summary(Summary::new(total.to_string()));
-    if style::section(ui, folded, structures, |_| {}) {
-        style::section_body(ui, |ui| {
-            if stats.structures.is_empty() {
-                ui.label("None in the area.");
-            }
-            // A row each, count first, the name cut to the panel's width rather than widening it.
-            for count in &stats.structures {
-                let text = if count.certain == count.starts.len() {
-                    format!("{:>4}  {}", count.starts.len(), short(&count.structure))
-                } else {
-                    format!(
-                        "{:>4}  {} ({} certain)",
-                        count.starts.len(),
-                        short(&count.structure),
-                        count.certain
-                    )
-                };
-                let row = ui
-                    .add(
-                        egui::Label::new(style::mono(text).color(style::ACCENT))
+    if let Some(structures) = (!stats.structures.is_empty()).then_some(&stats.structures) {
+        results_label(ui, "Structures", "click to go");
+        for count in structures.iter().take(ROWS_SHOWN) {
+            let row = ui
+                .horizontal(|ui| {
+                    ui.set_min_height(22.0);
+                    let name = ui.add(
+                        egui::Label::new(spyglass::display_name(&count.structure))
                             .truncate()
                             .sense(Sense::click()),
-                    )
-                    .on_hover_text(format!("{}: go to the first", count.structure));
-                if row.clicked()
-                    && let Some(start) = count.starts.first()
-                {
-                    go = Some([start.position[0], start.position[2]]);
-                }
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let total = count.starts.len();
+                        let (certainty, text) = if count.certain == total {
+                            (Certainty::Certain, format!("{total} certain"))
+                        } else {
+                            (
+                                Certainty::Likely,
+                                format!("{} likely", total - count.certain),
+                            )
+                        };
+                        ui.label(style::mark(text).color(certainty.color()))
+                            .on_hover_text(certainty.explanation());
+                        certainty.show_mark(ui);
+                        ui.label(style::mono(total.to_string()));
+                    });
+                    name
+                })
+                .inner
+                .on_hover_text(format!("{}: go to the first", count.structure));
+            if row.clicked()
+                && let Some(start) = count.starts.first()
+            {
+                go = Some([start.position[0], start.position[2]]);
             }
-        });
+        }
     }
-    for feature in &stats.features {
-        ui.label(format!(
-            "{}: {}",
-            short(&feature.feature),
-            feature.found.len()
-        ));
-    }
-    if let Some(slime) = &stats.slime_chunks {
-        ui.label(format!("Slime chunks: {}", slime.len()));
-    }
-    for list in &stats.patches {
-        let patches = Section::new("area.patches", "Patches").summary(Summary::new(format!(
-            "{} {}",
-            list.patches.len(),
-            short(&list.biome)
-        )));
-        if style::section(ui, folded, patches, |_| {}) {
-            style::section_body(ui, |ui| {
-                if list.patches.is_empty() {
-                    ui.label(format!("No {} in the area.", short(&list.biome)));
-                }
-                for (n, p) in list.patches.iter().take(ROWS_SHOWN).enumerate() {
-                    let text = format!(
-                        "{}. {} blocks, center {} {}{}",
-                        n + 1,
-                        p.blocks,
-                        p.centre[0],
-                        p.centre[1],
-                        if p.at_edge { ", at the edge" } else { "" }
-                    );
-                    let row = ui.add(
-                        egui::Label::new(egui::RichText::new(text).color(style::ACCENT))
-                            .wrap()
-                            .sense(Sense::click()),
-                    );
-                    if row.on_hover_text("Go to its center").clicked() {
-                        go = Some(p.centre);
-                    }
-                }
+    if !stats.features.is_empty() {
+        results_label(ui, "Features", "");
+        for feature in &stats.features {
+            ui.horizontal(|ui| {
+                ui.label(icons::feature_name(&feature.feature));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(style::mono(feature.found.len().to_string()));
+                });
             });
         }
     }
+    if let Some(slime) = &stats.slime_chunks {
+        results_label(ui, "Slime chunks", "");
+        ui.label(style::mono(style::thousands(slime.len() as u64)));
+    }
+    for list in &stats.patches {
+        results_label(
+            ui,
+            &format!("Patches of {}", biome_name(&list.biome)),
+            "click to go",
+        );
+        if list.patches.is_empty() {
+            ui.label(egui::RichText::new("None in the area.").color(style::MUTED));
+        }
+        for p in list.patches.iter().take(ROWS_SHOWN) {
+            let row = ui
+                .horizontal(|ui| {
+                    let blocks = ui.add(
+                        egui::Label::new(style::mono(format!(
+                            "{} blocks",
+                            style::thousands(p.blocks)
+                        )))
+                        .sense(Sense::click()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if p.at_edge {
+                            ui.label(
+                                egui::RichText::new("at the edge")
+                                    .small()
+                                    .color(style::FAINT),
+                            )
+                            .on_hover_text("It may go on past the area");
+                        }
+                        ui.label(
+                            style::mono(format!("{} {}", p.centre[0], p.centre[1]))
+                                .color(style::MUTED),
+                        );
+                    });
+                    blocks
+                })
+                .inner;
+            if row.on_hover_text("Go to its center").clicked() {
+                go = Some(p.centre);
+            }
+        }
+    }
     go
+}
+
+/// Each biome's share as a bar in its color, the largest filling the row: the first few, or
+/// `all` of them.
+fn biome_bars(ui: &mut egui::Ui, stats: &AreaStatistics, all: &mut bool) {
+    let present = stats.biomes.iter().filter(|b| b.samples > 0).count();
+    let shown: Vec<_> = stats
+        .biomes
+        .iter()
+        .filter(|b| b.samples > 0)
+        .take(if *all { ROWS_SHOWN } else { BIOMES_SHOWN })
+        .collect();
+    let largest = shown.iter().map(|b| b.samples).max().unwrap_or(1).max(1);
+    for b in &shown {
+        let color = biome_color(&b.biome);
+        ui.horizontal(|ui| {
+            ui.set_min_height(22.0);
+            swatch(ui, color);
+            ui.allocate_ui_with_layout(
+                egui::vec2(104.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(104.0);
+                    ui.add(egui::Label::new(spyglass::display_name(&b.biome)).truncate());
+                },
+            );
+            let tied = b.samples - b.certain;
+            let share = percent(b.samples, stats.samples);
+            let bar_width = (ui.available_width() - 66.0).max(20.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(bar_width, 8.0), Sense::hover());
+            ui.painter().rect_filled(rect, 4.0, style::RAISED);
+            let filled = rect.width() * b.samples as f32 / largest as f32;
+            ui.painter().rect_filled(
+                Rect::from_min_size(rect.min, egui::vec2(filled, rect.height())),
+                4.0,
+                color,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(style::mono(share).color(style::MUTED))
+                    .on_hover_text(format!(
+                        "{} samples, {tied} tied; one of the candidates in {}",
+                        style::thousands(b.samples),
+                        style::thousands(b.possible)
+                    ));
+                if tied > 0 {
+                    Certainty::Likely.show_mark(ui);
+                }
+            });
+        });
+    }
+    if present > BIOMES_SHOWN {
+        let text = if *all {
+            "Show fewer".to_string()
+        } else {
+            format!("Show all {present}")
+        };
+        if ui.link(egui::RichText::new(text).small()).clicked() {
+            *all = !*all;
+        }
+    }
+    if stats.biomes.iter().any(|b| b.certain < b.samples) {
+        style::hint(
+            ui,
+            "Shares marked Likely have tied samples: the game may give another biome there.",
+        );
+    }
 }
 
 /// Many seeds' statistics, a row each. Returns a seed to open, when one is clicked.
@@ -523,9 +866,9 @@ fn many_seeds(ui: &mut egui::Ui, results: &[AreaStatistics]) -> Option<i64> {
         .num_columns(3)
         .striped(true)
         .show(ui, |ui| {
-            ui.label(style::strong("Seed"));
-            ui.label(style::strong("Largest biome"));
-            ui.label(style::strong("Structures"));
+            ui.label(style::label("Seed"));
+            ui.label(style::label("Largest biome"));
+            ui.label(style::label("Structures"));
             ui.end_row();
             for stats in results.iter().take(ROWS_SHOWN) {
                 if ui
@@ -536,18 +879,25 @@ fn many_seeds(ui: &mut egui::Ui, results: &[AreaStatistics]) -> Option<i64> {
                     open = Some(stats.seed);
                 }
                 match stats.biomes.first() {
-                    Some(b) => ui.label(format!(
-                        "{} {}",
-                        short(&b.biome),
-                        percent(b.samples, stats.samples)
-                    )),
-                    None => ui.label(""),
+                    Some(b) => ui.horizontal(|ui| {
+                        swatch(ui, biome_color(&b.biome));
+                        ui.label(format!(
+                            "{} {}",
+                            spyglass::display_name(&b.biome),
+                            percent(b.samples, stats.samples)
+                        ));
+                    }),
+                    None => ui.horizontal(|_| {}),
                 };
                 let total: usize = stats.structures.iter().map(|c| c.starts.len()).sum();
                 let mut text = total.to_string();
                 for list in &stats.patches {
                     if let Some(p) = list.patches.first() {
-                        text += &format!(", {} {} blocks", short(&list.biome), p.blocks);
+                        text += &format!(
+                            ", {} {} blocks",
+                            biome_name(&list.biome),
+                            style::thousands(p.blocks)
+                        );
                     }
                 }
                 ui.label(text);
@@ -570,4 +920,37 @@ fn many_seeds(ui: &mut egui::Ui, results: &[AreaStatistics]) -> Option<i64> {
 fn percent(n: u64, total: u64) -> String {
     let tenths = 1000 * u128::from(n) / u128::from(total.max(1));
     format!("{}.{}%", tenths / 10, tenths % 10)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detail_says_how_fine() {
+        assert_eq!(detail_text(None), "Automatic");
+        assert_eq!(detail_text(Some(16)), "Fine · every 16 blocks");
+        assert_eq!(detail_text(Some(1)), "Every block");
+        assert_eq!(detail_text(Some(48)), "Custom · every 48 blocks");
+    }
+
+    #[test]
+    fn patches_show_names() {
+        assert_eq!(biome_name("minecraft:mushroom_fields"), "Mushroom fields");
+        assert_eq!(biome_name("#minecraft:is_ocean"), "#Is ocean");
+    }
+
+    #[test]
+    fn the_rectangle_counts_only_when_chosen() {
+        let mut area = AreaState {
+            rect: Some(StatsArea::Box {
+                min: [0, 0],
+                max: [9, 9],
+            }),
+            ..AreaState::default()
+        };
+        assert_eq!(area.counted_rect(), None);
+        area.count_in = CountIn::Rectangle;
+        assert_eq!(area.counted_rect(), area.rect);
+    }
 }

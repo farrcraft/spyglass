@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
+use super::area_panel::CountIn;
 use super::places_panel::MenuTarget;
 use super::search_panel::{Of, Opened};
 use super::*;
@@ -200,6 +201,7 @@ impl App {
             if let Some(p) = response.interact_pointer_pos() {
                 let to = block(&self.settings.view, p);
                 self.area.rect = Some(crate::stats::dragged_box(from, to));
+                self.area.count_in = CountIn::Rectangle;
             }
             if !response.dragged() {
                 self.area.drag_from = None;
@@ -623,7 +625,7 @@ impl App {
     /// Area's rectangle, while Area is open.
     fn draw_area_rect(&self, canvas: &Canvas<'_>, frame: &Frame) {
         let (true, Some(spyglass::StatsArea::Box { min, max })) =
-            (self.area_open(), self.area.rect)
+            (self.area_open(), self.area.counted_rect())
         else {
             return;
         };

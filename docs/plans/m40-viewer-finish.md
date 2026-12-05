@@ -89,7 +89,7 @@ Line numbers are as of 83b9db5.
 - [x] P5, P6: Seeds results aligned; the zero scores explained or replaced.
 - [x] P7: the rail's running badge clear of the icon.
 - [x] P8: the world switcher's headings aligned; Copy inside the seed field.
-- [ ] P9: M on + Marker; the pinned card compared.
+- [x] P9: M on + Marker; the pinned card compared.
 - [x] P10: Area's hint, Detail row and biome chips.
 - [x] P11: World's header line, the height card in the End, the player marker and Generated legend.
 - [x] P12: Game versions' warning made calm.
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: P9 done. The pinned card had Unpin and Forget… stacked at the right and its seed line in the small proportional font (`.small()` replaces mono); both buttons now sit on the name's row, the seed line is mono, and the mockup's help line is under it.
 - 2026-12-05: P1 to P4 and M3 done. The picker is a painted field (`style::paint_field`) with the icon inside, opening `Popup::menu` at its width; From is a field with the `center` crosshair, its coordinates alone when the words don't fit. Rows are painted in four columns; the chosen row is kept by its block, so a new find never inherits it, and tints `ACCENT_SOFT`. Pins are dark numbered circles on a stem, amber when chosen; with amber taken by the choice, certainty is the outline, solid or dashed as in the legend's key. The /locate answer is a card with the `command` icon, both icons already drawn and unused.
 - 2026-12-05: P5, P6 done. Each seed row is painted: rank, seed and score in one font on one centered line, the seed left-aligned. The zeros are real: a live hit is scored, and 0 is a seed meeting every required line and no preferred one (search spec, Scoring). They show as a dash, said on hover; with no score above 0 the score column and bars go.
 - 2026-12-05: P11 done. Neither the player marker nor a Generated legend existed: both are added, the legend's colors from the library (`generated_colours`). The header drops the version when the launcher names it and truncates; the seed already had its row with Copy. The certainty key shows only with structure rows.

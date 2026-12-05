@@ -698,6 +698,10 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.add(icons::tool(Tool::Pin, 15.0, style::ACCENT));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            forget = ui
+                                .add(style::small_button("Forget…", style::ButtonKind::Ghost))
+                                .on_hover_text("Remove it, its markers and done places")
+                                .clicked();
                             unpin = ui
                                 .add(style::small_button("Unpin", style::ButtonKind::Ghost))
                                 .on_hover_text("Its markers stay; it moves to recent")
@@ -717,15 +721,11 @@ impl App {
                             }
                         });
                     });
-                    ui.horizontal(|ui| {
-                        ui.label(style::mono(&detail).small().color(style::FAINT));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            forget = ui
-                                .add(style::small_button("Forget…", style::ButtonKind::Ghost))
-                                .on_hover_text("Remove it, its markers and done places")
-                                .clicked();
-                        });
-                    });
+                    ui.label(style::mono(&detail).color(style::FAINT));
+                    style::help(
+                        ui,
+                        "Pinned seeds wait in the world switcher, with their markers.",
+                    );
                 }
                 None => {
                     ui.horizontal(|ui| {
@@ -751,7 +751,7 @@ impl App {
                             }));
                         }
                     });
-                    ui.label(style::mono(&detail).small().color(style::FAINT));
+                    ui.label(style::mono(&detail).color(style::FAINT));
                 }
             }
         });

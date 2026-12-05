@@ -27,7 +27,7 @@ All in `spyglass-viewer`; exports are untouched ([ADR 0044](../../adr/0044-the-v
 - [x] `icon_set.rs`: the reader, limits, problems, and lookup with fallback.
 - [x] Textures for PNG icons with nearest filtering at whole scales; SVG icons through the existing loader.
 - [x] Classic as a set.
-- [x] Every structure and feature drawing goes through the chosen set: map markers, legend, Layers rows, Places, hover card. Locate results show no icons today; Find's lists get them with [m39-layers-and-find](../m39-layers-and-find.md).
+- [x] Every structure and feature drawing goes through the chosen set: map markers, legend, Layers rows, Places, hover card. Locate results show no icons today; Find's lists get them with [m39-layers-and-find](m39-layers-and-find.md).
 - [x] The state overlays (Likely, In your world, Done, hover) drawn over any icon.
 - [x] The icon sets folder, Reload, and the Appearance section with previews and coverage.
 - [x] The setting, kept with the other settings; Pixel the default.

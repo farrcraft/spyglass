@@ -85,11 +85,14 @@ impl App {
                 .is_none()
                 .then_some("Open a seed or a Minecraft world first");
             let add = style::enabled_or(ui, why, |ui| {
-                ui.add(style::small_icon_text_button(
-                    Tool::Plus,
-                    "Marker",
-                    style::ButtonKind::Secondary,
-                ))
+                ui.add(
+                    style::small_icon_text_button(
+                        Tool::Plus,
+                        "Marker",
+                        style::ButtonKind::Secondary,
+                    )
+                    .keycap("M"),
+                )
                 .on_hover_text("Add a marker at the map's center, or press M over the map")
             });
             if add.clicked() {

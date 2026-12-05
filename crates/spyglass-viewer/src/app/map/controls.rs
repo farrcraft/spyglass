@@ -262,9 +262,10 @@ impl App {
             } else {
                 0.0
             };
+        let key = certainty_key(&painter, &font);
         let size = Vec2::new(
-            width + 2.0 * pad,
-            row_height * rows.len() as f32 + 2.0 * pad - 6.0,
+            width.max(key.width) + 2.0 * pad,
+            row_height * rows.len() as f32 + 2.0 * pad - 6.0 + KEY_HEIGHT,
         );
         let mut frame = Rect::from_min_size(rect.right_bottom() - Vec2::splat(12.0) - size, size);
         if frame.top() < column.bottom() + 8.0 {
@@ -332,6 +333,12 @@ impl App {
                 painter.galley(at, count, style::MUTED);
             }
         }
+        let key_top = frame.bottom() - pad + 6.0 - KEY_HEIGHT;
+        key.paint(
+            &painter,
+            Pos2::new(frame.left() + pad, key_top),
+            frame.width() - 2.0 * pad,
+        );
         if let Some(i) = toggled {
             let row = &rows[i];
             let (ids, hidden) = (row.ids.clone(), row.hidden);
@@ -666,6 +673,88 @@ pub(super) fn bar_length(scale: u32, max: f32) -> (u32, f32) {
         step = next;
     }
     (best, best as f32 / scale as f32)
+}
+
+/// The certainty key's height under the legend's rows: its rule, and the line of marks.
+const KEY_HEIGHT: f32 = 26.0;
+
+/// The certainty key under the legend (the viewer design's Map): Certain as a filled dot,
+/// Likely as a dashed ring, each in its color, as markers on the map show them.
+struct CertaintyKey {
+    certain: Arc<egui::Galley>,
+    likely: Arc<egui::Galley>,
+    /// How wide the line of marks is.
+    width: f32,
+}
+
+/// A mark's dot or ring, and the room between it and its word and between the marks.
+const KEY_MARK: f32 = 9.0;
+const KEY_MARK_GAP: f32 = 5.0;
+const KEY_GAP: f32 = 12.0;
+
+fn certainty_key(painter: &egui::Painter, font: &egui::FontId) -> CertaintyKey {
+    let layout = |text: &str, color| painter.layout_no_wrap(text.to_string(), font.clone(), color);
+    let certain = layout("Certain", style::GOOD);
+    let likely = layout("Likely", style::LIKELY);
+    let width = 2.0 * (KEY_MARK + KEY_MARK_GAP) + certain.size().x + KEY_GAP + likely.size().x;
+    CertaintyKey {
+        certain,
+        likely,
+        width,
+    }
+}
+
+impl CertaintyKey {
+    /// Paints the rule at `top_left`, `width` wide, and the marks under it.
+    fn paint(self, painter: &egui::Painter, top_left: Pos2, width: f32) {
+        let rule = Rect::from_min_size(top_left, Vec2::new(width, 1.0));
+        painter.rect_filled(rule, 0.0, style::LINE);
+        let middle = top_left.y + KEY_HEIGHT / 2.0 + 2.0;
+        let mut x = top_left.x;
+        let dot = Pos2::new(x + KEY_MARK / 2.0, middle);
+        painter.circle_filled(dot, KEY_MARK / 2.0, style::GOOD);
+        x += KEY_MARK + KEY_MARK_GAP;
+        let certain_width = self.certain.size().x;
+        let at = Pos2::new(x, middle - self.certain.size().y / 2.0);
+        painter.galley(at, self.certain, style::GOOD);
+        x += certain_width + KEY_GAP;
+        dashed_ring(
+            painter,
+            Pos2::new(x + KEY_MARK / 2.0, middle),
+            KEY_MARK / 2.0 - 0.75,
+        );
+        x += KEY_MARK + KEY_MARK_GAP;
+        let at = Pos2::new(x, middle - self.likely.size().y / 2.0);
+        painter.galley(at, self.likely, style::LIKELY);
+    }
+}
+
+/// A small dashed ring in the Likely color: an octagon, dashed, which at this size reads as a
+/// circle.
+fn dashed_ring(painter: &egui::Painter, centre: Pos2, radius: f32) {
+    // The octagon's corners on the unit circle: cos and sin of each eighth of a turn.
+    const DIAGONAL: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let corners = [
+        (1.0, 0.0),
+        (DIAGONAL, DIAGONAL),
+        (0.0, 1.0),
+        (-DIAGONAL, DIAGONAL),
+        (-1.0, 0.0),
+        (-DIAGONAL, -DIAGONAL),
+        (0.0, -1.0),
+        (DIAGONAL, -DIAGONAL),
+        (1.0, 0.0),
+    ];
+    let points: Vec<Pos2> = corners
+        .iter()
+        .map(|&(x, y)| centre + Vec2::new(x, y) * radius)
+        .collect();
+    painter.extend(egui::Shape::dashed_line(
+        &points,
+        egui::Stroke::new(1.5, style::LIKELY),
+        2.0,
+        1.5,
+    ));
 }
 
 /// One of zoom's cells, + or −: an 18-pixel glyph drawn as lines, raised under the pointer.

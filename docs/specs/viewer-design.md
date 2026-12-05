@@ -173,7 +173,7 @@ Built: all of it, with **Close world** in the header (**Close** for a world spyg
 ## Map
 
 - **Top right**: a column 40 wide. Zoom: + and − in 36-high cells, the scale in a 22-high cell between two rules. Then the **height** card, shown only while something on the map is drawn at a height (biomes off the surface where they differ with height, so not in the End; an underground or flower layer): a HEIGHT caption, a 4-wide track up to 150 long, amber below a white knob in an amber ring, `y 64` under it and a 32 × 22 **SURF** button (Surface on hover). The track drags, and with focus the arrow keys move it a block, Page Up and Down sixteen. Then **center on the world spawn**, 40 × 40 (Overworld only).
-- **Bottom right**: the **legend**, each structure family with its icon and count in view; clicking a row hides or shows it. Under it, the certainty key (Certain, Likely).
+- **Bottom right**: the **legend**, each structure family with its icon and count in view; clicking a row hides or shows it. Under it, past a rule, the certainty key: Certain as a filled dot, Likely as a dashed ring, each in its color.
 - **Bottom left**: the scale bar.
 - **Hover card**: what's under the pointer, with its icon, Certain or Likely, `x z`, its distance from the view's center, and "Right-click to mark it done, add a marker or copy it".
 - **Loading**: the map keeps its controls, shows "Loading 26.3 for seed 12345…" in a card, and fills in as tiles arrive. It's never blank.

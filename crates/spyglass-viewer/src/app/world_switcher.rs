@@ -217,26 +217,38 @@ impl App {
             ui.spacing_mut().item_spacing.x = 10.0;
             ui.vertical(|ui| {
                 ui.label(style::label("Seed"));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
+                {
+                    // Room at the field's right end for Copy, which sits inside it.
                     let edit = ui.add(
                         style::text_box(&mut self.settings.seed)
                             .font(egui::TextStyle::Monospace)
-                            .desired_width(212.0)
-                            .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT))
+                            .desired_width(244.0 - COPY_ROOM)
+                            .margin(egui::Margin {
+                                left: 8,
+                                right: COPY_ROOM as i8,
+                                top: 4,
+                                bottom: 4,
+                            })
                             .hint_text("a number or text"),
                     );
                     let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                     if entered {
                         self.show_typed_seed(ui.ctx());
                     }
-                    let copy = style::icon_button(ui, Tool::Copy, 28.0, "Copy the seed");
+                    let at = egui::pos2(edit.rect.right() - COPY_ROOM / 2.0, edit.rect.center().y);
+                    let copy = ui
+                        .put(
+                            Rect::from_center_size(at, egui::vec2(26.0, 26.0)),
+                            egui::Button::image(icons::tool(Tool::Copy, 14.0, style::MUTED))
+                                .frame_when_inactive(false),
+                        )
+                        .on_hover_text("Copy the seed");
                     if copy.clicked()
                         && let Some(seed) = self.shown.as_ref().map(|s| s.session.seed())
                     {
                         self.copy_seed(ui.ctx(), seed);
                     }
-                });
+                }
             });
             ui.vertical(|ui| {
                 ui.label(" ");
@@ -349,16 +361,7 @@ impl App {
             .cloned()
             .collect();
         pinned.sort_by_key(|w| std::cmp::Reverse(w.opened));
-        ui.horizontal(|ui| {
-            list_heading(ui, "Pinned seeds");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new("Name a seed in Places to pin it")
-                        .small()
-                        .color(style::FAINT),
-                );
-            });
-        });
+        list_heading_with(ui, "Pinned seeds", Some("Name a seed in Places to pin it"));
         let mut chosen = None;
         for world in &pinned {
             let markers = world.live_markers().count();
@@ -646,10 +649,25 @@ impl App {
     }
 }
 
+/// The room at the seed field's right end for Copy.
+const COPY_ROOM: f32 = 34.0;
+
 /// A list's heading in the popover.
 fn list_heading(ui: &mut egui::Ui, text: &str) {
+    list_heading_with(ui, text, None);
+}
+
+/// A list's heading with a note at the right, every heading at the same left edge.
+fn list_heading_with(ui: &mut egui::Ui, text: &str, note: Option<&str>) {
     ui.add_space(6.0);
-    ui.label(style::label(text).color(style::FAINT));
+    ui.horizontal(|ui| {
+        ui.label(style::label(text).color(style::FAINT));
+        if let Some(note) = note {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(note).small().color(style::FAINT));
+            });
+        }
+    });
     ui.add_space(2.0);
 }
 

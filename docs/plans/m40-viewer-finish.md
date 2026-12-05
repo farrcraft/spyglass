@@ -81,20 +81,20 @@ Line numbers are as of 83b9db5.
 - [x] S4: kinds as a muted pill, "2 of 5 kinds" when mixed.
 - [x] S5: the command list's chosen row in `RAISED`.
 - [x] N4: the 40-px map column: painted zoom, painted height track with SURF, 40 × 40 spawn; small-window shortening retuned; height hidden where unused.
-- [ ] M1: the certainty key under the legend.
+- [x] M1: the certainty key under the legend.
 - [x] M2: decide on the ancient city square; apply.
 - [ ] M3: decide on Nearest's pins; apply with P3.
 - [ ] P1 to P3: Find › Nearest's picker, From field and results grid with a selected row.
 - [ ] P4: the /locate line as a card.
 - [ ] P5, P6: Seeds results aligned; the zero scores explained or replaced.
-- [ ] P7: the rail's running badge clear of the icon.
-- [ ] P8: the world switcher's headings aligned; Copy inside the seed field.
+- [x] P7: the rail's running badge clear of the icon.
+- [x] P8: the world switcher's headings aligned; Copy inside the seed field.
 - [ ] P9: M on + Marker; the pinned card compared.
 - [ ] P10: Area's hint, Detail row and biome chips.
 - [ ] P11: World's header line, the height card in the End, the player marker and Generated legend.
-- [ ] P12: Game versions' warning made calm.
+- [x] P12: Game versions' warning made calm.
 - [ ] P13: Appearance's radio, strips over a drawn map tile, headings and link.
-- [ ] P14: first run's "Saved next to spyglass".
+- [x] P14: first run's "Saved next to spyglass".
 - [x] B1: the Keyboard sheet closes when anything else opens, and on Esc.
 - [x] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
 - [ ] M4: screenshot the states not yet captured, compare, add findings, fix.
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: M1, P7, P8, P12 done; P9's keycap done (the pinned card still to compare). P14 needed no change: the code already says "next to spyglass" for the default folder and "in your user folder" for that one, with the path on hover; the capture's "in empty" was a test folder named `empty`. Buttons can carry a keycap (`StyledButton::keycap`, a custom atom painted with the keycap's painter). The running badge is a disc where a count's pill goes, the spinner inside it. The unchecked-version note in Settings is an "i" beside Get it; first run keeps its short line.
 - 2026-12-05: B1 done. The sheet notes what was open around it when it opened (the panel, Settings, the switcher, the command bar, any menu or popover, the world) and closes when any of that changes; Esc already closed it. Seen closing when the switcher opened.
 - 2026-12-05: B2 done. The table's rows hold the key ("K") and whether it's pressed with the command modifier; `Spec::keys` names it with egui's `ModifierNames` for the platform (`cfg!(target_os = "macos")`), so the bar, the list, the right-click menu, the Keyboard sheet, tooltips and first run all say ⌘K on macOS. The query editor's Ctrl+Space turned out to be `Modifiers::COMMAND` too, so it's Cmd+Space on a Mac, not Ctrl as the plan guessed; the guide says so. Not checked on a Mac: none here; the label test covers both platforms.
 - 2026-12-05: N4 done. The column is painted: zoom's cells, the height track (drag and click; arrow keys and Page Up/Down with focus, which only Tab gives it, so the map's arrow keys keep working after a drag), SURF, spawn at 40 × 40. A caption style (10/650) joined the type scale for HEIGHT. The track runs 40 to 150; the column fits at 640 × 400. The height card is hidden while nothing uses the height, including the End, whose biomes don't vary with y: the viewer asks the library, `World::biomes_vary_with_height` (a small API addition, since the front end needed the answer; a modded End with multi-noise biomes still gets the card).

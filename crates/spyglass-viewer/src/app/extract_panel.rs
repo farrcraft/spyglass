@@ -171,19 +171,20 @@ impl App {
             {
                 self.start_extract(ui.ctx(), offer.id.clone());
             }
+            // The option says "not checked"; what that means is on hover, so the card stays calm.
+            if let Some(offer) = chosen
+                && !offer.checked
+            {
+                style::info(
+                    ui,
+                    &format!(
+                        "This build of spyglass wasn't checked against {}. Its maps will show, \
+                         but may differ from the game's.",
+                        offer.id
+                    ),
+                );
+            }
         });
-        if let Some(offer) = chosen
-            && !offer.checked
-        {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                format!(
-                    "This build of spyglass wasn't checked against {}. Its maps will show, but \
-                     may differ from the game's.",
-                    offer.id
-                ),
-            );
-        }
         ui.add(
             egui::Label::new(
                 egui::RichText::new(

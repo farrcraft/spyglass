@@ -595,6 +595,7 @@ fn sized(button: egui::Button<'static>, small: bool) -> StyledButton {
             padding: SMALL_PADDING,
             height: SMALL_HEIGHT,
             full_width: false,
+            keycap: None,
         }
     } else {
         StyledButton {
@@ -602,6 +603,7 @@ fn sized(button: egui::Button<'static>, small: bool) -> StyledButton {
             padding: STYLED_PADDING,
             height: CONTROL_HEIGHT,
             full_width: false,
+            keycap: None,
         }
     }
 }
@@ -616,6 +618,8 @@ pub struct StyledButton {
     height: f32,
     /// Whether it spans the space it's in, its text centered.
     full_width: bool,
+    /// A keycap after its text, for the key that does the same: + Marker's M.
+    keycap: Option<&'static str>,
 }
 
 impl StyledButton {
@@ -623,6 +627,14 @@ impl StyledButton {
     pub fn min_size(self, size: Vec2) -> Self {
         StyledButton {
             button: self.button.min_size(size),
+            ..self
+        }
+    }
+
+    /// With a keycap after its text, for the key that does the same.
+    pub fn keycap(self, keys: &'static str) -> Self {
+        StyledButton {
+            keycap: Some(keys),
             ..self
         }
     }
@@ -640,7 +652,19 @@ impl egui::Widget for StyledButton {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let saved = ui.spacing().button_padding;
         ui.spacing_mut().button_padding = self.padding;
-        let response = if self.full_width {
+        let response = if let Some(keys) = self.keycap {
+            // A slot after the text, the keycap's size, painted once the button is laid out.
+            let galley = kbd_galley(ui, keys);
+            let slot = egui::IdSalt::new("keycap");
+            let button = self
+                .button
+                .right_text(egui::Atom::custom(slot, kbd_size(galley.size())));
+            let response = button.atom_ui(ui);
+            if let Some(rect) = response.rect(slot) {
+                paint_kbd(ui.painter(), rect, galley);
+            }
+            response.response
+        } else if self.full_width {
             // egui puts a wide button's text where the layout aligns, at the left in a panel;
             // `add_sized` lays it out centered.
             ui.add_sized(Vec2::new(ui.available_width(), self.height), self.button)
@@ -951,28 +975,36 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
 /// 11-pixel text with 5 pixels each side and 1 above and below, a line round it and a thicker
 /// one under it, centered on the row.
 pub fn kbd(ui: &mut egui::Ui, keys: &str) -> egui::Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(keys.to_owned(), font(ui.ctx(), label_style()), MUTED);
+    let galley = kbd_galley(ui, keys);
     let size = kbd_size(galley.size());
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        // The bottom edge: the line, 2 pixels deep under the cap.
-        painter.rect_filled(rect, SMALL_CORNER, BORDER);
-        let top = egui::Rect::from_min_max(rect.min, rect.max - egui::vec2(0.0, KBD_EDGE - 1.0));
-        painter.rect(
-            top,
-            SMALL_CORNER,
-            SURFACE,
-            Stroke::new(1.0, BORDER),
-            egui::StrokeKind::Inside,
-        );
-        let at = top.center() - galley.size() / 2.0;
-        painter.galley(at, galley, MUTED);
+        paint_kbd(ui.painter(), rect, galley);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
     response
+}
+
+/// A keycap's text, laid out.
+fn kbd_galley(ui: &egui::Ui, keys: &str) -> Arc<egui::Galley> {
+    ui.painter()
+        .layout_no_wrap(keys.to_owned(), font(ui.ctx(), label_style()), MUTED)
+}
+
+/// A keycap filling `rect`, with `galley` centered on it.
+fn paint_kbd(painter: &egui::Painter, rect: egui::Rect, galley: Arc<egui::Galley>) {
+    // The bottom edge: the line, 2 pixels deep under the cap.
+    painter.rect_filled(rect, SMALL_CORNER, BORDER);
+    let top = egui::Rect::from_min_max(rect.min, rect.max - egui::vec2(0.0, KBD_EDGE - 1.0));
+    painter.rect(
+        top,
+        SMALL_CORNER,
+        SURFACE,
+        Stroke::new(1.0, BORDER),
+        egui::StrokeKind::Inside,
+    );
+    let at = top.center() - galley.size() / 2.0;
+    painter.galley(at, galley, MUTED);
 }
 
 /// How much deeper a keycap's bottom edge is than its other sides.

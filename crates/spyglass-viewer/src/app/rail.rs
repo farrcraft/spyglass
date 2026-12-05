@@ -401,7 +401,11 @@ fn rail_item(
     let corner = icon_rect.right_top() + egui::vec2(2.0, 0.0);
     match badge {
         Badge::Busy => {
-            let spinner = Rect::from_center_size(corner, egui::vec2(10.0, 10.0));
+            // Where a count's pill sits, a disc of its color with the spinner inside, so the
+            // spinner's arc stays clear of the icon.
+            let centre = corner + egui::vec2(4.0, 1.0);
+            painter.circle_filled(centre, 8.0, style::BORDER);
+            let spinner = Rect::from_center_size(centre, egui::vec2(10.0, 10.0));
             egui::Spinner::new().size(10.0).paint_at(ui, spinner);
         }
         Badge::Count(n) | Badge::Warnings(n) if n > 0 => {

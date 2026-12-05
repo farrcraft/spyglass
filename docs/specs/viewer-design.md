@@ -96,7 +96,7 @@ Built: all of it. The worlds are listed in the background, at start and each tim
 
 Arrow keys choose, Enter runs, Esc closes. The right-click menu's **Find nearest from here…** opens the bar aimed from that block.
 
-Built: the field, which goes to `x z` or `x y z`, focused by `Ctrl K` and `G`, and an icon below the narrowest width. Still to come: everything else it lists.
+Built: all of it, with an icon below the narrowest width that opens the field in a popover. One table of commands holds each command's name, keys and where they work; the bar, the right-click menu, the keyboard list and tooltips read it. Matching takes words in any order, each the start of a word or inside one (the start counts more, the name's first word most), against names and ids; each group lists its best six, and groups are ordered by their best match, ties in the order above. An empty bar lists the commands run lately (**Recent**, kept in the settings), then Actions and the examples; aimed from a block, it lists everything to find. Layers' rows are **Show** or **Hide** a structure family, **Highlight** or **Stop highlighting** a biome, and each layer that can be on here, with **Turn on** or **Turn off**. The map dims behind the list.
 
 ### Share
 
@@ -186,6 +186,8 @@ Icons are 12 points at ×1: ×2 on the map up close and ×1 from 1:16 (one step 
 
 Built: icons from the chosen set on the map, in the legend, the Layers list, the Done list and the hover card, with the four marks. Find › Nearest's target list has them too.
 
+Built: the right-click menu, with the block's biome under its position and what the click was on before what can be done at the block; Copy view link left it for Share.
+
 Built: the right edge's column (zoom, the height slider with **Surface**, spawn in the Overworld only), whose slider shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way. The loading card, with the controls kept while a world loads; it shows only once the map has waited a quarter of a second, so a quick load doesn't flash it.
 
 ## Feedback
@@ -206,6 +208,7 @@ Built: toasts for copies, exports and imports; **Undo** in toasts, for removing 
 | `M`        | Add a marker at the pointer           |
 | `F`        | Find nearest from the pointer         |
 | `D`        | Mark the thing under the pointer done |
+| `Ctrl C`   | Copy the pointer's coordinates        |
 | `N`, `P`   | Next, previous result                 |
 | Arrows     | Move the map                          |
 | `+`, `−`   | Zoom                                  |
@@ -215,6 +218,8 @@ Built: toasts for copies, exports and imports; **Undo** in toasts, for removing 
 | `?`        | Show this list                        |
 
 Map keys work when no text field has focus. The **Keys** rail item and `?` open the list.
+
+Built: all of it, from the table of commands, so the list shows each key once and only keys that work. `M`, `F`, `D` and `Ctrl C` need the pointer over the map.
 
 ## First run and Settings
 

@@ -15,16 +15,30 @@ The window has three parts:
 - **Pan:** drag the map, or use the arrow keys. A drag with Shift held draws Area's rectangle to count instead, from any panel, and opens Area.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale between **+** and **−**: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
 - **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **Biomes at the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
-- **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.
+- **Go to a place:** press G, or type `x z` or `x y z` in the [command bar](#the-command-bar) and press Enter. With `x y z`, the y also sets the height the map is drawn at.
 - **Back to spawn:** the button under the height slider centers the map on the world spawn. It's only in the Overworld.
 
 The legend at the bottom right lists the structures marked, with how many of each the map shows. Click one to hide it from the map; it stays in the legend, faded, so a second click shows it again.
 
-The status bar shows the block under the pointer, with the terrain's height as its y, then its chunk and biome. On its right it shows the work going on (how many tiles are left to draw), whether structures are checked with terrain (click it to change that in Layers), and **? Shortcuts**, the keyboard list.
+The status bar shows the block under the pointer, with the terrain's height as its y, then its chunk and biome. On its right it shows the work going on (how many tiles are left to draw), whether structures are checked with terrain (click it to change that in Layers), and **? Shortcuts**, the [keyboard list](keyboard.md).
 
-Right-click the map for a menu: locate from there, center the map there, copy the coordinates, add a marker or a portal, or copy the view link.
+Right-click the map for a menu. It starts with the block's position and biome. On a marker, a structure or a pin, what you can do to it comes next: **Mark done**, **Edit marker**, **Delete marker**, **Show its link area**. Then, at the block: **Find nearest from here…**, **Add a marker**, **Add a Nether portal**, **Center here** and **Copy coordinates**. Items with a key show it on the right; the key does the same with the pointer over the map.
 
 Whenever you copy or export something, a short message at the bottom of the map says what happened. When you remove something, the message has **Undo**, for a few seconds. A button or switch that's turned off says why when you hover it.
+
+## The command bar
+
+The command bar, in the middle of the top bar, finds anything the viewer can do. Press Ctrl K or click it, and start typing. As you type, it lists what fits, in groups:
+
+- **Go to**: `x z` or `x y z` moves the map there.
+- **Find nearest**: structures, features, biomes, and the item ringed in Layers. Running one finds the nearest from the view's center, in **Find › Nearest**.
+- **Layers**: show or hide a structure, highlight a biome, or turn a layer such as **Relief** or **Slime chunks** on or off.
+- **Actions**: copy the seed or the view link, get a game version, open a Minecraft world, Settings, and the keyboard list.
+- **Seed search examples**: the examples of **Find › In this seed**.
+
+Words can come in any order and can be the start of a word: `ancie cit` finds Ancient city, and ids work too (`village_plains`). Up and Down choose, Enter runs, Esc closes. An empty bar lists what you ran lately first.
+
+To find from somewhere else than the view's center, right-click the map and choose **Find nearest from here…**, or press F with the pointer over it. The bar opens finding from that block, listing everything there is to find.
 
 ## Seeds, Minecraft worlds and versions
 
@@ -94,7 +108,7 @@ Open **Find** and choose **Nearest**. Under **Nearest**, choose what to find: a 
 
 The answer is a numbered list, nearest first, each **Certain** or **Likely**, with matching numbered pins on the map. Click a row to go there. Likely ones nearer than the nearest certain one come first, since one of them may be the game's answer. The game's `/locate` doesn't always give the nearest structure; when it doesn't, a line under the list says where `/locate` goes ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the list and its pins.
 
-The right-click menu's **Nearest structure**, **Nearest feature** and **Nearest biome** find from the block you clicked, the same way.
+The right-click menu's **Find nearest from here…**, or F over the map, opens the [command bar](#the-command-bar) finding from that block instead; type what to find and press Enter.
 
 Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Village** chosen:
 
@@ -111,7 +125,7 @@ The **Loot** section of **Layers** shows what's in chests, at 1:2 or closer:
 - **Containers** marks every chest, barrel and other container that structures and dungeons generate with loot.
 - **Ring those holding** takes an item, such as `minecraft:diamond`, and rings the containers holding it in gold: a full ring where one certainly does, a thin ring where it might.
 
-Click a container to see its contents slot by slot, as the seed generates them. With an item chosen, the right-click menu can also find the nearest container holding it. Containers fill in slowly, since spyglass generates each chunk's contents as the game does.
+Click a container to see its contents slot by slot, as the seed generates them. With an item chosen, **Find › Nearest** and the command bar can also find the nearest container holding it. Containers fill in slowly, since spyglass generates each chunk's contents as the game does.
 
 Seed 12345 in 26.3 at 1:1, centered on 0, 200, with every container marked and those holding a diamond ringed. A mineshaft's chest minecart at -158 44 372 is open:
 
@@ -128,9 +142,9 @@ Structures are drawn from an icon set: **Pixel**, pixel art in each structure's 
 **Places** keeps what you mark in the seed or Minecraft world shown, in the dimension you're viewing.
 
 - **Pin:** at the top of the panel, **Pin** keeps the world in the world switcher, under the name you type, or "Seed 12345" (or a Minecraft world's folder name) if you leave it blank. Once it's pinned, click its name to change it. **Unpin** moves it back to recent and keeps its markers. **Forget…** removes it with its markers and done places, after asking. Every seed and world you open is remembered in the switcher's recent list, with its markers and where you left the map, until you remove it there.
-- **Markers:** press M with the pointer over the map, right-click the map and choose **Add a marker here**, or press **+ Marker** in the panel's header to add one at the map's center. Its editor opens beside it: a name, a color (hover a swatch for its name), **Delete**, **Copy /tp** (the `/tp` command to go there) and **Done**. Esc, Enter in the name, or a click elsewhere on the map closes it too. Click a marker on the map, or its row in **Places**, to edit it again.
-- **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height; or switch a marker's editor from **Pin** to **Nether portal**. Set its height, direction and size in the editor. **Places › Portals** says whether each one links: **Links** (every trip lands at the same portal), **New portal** (the game would build one), **Depends** (where you stand in it decides; hover for which) or **Too low** (no one can stand in it). In the other dimension, the viewer draws where the portal leads and which portal it lands at. **Show its link area**, in the editor or the right-click menu, shows where a portal on the other side would link to it. See [Nether portals](portals.md).
-- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted, or switch on **Done** in a marker's editor. Done things are drawn dimmed, and listed under **Done**; the × on a row marks it not done. To hide them on the map, turn off **Done** in Layers › Overlays. A structure stays done when you switch game versions.
+- **Markers:** press M with the pointer over the map, right-click the map and choose **Add a marker**, or press **+ Marker** in the panel's header to add one at the map's center. Its editor opens beside it: a name, a color (hover a swatch for its name), **Delete**, **Copy /tp** (the `/tp` command to go there) and **Done**. Esc, Enter in the name, or a click elsewhere on the map closes it too. Click a marker on the map, or its row in **Places**, to edit it again.
+- **Portals:** right-click the map and choose **Add a Nether portal** to mark a Nether portal, with its lowest block at the map's height; or switch a marker's editor from **Pin** to **Nether portal**. Set its height, direction and size in the editor. **Places › Portals** says whether each one links: **Links** (every trip lands at the same portal), **New portal** (the game would build one), **Depends** (where you stand in it decides; hover for which) or **Too low** (no one can stand in it). In the other dimension, the viewer draws where the portal leads and which portal it lands at. **Show its link area**, in the editor or the right-click menu, shows where a portal on the other side would link to it. See [Nether portals](portals.md).
+- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done** (or press D with the pointer on it), for places you've visited or looted, or switch on **Done** in a marker's editor. Done things are drawn dimmed, and listed under **Done**; the × on a row marks it not done. To hide them on the map, turn off **Done** in Layers › Overlays. A structure stays done when you switch game versions.
 
 Deleting a marker, marking a place not done, unpinning and removing a world from recent each say so in a message with **Undo**, which puts back exactly what went.
 

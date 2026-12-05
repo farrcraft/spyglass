@@ -17,6 +17,16 @@ impl App {
         self.toast(ctx, toast::Toast::done(format!("Copied {x} ~ {z}")));
     }
 
+    /// Copies a position for `/tp`: `x y z`, or `x ~ z` without a height.
+    pub(super) fn copy_position(&mut self, ctx: &egui::Context, x: i32, y: Option<i32>, z: i32) {
+        let text = match y {
+            Some(y) => format!("{x} {y} {z}"),
+            None => format!("{x} ~ {z}"),
+        };
+        ctx.copy_text(text.clone());
+        self.toast(ctx, toast::Toast::done(format!("Copied {text}")));
+    }
+
     /// Copies the view link of the view shown.
     pub(super) fn copy_view(&mut self, ctx: &egui::Context) {
         let toast = match self.shared_view() {

@@ -57,6 +57,7 @@ impl App {
         );
         self.map_size = [rect.width() as u32, rect.height() as u32];
         self.map_rect = rect;
+        self.map_centre = centre;
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
         let keys = self.map_input(ui, &response, centre);
 
@@ -130,11 +131,12 @@ impl App {
             self.nearest.from = Some([x, view.y, z]);
             self.nearest.picking = false;
         }
-        if !picking
-            && response.clicked()
-            && let Some((MenuTarget::Marker(id), _)) = &pointed.target
-        {
-            self.editing = Some(id.clone());
+        if !picking && response.clicked() {
+            // A click on a marker edits it; anywhere else closes the editor.
+            self.editing = match &pointed.target {
+                Some((MenuTarget::Marker(id), _)) => Some(id.clone()),
+                _ => None,
+            };
         }
         // A click on a container opens its contents.
         if !picking

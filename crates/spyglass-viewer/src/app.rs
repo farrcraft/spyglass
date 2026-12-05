@@ -394,6 +394,8 @@ pub struct App {
     map_size: [u32; 2],
     /// Where the map was drawn last frame, for placing windows over it.
     map_rect: Rect,
+    /// The map's center on screen, last frame: where the view's center block is drawn.
+    map_centre: Pos2,
     /// An export being drawn and saved.
     exporting: Option<Pending<Result<PathBuf, String>>>,
     /// The feedback shown over the map: copies, exports, failures.
@@ -591,6 +593,7 @@ impl App {
             save_filter: String::new(),
             map_size: [0, 0],
             map_rect: Rect::NOTHING,
+            map_centre: Pos2::ZERO,
             exporting: None,
             toasts: toast::Toasts::default(),
             goto: String::new(),

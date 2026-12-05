@@ -287,7 +287,8 @@ impl App {
         }
     }
 
-    /// The marker being edited, in a window over the map.
+    /// The marker being edited, in a card beside it on the map, which follows it as the map
+    /// moves. Done, Enter in its name, Esc or a click on the map closes it.
     pub(super) fn marker_editor(&mut self, ctx: &egui::Context) {
         let Some(id) = self.editing.clone() else {
             return;
@@ -301,66 +302,101 @@ impl App {
             return;
         };
         let before = marker.clone();
-        let mut open = true;
-        let mut delete = false;
-        let mut go = false;
-        let mut link_area = false;
-        egui::Window::new("Marker")
-            .open(&mut open)
-            .default_pos(self.window_spot())
-            .collapsible(false)
-            .resizable(false)
-            .default_width(260.0)
+        let (mut close, mut delete, mut copy, mut link_area) = (false, false, false, false);
+        let at = markers::pixel_centre(&self.settings.view, self.map_centre, [marker.x, marker.z]);
+        let room = self.map_rect.shrink(12.0);
+        // Right of the marker, or left of it where there's no room on the right.
+        let left = if at.x + EDITOR_GAP + EDITOR_WIDTH <= room.right() {
+            at.x + EDITOR_GAP
+        } else {
+            at.x - EDITOR_GAP - EDITOR_WIDTH
+        };
+        let corner = Pos2::new(left, at.y - 60.0);
+        let view_y = self.settings.view.y;
+        let shown_dimension = self.world.map(|w| w.dimension_kind().id());
+        egui::Area::new(egui::Id::unique("marker editor"))
+            .order(egui::Order::Middle)
+            .fixed_pos(corner)
+            .constrain_to(room)
             .show(ctx, |ui| {
-                let edit = ui.add(
-                    style::text_box(&mut marker.name)
-                        .hint_text("Name")
-                        .char_limit(200)
-                        .desired_width(f32::INFINITY),
-                );
-                if marker.name.is_empty() && before.modified == marker.modified {
-                    edit.request_focus();
-                }
-                if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    self.editing = None;
-                }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    for (name, colour) in COLOURS {
-                        let [r, g, b] = colour;
-                        let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::click());
-                        ui.painter()
-                            .circle_filled(rect.center(), 8.0, Color32::from_rgb(r, g, b));
-                        if marker.colour == colour {
-                            ui.painter().circle_stroke(
-                                rect.center(),
-                                9.5,
-                                egui::Stroke::new(2.0, style::TEXT),
+                style::popover().inner_margin(14).show(ui, |ui| {
+                    ui.set_width(EDITOR_WIDTH - 28.0);
+                    ui.spacing_mut().item_spacing.y = 10.0;
+                    ui.horizontal(|ui| {
+                        let what = match marker.kind {
+                            MarkerKind::Pin => "Marker",
+                            MarkerKind::Portal { .. } => "Nether portal",
+                        };
+                        ui.label(style::label(what));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                style::mono(status_bar::block_position(
+                                    marker.x, marker.y, marker.z,
+                                ))
+                                .small()
+                                .color(style::MUTED),
                             );
-                        }
-                        if response.on_hover_text(name).clicked() {
-                            marker.colour = colour;
-                        }
+                        });
+                    });
+                    let edit = ui.add(
+                        style::text_box(&mut marker.name)
+                            .hint_text("Name")
+                            .char_limit(200)
+                            .desired_width(f32::INFINITY),
+                    );
+                    if marker.name.is_empty() && before.modified == marker.modified {
+                        edit.request_focus();
                     }
-                });
-                ui.add_space(4.0);
-                ui.label(style::mono(format!("{}, {}", marker.x, marker.z)).color(style::MUTED));
-                link_area = portal_controls(ui, &mut marker, self.settings.view.y);
-                ui.checkbox(&mut marker.done, "Done");
-                ui.horizontal(|ui| {
-                    go = ui.button("Go to it").clicked();
-                    delete = ui
-                        .add(style::button("Delete", style::ButtonKind::Danger))
-                        .clicked();
+                    if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        close = true;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        for (name, colour) in COLOURS {
+                            if swatch(ui, colour, marker.colour == colour)
+                                .on_hover_text(name)
+                                .clicked()
+                            {
+                                marker.colour = colour;
+                            }
+                        }
+                    });
+                    link_area = portal_controls(ui, &mut marker, view_y);
+                    ui.horizontal(|ui| {
+                        ui.label("Done");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            style::switch(ui, &mut marker.done)
+                                .on_hover_text("Dimmed on the map, and listed in Places");
+                        });
+                    });
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        delete = ui
+                            .add(style::button("Delete", style::ButtonKind::Danger).small())
+                            .clicked();
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            close |= ui
+                                .add(style::button("Done", style::ButtonKind::Primary).small())
+                                .clicked();
+                            copy = ui
+                                .add(
+                                    style::button("Copy /tp", style::ButtonKind::Secondary).small(),
+                                )
+                                .on_hover_text("Its position, ready for /tp in the game")
+                                .clicked();
+                        });
+                    });
                 });
             });
-        if go {
-            self.settings.view.centre = [f64::from(marker.x) + 0.5, f64::from(marker.z) + 0.5];
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            close = true;
         }
         if delete {
             self.delete_marker(ctx, &id);
             return;
+        }
+        if copy {
+            self.copy_position(ctx, marker.x, marker.y, marker.z);
         }
         if link_area {
             self.show_link_area(ctx, PortalRef::Marker(id.clone()));
@@ -386,7 +422,8 @@ impl App {
                 m.y = marker.y;
             });
         }
-        if !open {
+        // A marker of another dimension isn't on the map: nothing to edit beside.
+        if close || shown_dimension != Some(marker.dimension.as_str()) {
             self.editing = None;
         }
     }
@@ -918,6 +955,26 @@ fn set_member(world: &World, set: &str) -> String {
         .to_string()
 }
 
+/// How wide the marker editor is.
+const EDITOR_WIDTH: f32 = 280.0;
+/// How far the marker editor keeps from its marker.
+const EDITOR_GAP: f32 = 26.0;
+
+/// One of the marker editor's colors: a disc, ringed when it's the marker's.
+fn swatch(ui: &mut egui::Ui, [r, g, b]: [u8; 3], chosen: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::click());
+    let painter = ui.painter();
+    if chosen {
+        painter.circle_stroke(rect.center(), 12.0, egui::Stroke::new(2.0, style::TEXT));
+    }
+    painter.circle_filled(rect.center(), 9.0, Color32::from_rgb(r, g, b));
+    if [r, g, b] == COLOURS[COLOURS.len() - 1].1 {
+        // Black needs an edge to be seen on the dark card.
+        painter.circle_stroke(rect.center(), 9.0, egui::Stroke::new(1.0, style::BORDER));
+    }
+    response
+}
+
 /// The room a row's leading mark takes.
 const LEAD: f32 = 24.0;
 /// A Places row's height.
@@ -1039,11 +1096,9 @@ fn empty_state_with(ui: &mut egui::Ui, title: &str, next: impl FnOnce(&mut egui:
 /// asked for.
 fn portal_controls(ui: &mut egui::Ui, marker: &mut Marker, view_y: i32) -> bool {
     let mut portal = matches!(marker.kind, MarkerKind::Portal { .. });
-    ui.horizontal(|ui| {
-        ui.selectable_value(&mut portal, false, "Pin");
-        ui.selectable_value(&mut portal, true, "Nether portal")
-            .on_hover_text("Its lowest block is the marker's, so it needs a height");
-    });
+    if let Some(picked) = style::segmented(ui, portal, &[(false, "Pin"), (true, "Nether portal")]) {
+        portal = picked;
+    }
     match (portal, marker.kind) {
         (true, MarkerKind::Pin) => {
             marker.kind = MarkerKind::PORTAL;

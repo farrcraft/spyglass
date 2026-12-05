@@ -23,7 +23,7 @@ The remaining panels: Places (pinning, markers, portals, done), Area, and World 
 ## Tasks
 
 - [x] Places: This seed with Pin and Unpin, Markers, Portals, Done, empty states.
-- [ ] Marker editor beside the marker.
+- [x] Marker editor beside the marker.
 - [x] Undo for deleting a marker, unmarking done and unpinning; a confirmation for forgetting a pinned seed's markers.
 - [ ] Area: the new sections, patches as id chips with completion, names in results, biome bars.
 - [ ] Shift-drag from any panel; the rectangle shown in all.
@@ -46,3 +46,4 @@ The remaining panels: Places (pinning, markers, portals, done), Area, and World 
 - 2026-12-04: Places is `app/places_panel.rs` (was `markers_panel.rs`). At its top a card for the world shown: unpinned, **Pin** and a name box whose hint is the name Pin gives when it's left blank ("Seed 12345", or a Minecraft world's folder name); pinned, its name (edited in place, renaming quietly), **Unpin** and **Forget…**. Markers, Portals and Done are sections (`places.markers`, `places.portals`, `places.done`) of whole-row buttons: a click goes there and, for a marker, opens its editor. Portal markers moved out of Markers into Portals, each with a pill saying whether it links ("Links", "New portal", "Depends", "Too low"), worked out by `group_links`, the one portal's part of what the map's portal layer already did. A Done row's × unmarks it. **+ Marker** is the panel's header action.
 - 2026-12-04: Undo holds what was removed in the toast (`toast::Undo::Marker`, `Done`, `Unpin`), keyed by world, so it puts it back even after the world shown changed. A restored marker is the deleted one with a later `modified` (`WorldData::restore_marker`), so a merge with a file written while it was deleted keeps it. Forget asks first, in a modal that counts what goes, unless there's nothing but the name; it has no Undo.
 - 2026-12-04: by eye at 1400 × 900, seed 12345 on 26.3 with three markers, a portal marker and a done village: the panel as the mockup has it, × on the village and its Undo, Unpin and its Undo, and Forget's question.
+- 2026-12-04: the marker editor is a card beside its marker (`marker_editor`), right of it unless there's no room, kept inside the map and following it as the map moves. It has the mockup's parts: what it is and its position, the name, the eight colors named on hover, Pin or Nether portal (a portal's height, axis, size and **Show its link area**), a Done switch, then **Delete**, **Copy /tp** (`x y z` with a height, else `x ~ z`) and **Done**. Done, Enter in the name, Esc or a click elsewhere on the map closes it; "Go to it" went, since it's beside the marker. By eye: from a Places row, Delete and its Undo, a portal's editor, Copy /tp's toast, and a click on the map closing it.

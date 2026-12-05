@@ -146,11 +146,17 @@ Seed 12345 in 26.3 at 1:4, centered on 200, -250, with villages, pillager outpos
 
 ## Your worlds
 
-When a save is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read): its settings and where each came from, its data packs and what they change, and what each dimension holds. Each warning is listed under the thing it's about. **Go** beside the spawn, the player or a dimension moves the map there. With no save open, **World** says what it would show and has **Open a world…**, which opens the world switcher.
+When a save is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read), the summary first:
 
-**This map so far** counts what the map has taken from the save: chunks read, structures found in the save, and containers that are unopened, opened or gone.
+- The world's name, its launcher, version and seed, then which dimension the map shows and where. **Go to player** moves the map to where the player was standing.
+- **How spyglass answers here**: each dimension, how many chunks it has generated, and whether spyglass's answers there are **Exact**, **May differ** or **Not answered**. Hover over the word to see why. Click a dimension to show the middle of its generated chunks.
+- The notes: each warning about the world as a short sentence, those that stop spyglass answering first.
+- **From the world**: the seed, with **Copy**, the player and the spawn, each with **Go**, and whether structures generate.
+- Folded at the end: **Data packs**, with what spyglass did with each and what it changes, and **Where each answer comes from**, with the file and field behind each value, what each dimension's region files hold, and what the map has taken from the save so far (chunks read, structures found in the save, and containers that are unopened, opened or gone).
 
-When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open **World**, with the sections that have warnings unfolded. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and **World** opens anyway, so you can see why; **Close** there goes back to what's on the map.
+**Close world**, in the panel's header, shows the world's seed alone, without the save; **Undo** in the message that follows opens the world again. With no save open, **World** says what it would show and has **Open a world…**, which opens the world switcher.
+
+When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open **World**. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and **World** opens anyway, so you can see why; **Close** there goes back to what's on the map.
 
 ## Sharing and exporting
 

@@ -64,6 +64,23 @@ impl App {
                 self.copy_area_command(ui.ctx());
             }
         }
+        if panel == Panel::World && self.world_report().is_some() {
+            let (text, hover) = if self.unshown_save.is_some() {
+                ("Close", "Back to what's on the map")
+            } else {
+                (
+                    "Close world",
+                    "Show its seed alone; Undo opens the world again",
+                )
+            };
+            if ui
+                .add(style::button(text, style::ButtonKind::Ghost).small())
+                .on_hover_text(hover)
+                .clicked()
+            {
+                self.close_world(ui.ctx());
+            }
+        }
         if panel == Panel::Places {
             let why = self
                 .world

@@ -154,7 +154,7 @@ Empty states invite the next step: "No markers in this seed yet", **Add at the c
 
 **Count in**: Visible map or Rectangle (Shift-drag on the map, from any panel; the rectangle shows whichever panel is open). **For**: This seed, Pinned, or Results. **What to count**: biomes (at the map's height), the structures on the map, slime chunks, and the largest patches of biomes, chosen as chips. **Detail**: how fine the grid is ("Fine · every 16 blocks"). **Count** is the panel's main action; **Copy command** is in its header. Biome results are bars in each biome's color, with names.
 
-Built: the panel's sections in this order, **Copy command** as the header's **Command**, and the results: biome bars (the largest ten, then **Show all**), structures by name with how many are certain, slime chunks and patches. **What to count** also has **Features on the map** when the map shows features. Turning off **Biomes** only hides them, since the samples are the biomes; turning off structures counts none, though the copied command, which can't ask for none, counts every one. **+ Biome** is a list of the dimension's biomes and the game's biome tags, narrowed by a name, an id or a `#tag` typed in it.
+Built: the panel's sections in this order, **Copy command** as the header's **Command**, and the results: biome bars (the largest ten, then **Show all**), structures by name with how many are certain, slime chunks and patches. **What to count** also has **Features on the map** when the map shows features. Turning off **Biomes** only hides them, since the samples are the biomes; turning off structures counts none, though the copied command, which can't ask for none, counts every one. **+ Biome** is a list of the dimension's biomes and the game's biome tags, narrowed by a name, an id or a `#tag` typed in it. A Shift-drag from any panel draws the rectangle and opens Area when it ends; the rectangle stays on the map over every panel while it's what Area counts.
 
 ### World
 
@@ -165,6 +165,8 @@ Always in the rail. With no Minecraft world shown, it invites opening one. With 
 3. **Notes**: each warning as a short sentence, the serious ones first.
 4. **From the world**: seed (Copy), player (Go), spawn (Go), structures.
 5. Folded: **Data packs**, and **Where each answer comes from** (the file and field behind each value, today's detail).
+
+Built: all of it, with **Close world** in the header (**Close** for a world spyglass can't show), which shows the world's seed alone and answers with **Undo**. Each dimension says **Exact**, **May differ** (a warning about it or the whole world that isn't only a note) or **Not answered** (one that stops spyglass answering there), with the sentences why on hover; a click shows the middle of its generated chunks. The sentences are the viewer's own words for each warning, and one pack error in several dimensions is one sentence naming them. The rail's badge and the top bar's chip count the same warnings the panel lists, notes left out. Where each answer comes from also holds what each dimension's region files hold and what the map has taken from the save so far.
 
 ## Map
 

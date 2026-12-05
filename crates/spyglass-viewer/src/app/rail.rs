@@ -198,9 +198,7 @@ impl App {
             }
             Panel::Area if self.area.busy() => Badge::Busy,
             Panel::Area => Badge::None,
-            Panel::World => self.world_report().map_or(Badge::None, |(_, details)| {
-                Badge::Warnings(details.warnings.iter().filter(|w| !w.is_note()).count())
-            }),
+            Panel::World => Badge::Warnings(self.world_warnings()),
         }
     }
 

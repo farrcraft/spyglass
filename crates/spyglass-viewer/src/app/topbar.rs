@@ -22,6 +22,14 @@ const DIMENSION_DOTS: [(Dimension, Color32); 3] = [
     (Dimension::End, Color32::from_rgb(0xc9, 0xc4, 0x8a)),
 ];
 
+/// A dimension's color, for its dot.
+pub(super) fn dimension_dot(dimension: Dimension) -> Color32 {
+    DIMENSION_DOTS
+        .iter()
+        .find(|(d, _)| *d == dimension)
+        .map_or(style::MUTED, |(_, dot)| *dot)
+}
+
 impl App {
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui) {
         let focus = std::mem::take(&mut self.focus_command)
@@ -61,9 +69,7 @@ impl App {
 
     /// When the Minecraft world shown has warnings: how many, as a chip that opens World.
     fn notes_chip(&mut self, ui: &mut egui::Ui) {
-        let warnings = self.save_details.as_ref().map_or(0, |details| {
-            details.warnings.iter().filter(|w| !w.is_note()).count()
-        });
+        let warnings = self.world_warnings();
         if warnings == 0 {
             return;
         }
@@ -89,17 +95,9 @@ impl App {
         }
     }
 
-    /// Opens the World tab, unfolding its parts with warnings: the user asked what's wrong.
+    /// Opens the World panel, whose notes say what's wrong.
     pub(super) fn open_world_details(&mut self) {
         self.open_panel(Panel::World);
-        if let Some((_, details)) = self.world_report() {
-            let details = details.clone();
-            for part in world_panel::WorldSection::ALL {
-                if world_panel::warnings_in(&details.warnings, part) > 0 {
-                    style::set_folded(&mut self.settings.folded, part.id(), false, false);
-                }
-            }
-        }
     }
 
     fn dimension_switch(&mut self, ui: &mut egui::Ui) {

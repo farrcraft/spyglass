@@ -48,7 +48,7 @@ Dimensions
 
 For a large world, reading all its chunks takes a few seconds. `--quick` skips that, and leaves out what each dimension holds. With `--json`, the same report is in `settings`, `packs` and `dimensions`, and each warning says what it's `about` ([the JSON format](https://github.com/farrcraft/spyglass/blob/main/docs/specs/cli-json.md#world-info)).
 
-The viewer shows the same report in its **World** panel, with a count of what the map has taken from the save so far ([the viewer](viewer.md#your-worlds)). The report doesn't count the containers you've opened, since a save can't tell a structure's chest you opened from one you placed yourself. Instead, spyglass says how each container stands as you look at it ([below](#when-answers-may-differ)).
+The viewer shows the same report in its **World** panel: first whether its answers in each dimension are exact and the warnings as short sentences, then, folded, the details above and a count of what the map has taken from the save so far ([the viewer](viewer.md#your-worlds)). The report doesn't count the containers you've opened, since a save can't tell a structure's chest you opened from one you placed yourself. Instead, spyglass says how each container stands as you look at it ([below](#when-answers-may-differ)).
 
 ## What the world already holds
 

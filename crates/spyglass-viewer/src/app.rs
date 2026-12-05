@@ -1,6 +1,6 @@
 //! The viewer window: its state, and the loading and background work behind it. What it draws
 //! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the rail
-//! (`rail`) and its panels (`side_panel`, `search_panel`, `markers_panel`, `area_panel`,
+//! (`rail`) and its panels (`side_panel`, `search_panel`, `places_panel`, `area_panel`,
 //! `world_panel`), the map with its controls and status bar
 //! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`). Copies and
 //! exports, which every menu shares, are in `copy`.
@@ -44,8 +44,8 @@ mod copy;
 mod extract_panel;
 mod layers_panel;
 mod map;
-mod markers_panel;
 mod nearest_panel;
+mod places_panel;
 mod query_editor;
 mod rail;
 mod saves;
@@ -57,7 +57,7 @@ mod topbar;
 mod world_panel;
 mod world_switcher;
 
-use markers_panel::MenuTarget;
+use places_panel::MenuTarget;
 use query_editor::{Completer, QueryError};
 use rail::Panel;
 use search_panel::Opened;
@@ -472,6 +472,8 @@ pub struct App {
     told_store_error: Option<String>,
     /// The name being typed for a world, and which.
     world_name: (Option<WorldKey>, String),
+    /// Whether Places is asking before it forgets the world shown.
+    confirm_forget: bool,
     /// Best height being worked out for a flower, and the answer last worked out.
     flower_heights: Option<Pending<Result<layers_panel::BestHeights, String>>>,
     best_heights: Option<Result<layers_panel::BestHeights, String>>,
@@ -628,6 +630,7 @@ impl App {
             portals: Default::default(),
             told_store_error: None,
             world_name: (None, String::new()),
+            confirm_forget: false,
             flower_heights: None,
             best_heights: None,
             flowers_in_view: Vec::new(),
@@ -1036,6 +1039,23 @@ impl App {
             toast::Undo::Reopen(dir) => {
                 self.keep_views();
                 self.open_save(ctx, dir);
+            }
+            toast::Undo::Marker(key, marker) => {
+                self.store.data.world_entry(&key).restore_marker(*marker);
+                self.store.changed();
+            }
+            toast::Undo::Done(key, dimension, place) => {
+                self.store
+                    .data
+                    .world_entry(&key)
+                    .set_done(&dimension, &place, true);
+                self.store.changed();
+            }
+            toast::Undo::Unpin(key, name) => {
+                self.store.data.world_entry(&key).set_name(Some(name));
+                self.store.changed();
+                // The pin field shows the name again.
+                self.world_name = (None, String::new());
             }
         }
     }

@@ -1,8 +1,9 @@
 //! The panel beside the rail: its header and Find's switch, and exporting the view. Layers is
 //! `layers_panel`'s, Find's Nearest `nearest_panel`'s and its searches `search_panel`'s,
-//! Places `markers_panel`'s, Area `area_panel`'s and World `world_panel`'s.
+//! Places `places_panel`'s, Area `area_panel`'s and World `world_panel`'s.
 
 use super::*;
+use crate::icons::Tool;
 use crate::style::{self, Section};
 
 impl App {
@@ -10,11 +11,16 @@ impl App {
     pub(super) fn side_panel(&mut self, ui: &mut egui::Ui) {
         let panel = self.settings.panel.open;
         ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(panel.name())
-                .heading()
-                .color(style::TEXT),
-        );
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(panel.name())
+                    .heading()
+                    .color(style::TEXT),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.header_actions(ui, panel);
+            });
+        });
         ui.add_space(4.0);
         if panel == Panel::Find {
             self.find_switch(ui);
@@ -31,12 +37,36 @@ impl App {
                     Panel::Layers => self.layers_tab(ui),
                     Panel::Find if self.settings.panel.nearest => self.nearest_section(ui),
                     Panel::Find => self.search_section(ui),
-                    Panel::Places => self.markers_tab(ui),
+                    Panel::Places => self.places_panel(ui),
                     Panel::Area => self.area_tab(ui),
                     Panel::World => self.world_tab(ui),
                 }
                 ui.add_space(8.0);
             });
+    }
+
+    /// The open panel's actions, at its header's right, laid out right to left.
+    fn header_actions(&mut self, ui: &mut egui::Ui, panel: Panel) {
+        if panel == Panel::Places {
+            let why = self
+                .world
+                .is_none()
+                .then_some("Open a seed or a Minecraft world first");
+            let add = style::enabled_or(ui, why, |ui| {
+                ui.add(
+                    egui::Button::image_and_text(
+                        icons::tool(Tool::Plus, 12.0, style::TEXT),
+                        "Marker",
+                    )
+                    .small(),
+                )
+                .on_hover_text("Add a marker at the map's center, or press M over the map")
+            });
+            if add.clicked() {
+                let centre = self.settings.view.centre.map(|c| c.floor() as i32);
+                self.add_marker(centre);
+            }
+        }
     }
 
     /// Find's three ways to find: the nearest of something, places in this seed that fit a

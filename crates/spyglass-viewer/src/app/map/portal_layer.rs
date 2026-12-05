@@ -163,6 +163,49 @@ impl Known {
     }
 }
 
+/// Whether a portal marker links, as Places shows it: where a player standing in it comes out
+/// on the other side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) enum PortalLink {
+    /// Every exit lands at one known portal, by name.
+    Links(String),
+    /// No exit finds a portal: the game builds one.
+    Builds,
+    /// The exits land at different portals, or tie: lines saying where.
+    Depends(Vec<String>),
+    /// Too low to stand in, so it leads nowhere.
+    TooLow,
+}
+
+impl PortalLink {
+    /// Its pill's words and color, and what the pill says on hover.
+    pub(in crate::app) fn pill(&self) -> (&'static str, Color32, String) {
+        match self {
+            PortalLink::Links(name) => {
+                ("Links", style::GOOD, format!("Every exit lands at {name}"))
+            }
+            PortalLink::Builds => (
+                "New portal",
+                style::MUTED,
+                "Finds no portal on the other side: the game builds one".to_string(),
+            ),
+            PortalLink::Depends(lines) => (
+                "Depends",
+                style::LIKELY,
+                lines.join(
+                    "
+",
+                ),
+            ),
+            PortalLink::TooLow => (
+                "Too low",
+                style::MUTED,
+                "Too low to stand in, so it leads nowhere".to_string(),
+            ),
+        }
+    }
+}
+
 impl App {
     /// Starts reading the save's portals when a save is shown, and picks them up when they're
     /// read.
@@ -285,6 +328,33 @@ impl App {
             owners,
             borders,
         }
+    }
+
+    /// Whether each portal marker links, by marker id.
+    pub(in crate::app) fn marker_links(&self) -> HashMap<String, PortalLink> {
+        let Some(game) = self.game else {
+            return HashMap::new();
+        };
+        let known = self.known_portals();
+        let mut out = HashMap::new();
+        for (index, group) in known.groups.iter().enumerate() {
+            let PortalRef::Marker(id) = &group.what else {
+                continue;
+            };
+            let links = group_links(game, &known, index);
+            let link = match (&links.exits, &links.outcomes[..]) {
+                (None, _) => PortalLink::TooLow,
+                (_, [one]) if one.portals.len() == 1 => {
+                    PortalLink::Links(known.groups[one.portals[0]].name.clone())
+                }
+                (_, outcomes) if outcomes.iter().all(|o| o.portals.is_empty()) => {
+                    PortalLink::Builds
+                }
+                (_, outcomes) => PortalLink::Depends(outcome_lines(&known, outcomes)),
+            };
+            out.insert(id.clone(), link);
+        }
+        out
     }
 
     /// Where each portal of another dimension that leads into `dimension` leads, worked out
@@ -645,44 +715,49 @@ impl App {
 
 /// Where each group in another dimension that leads into `dimension` leads.
 fn source_links(game: &Game, known: &Known, dimension: Dimension) -> Vec<SourceLinks> {
-    let border = known.borders[dimension.index()];
-    let mut out = Vec::new();
-    for (index, group) in known.groups.iter().enumerate() {
-        if group.dimension == dimension || portal_destination(group.dimension) != dimension {
+    known
+        .groups
+        .iter()
+        .enumerate()
+        .filter(|(_, g)| g.dimension != dimension && portal_destination(g.dimension) == dimension)
+        .map(|(index, _)| group_links(game, known, index))
+        .collect()
+}
+
+/// Where group `index` leads, in the dimension its portals lead to.
+fn group_links(game: &Game, known: &Known, index: usize) -> SourceLinks {
+    let group = &known.groups[index];
+    let border = known.borders[portal_destination(group.dimension).index()];
+    let mut exits: Option<[[i32; 2]; 2]> = None;
+    let mut outcomes: Vec<LinkOutcome> = Vec::new();
+    for piece in &group.pieces {
+        let Ok(Some(links)) = game.portal_links(piece, &known.pieces, &border) else {
             continue;
-        }
-        let mut exits: Option<[[i32; 2]; 2]> = None;
-        let mut outcomes: Vec<LinkOutcome> = Vec::new();
-        for piece in &group.pieces {
-            let Ok(Some(links)) = game.portal_links(piece, &known.pieces, &border) else {
-                continue;
-            };
-            let [x, _, z] = links.exits;
-            exits = Some(match exits {
-                None => [x, z],
-                Some([ex, ez]) => [
-                    [ex[0].min(x[0]), ex[1].max(x[1])],
-                    [ez[0].min(z[0]), ez[1].max(z[1])],
-                ],
-            });
-            for outcome in links.outcomes_by(|i| known.owners[i]) {
-                match outcomes
-                    .iter_mut()
-                    .find(|o| o.portals == outcome.portals && o.tied == outcome.tied)
-                {
-                    Some(o) => o.exits += outcome.exits,
-                    None => outcomes.push(outcome),
-                }
+        };
+        let [x, _, z] = links.exits;
+        exits = Some(match exits {
+            None => [x, z],
+            Some([ex, ez]) => [
+                [ex[0].min(x[0]), ex[1].max(x[1])],
+                [ez[0].min(z[0]), ez[1].max(z[1])],
+            ],
+        });
+        for outcome in links.outcomes_by(|i| known.owners[i]) {
+            match outcomes
+                .iter_mut()
+                .find(|o| o.portals == outcome.portals && o.tied == outcome.tied)
+            {
+                Some(o) => o.exits += outcome.exits,
+                None => outcomes.push(outcome),
             }
         }
-        outcomes.sort_by_key(|o| std::cmp::Reverse(o.exits));
-        out.push(SourceLinks {
-            group: index,
-            exits: exits.map(|e| (e, portal_search_radius(dimension))),
-            outcomes,
-        });
     }
-    out
+    outcomes.sort_by_key(|o| std::cmp::Reverse(o.exits));
+    SourceLinks {
+        group: index,
+        exits: exits.map(|e| (e, portal_search_radius(portal_destination(group.dimension)))),
+        outcomes,
+    }
 }
 
 /// The link area as an image: each pixel shaded by whether a portal there links to group `t`,

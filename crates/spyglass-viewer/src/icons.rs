@@ -255,6 +255,8 @@ pub enum Tool {
     World,
     /// The keyboard list.
     Keys,
+    /// Add something.
+    Plus,
 }
 
 impl Tool {
@@ -280,6 +282,7 @@ impl Tool {
             Tool::Area => icon!("ui/area"),
             Tool::World => icon!("ui/world"),
             Tool::Keys => icon!("ui/keys"),
+            Tool::Plus => icon!("ui/plus"),
         }
     }
 }

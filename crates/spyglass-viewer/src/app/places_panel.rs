@@ -1,9 +1,10 @@
-//! The user's own data on screen (`docs/specs/user-data.md`): the Markers tab, the marker
+//! The user's own data on screen (`docs/specs/user-data.md`): the Places panel, the marker
 //! editor, the worlds menu, sharing a view as text, and importing and exporting the data file.
 //! Also keeping the data in step with the world shown.
 
 use super::map::portal_layer::PortalRef;
 use super::*;
+use crate::icons::Tool;
 use crate::share::{Flags, SharedView};
 use crate::style::{self, Section, Summary};
 use crate::userdata::{COLOURS, Kind, MarkerKind, Place, WorldData, WorldKey};
@@ -262,14 +263,19 @@ impl App {
         }
     }
 
-    /// Marks `place` in the dimension shown done or not.
-    pub(super) fn set_done(&mut self, place: &Place, done: bool) {
-        let Some(world) = self.world else {
+    /// Marks `place` in the dimension shown done or not. Unmarking says so, with Undo.
+    pub(super) fn set_done(&mut self, ctx: &egui::Context, place: &Place, done: bool) {
+        let (Some(world), Some(key)) = (self.world, self.world_key.clone()) else {
             return;
         };
         let dimension = world.dimension_kind().id();
         if let Some(here) = self.here_mut() {
             here.set_done(dimension, place, done);
+        }
+        if !done {
+            let text = format!("{} is no longer done", place_name(world, place));
+            let undo = toast::Undo::Done(key, dimension.to_string(), place.clone());
+            self.toast(ctx, toast::Toast::info(text).with_undo(undo));
         }
     }
 
@@ -353,8 +359,7 @@ impl App {
             self.settings.view.centre = [f64::from(marker.x) + 0.5, f64::from(marker.z) + 0.5];
         }
         if delete {
-            self.change_marker(&id, Marker::delete);
-            self.editing = None;
+            self.delete_marker(ctx, &id);
             return;
         }
         if link_area {
@@ -386,131 +391,174 @@ impl App {
         }
     }
 
-    /// The This world section: the world's name, and forgetting it. Whether it was forgotten,
-    /// which leaves nothing more to show.
-    fn this_world(&mut self, ui: &mut egui::Ui, stored: &Option<String>, named: bool) -> bool {
-        // Edited in a buffer of its own, so spaces typed at its end stay while the stored name is
-        // trimmed; it's the stored name again whenever the world changes.
-        if self.world_name.0 != self.world_key {
-            self.world_name = (self.world_key.clone(), stored.clone().unwrap_or_default());
+    /// Pins the world shown as `name`: it waits in the world switcher.
+    fn pin(&mut self, ctx: &egui::Context, name: &str) {
+        if let Some(here) = self.here_mut() {
+            here.set_name(Some(name.to_string()));
         }
-        let name = &mut self.world_name.1;
-        let edit = ui
-            .add(
-                style::text_box(name)
-                    .id_salt("world name")
-                    .hint_text("Name it to keep it in Worlds")
-                    .char_limit(200)
-                    .desired_width(f32::INFINITY),
-            )
-            .on_hover_text("Named worlds stay in the Worlds menu; unnamed ones are recent.");
-        if edit.changed() {
-            let name = Some(name.clone()).filter(|n| !n.trim().is_empty());
-            if let Some(here) = self.here_mut() {
-                here.set_name(name);
-            }
-        }
-        if named
-            && ui
-                .add(style::button("Forget this world", style::ButtonKind::Danger).small())
-                .on_hover_text("Remove its name, markers and done places from your data")
-                .clicked()
-        {
-            if let Some(key) = self.world_key.clone() {
-                self.store.data.forget(&key);
-                self.store.changed();
-                self.world_key = None;
-                self.world_name = (None, String::new());
-                self.remember_world();
-            }
-            return true;
-        }
-        false
+        self.world_name = (None, String::new());
+        self.toast(ctx, toast::Toast::done(format!("Pinned {}", name.trim())));
     }
 
-    /// The Markers tab: the world shown, its markers in this dimension, and what's done.
-    pub(super) fn markers_tab(&mut self, ui: &mut egui::Ui) {
+    /// Unpins the world shown, keeping its markers, with Undo.
+    fn unpin(&mut self, ctx: &egui::Context) {
+        let (Some(key), Some(name)) = (
+            self.world_key.clone(),
+            self.here().and_then(|h| h.name.clone()),
+        ) else {
+            return;
+        };
+        if let Some(here) = self.here_mut() {
+            here.set_name(None);
+        }
+        self.world_name = (None, String::new());
+        let toast =
+            toast::Toast::info(format!("Unpinned {name}")).with_undo(toast::Undo::Unpin(key, name));
+        self.toast(ctx, toast);
+    }
+
+    /// Forgets the world shown: its name, markers and done places. Asked first, since Undo
+    /// can't bring that many things back.
+    fn forget_world(&mut self) {
+        if let Some(key) = self.world_key.take() {
+            self.store.data.forget(&key);
+            self.store.changed();
+            self.world_name = (None, String::new());
+            self.editing = None;
+            self.remember_world();
+        }
+    }
+
+    /// Deletes marker `id`, and says so with Undo.
+    pub(super) fn delete_marker(&mut self, ctx: &egui::Context, id: &str) {
+        let Some(key) = self.world_key.clone() else {
+            return;
+        };
+        let Some(marker) = self
+            .here()
+            .and_then(|h| h.live_markers().find(|m| m.id == id))
+            .cloned()
+        else {
+            return;
+        };
+        self.change_marker(id, Marker::delete);
+        if self.editing.as_deref() == Some(id) {
+            self.editing = None;
+        }
+        let text = if marker.name.is_empty() {
+            "Deleted a marker".to_string()
+        } else {
+            format!("Deleted marker \u{201c}{}\u{201d}", marker.name)
+        };
+        let toast = toast::Toast::info(text).with_undo(toast::Undo::Marker(key, Box::new(marker)));
+        self.toast(ctx, toast);
+    }
+
+    /// Places: the world shown, pinned or not, then its markers, portals and done places in
+    /// the dimension shown.
+    pub(super) fn places_panel(&mut self, ui: &mut egui::Ui) {
         let (Some(world), Some(here)) = (self.world, self.here().cloned()) else {
-            ui.label("Open a seed or a save to keep markers in it.");
+            empty_state(
+                ui,
+                "Nothing shown yet",
+                "Open a seed or a Minecraft world to keep markers in it.",
+            );
             return;
         };
         let dimension = world.dimension_kind().id();
+        self.this_seed(ui, world, &here);
 
-        let summary = Summary::new(here.name.clone().unwrap_or_else(|| "not named".to_string()));
-        let named = here.name.is_some();
-        if self.section(
-            ui,
-            Section::new("markers.world", "This world").summary(summary),
-        ) && style::section_body(ui, |ui| self.this_world(ui, &here.name, named))
-        {
-            return;
-        }
-
-        let markers: Vec<Marker> = here
+        let (portals, pins): (Vec<Marker>, Vec<Marker>) = here
             .live_markers()
             .filter(|m| m.dimension == dimension)
             .cloned()
-            .collect();
-        let mut add = false;
-        let header = Section::new("markers.markers", "Markers")
-            .summary(Summary::new(format!("{} here", markers.len())));
-        let open = style::section(ui, &mut self.settings.folded, header, |ui| {
-            add = ui
-                .small_button("Add at centre")
-                .on_hover_text("Or right-click the map, or press M over it")
-                .clicked();
-        });
-        if add {
-            let centre = self.settings.view.centre.map(|c| c.floor() as i32);
-            self.add_marker(centre);
-        }
-        let mut go = None;
-        if open {
-            style::section_body(ui, |ui| {
-                if markers.is_empty() {
-                    style::hint(
-                        ui,
-                        "No markers here. Right-click the map, or press M over it.",
-                    );
-                }
-                for marker in &markers {
-                    ui.horizontal(|ui| {
-                        let [r, g, b] = marker.colour;
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
-                        ui.painter()
-                            .circle_filled(rect.center(), 5.5, Color32::from_rgb(r, g, b));
-                        let name = if marker.name.is_empty() {
-                            egui::RichText::new("Unnamed").italics().color(style::MUTED)
-                        } else if marker.done {
-                            egui::RichText::new(&marker.name)
-                                .strikethrough()
-                                .color(style::MUTED)
-                        } else {
-                            egui::RichText::new(&marker.name)
-                        };
-                        if ui
-                            .add(egui::Button::new(name).frame(false))
-                            .on_hover_text(format!(
-                                "{}, {} · click to go there",
-                                marker.x, marker.z
+            .partition(|m| matches!(m.kind, MarkerKind::Portal { .. }));
+        let seed_or_world = if here.key.save.is_some() {
+            "world"
+        } else {
+            "seed"
+        };
+        let mut go: Option<([i32; 2], Option<String>)> = None;
+
+        let header =
+            Section::new("places.markers", "Markers").summary(Summary::new(pins.len().to_string()));
+        if self.section(ui, header) {
+            if pins.is_empty() {
+                let mut add = false;
+                empty_state_with(
+                    ui,
+                    &format!("No markers in this {seed_or_world} yet"),
+                    |ui| {
+                        add = ui
+                            .add(style::button(
+                                "Add at the center",
+                                style::ButtonKind::Secondary,
                             ))
-                            .clicked()
-                        {
-                            go = Some([marker.x, marker.z]);
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Edit").clicked() {
-                                self.editing = Some(marker.id.clone());
-                            }
-                            ui.label(
-                                style::mono(format!("{}, {}", marker.x, marker.z))
-                                    .color(style::MUTED),
-                            );
-                        });
-                    });
+                            .clicked();
+                        ui.label(
+                            egui::RichText::new("or press M over the map")
+                                .small()
+                                .color(style::FAINT),
+                        );
+                    },
+                );
+                if add {
+                    let centre = self.settings.view.centre.map(|c| c.floor() as i32);
+                    self.add_marker(centre);
                 }
-            });
+            }
+            for marker in &pins {
+                let selected = self.editing.as_ref() == Some(&marker.id);
+                let row = place_row(
+                    ui,
+                    selected,
+                    |ui| colour_dot(ui, marker.colour),
+                    marker_name(marker, "Unnamed"),
+                    |ui| position(ui, marker.x, marker.z),
+                );
+                if row.on_hover_text("Go there and edit it").clicked() {
+                    go = Some(([marker.x, marker.z], Some(marker.id.clone())));
+                }
+            }
+        }
+
+        let header = Section::new("places.portals", "Portals")
+            .summary(Summary::new(portals.len().to_string()));
+        if self.section(ui, header) {
+            if portals.is_empty() {
+                empty_state_with(ui, "No Nether portals marked here", |ui| {
+                    ui.label(
+                        egui::RichText::new("Right-click the map to add one")
+                            .small()
+                            .color(style::FAINT),
+                    );
+                });
+            }
+            let links = if portals.is_empty() {
+                HashMap::new()
+            } else {
+                self.marker_links()
+            };
+            for marker in &portals {
+                let selected = self.editing.as_ref() == Some(&marker.id);
+                let link = links.get(&marker.id);
+                let row = place_row(
+                    ui,
+                    selected,
+                    portal_mark,
+                    marker_name(marker, "Unnamed portal"),
+                    |ui| match link.map(|l| l.pill()) {
+                        Some((text, color, why)) => {
+                            style::pill(ui, text, color).on_hover_text(why);
+                        }
+                        None => position(ui, marker.x, marker.z),
+                    },
+                );
+                let hover = status_bar::block_position(marker.x, marker.y, marker.z);
+                if row.on_hover_text(hover).clicked() {
+                    go = Some(([marker.x, marker.z], Some(marker.id.clone())));
+                }
+            }
         }
 
         let done: Vec<Place> = here
@@ -519,59 +567,234 @@ impl App {
             .filter(|d| d.done && d.dimension == dimension)
             .map(|d| d.place.clone())
             .collect();
-        let mut undo = None;
-        let header = Section::new("markers.done", "Done")
-            .summary(Summary::new(format!("{} here", done.len())));
+        let mut undone = None;
+        let header = Section::new("places.done", "Done")
+            .summary(Summary::new(format!("{} · dimmed on the map", done.len())));
         if self.section(ui, header) {
-            style::section_body(ui, |ui| {
-                if done.is_empty() {
-                    style::hint(
-                        ui,
-                        "Nothing done here. Right-click a structure, locate pin or search match to mark \
-                 it done.",
+            if done.is_empty() {
+                empty_state_with(ui, "Nothing done here yet", |ui| {
+                    ui.label(
+                        egui::RichText::new("Right-click a structure to mark it done")
+                            .small()
+                            .color(style::FAINT),
                     );
-                }
-                for place in &done {
-                    ui.horizontal(|ui| {
+                });
+            }
+            let icons = self.icons.chosen(&self.settings.icon_set);
+            for place in &done {
+                let row = place_row(
+                    ui,
+                    false,
+                    |ui| {
                         if place.kind == Kind::Structure {
                             // Faded, as done things are on the map.
                             let member = set_member(world, &place.id);
-                            let look = self
-                                .icons
-                                .chosen(&self.settings.icon_set)
-                                .structure(&member, &place.id);
+                            let look = icons.structure(&member, &place.id);
                             map_icons::show(ui, look, &place.id, 2, markers::DONE_OPACITY);
+                        } else {
+                            ui.add_space(LEAD);
                         }
-                        let what = match place.kind {
-                            Kind::Structure => icons::family_name(&set_member(world, &place.id)),
-                            Kind::Biome => spyglass::display_name(&place.id),
-                            Kind::Place => "A place".to_string(),
-                        };
-                        if ui
-                            .add(egui::Button::new(what).frame(false))
-                            .on_hover_text(format!("{} · click to go there", place.id))
-                            .clicked()
-                        {
-                            go = Some(place.at);
+                    },
+                    egui::RichText::new(place_name(world, place)).color(style::MUTED),
+                    |ui| {
+                        if style::icon_button(ui, Tool::Close, 22.0, "Mark not done").clicked() {
+                            undone = Some(place.clone());
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Not done").clicked() {
-                                undo = Some(place.clone());
-                            }
-                            ui.label(
-                                style::mono(format!("{}, {}", place.at[0], place.at[1]))
-                                    .color(style::MUTED),
+                        position(ui, place.at[0], place.at[1]);
+                    },
+                );
+                if row.on_hover_text(&place.id).clicked() {
+                    go = Some((place.at, None));
+                }
+            }
+        }
+        if let Some(place) = undone {
+            self.set_done(ui.ctx(), &place, false);
+        }
+        if let Some(([x, z], edit)) = go {
+            self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+            if edit.is_some() {
+                self.editing = edit;
+            }
+        }
+    }
+
+    /// The world shown, as a card: Pin with a name, or, pinned, its name (to rename it),
+    /// Unpin, and Forget.
+    fn this_seed(&mut self, ui: &mut egui::Ui, world: &World, here: &WorldData) {
+        // Edited in a buffer of its own, so spaces typed at its end stay while the stored name is
+        // trimmed; it's the stored name again whenever the world changes.
+        if self.world_name.0 != self.world_key {
+            self.world_name = (
+                self.world_key.clone(),
+                here.name.clone().unwrap_or_default(),
+            );
+        }
+        let default_name = match &here.key.save {
+            Some(save) => save.clone(),
+            None => format!("Seed {}", here.key.seed),
+        };
+        let detail = match &here.key.save {
+            Some(_) => format!("Minecraft world · {}", world.version()),
+            None => format!("seed {} · {}", here.key.seed, world.version()),
+        };
+        let (mut pin, mut unpin, mut forget) = (None, false, false);
+        ui.add_space(4.0);
+        egui::Frame::new()
+            .fill(style::SURFACE)
+            .stroke(egui::Stroke::new(1.0, style::LINE))
+            .corner_radius(8)
+            .inner_margin(12)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let name = &mut self.world_name.1;
+                match &here.name {
+                    Some(_) => {
+                        ui.horizontal(|ui| {
+                            ui.add(icons::tool(Tool::Pin, 15.0, style::ACCENT));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    unpin = ui
+                                        .add(
+                                            style::button("Unpin", style::ButtonKind::Ghost)
+                                                .small(),
+                                        )
+                                        .on_hover_text("Its markers stay; it moves to recent")
+                                        .clicked();
+                                    let edit = ui
+                                        .add(
+                                            egui::TextEdit::singleline(name)
+                                                .id_salt("pinned name")
+                                                .frame(egui::Frame::NONE)
+                                                .font(egui::TextStyle::Heading)
+                                                .char_limit(200)
+                                                .desired_width(f32::INFINITY),
+                                        )
+                                        .on_hover_text("Its name: click to change it");
+                                    if edit.changed() && !name.trim().is_empty() {
+                                        pin = Some(None);
+                                    }
+                                },
                             );
                         });
-                    });
+                        ui.horizontal(|ui| {
+                            ui.label(style::mono(&detail).small().color(style::FAINT));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    forget = ui
+                                        .add(
+                                            style::button("Forget…", style::ButtonKind::Ghost)
+                                                .small(),
+                                        )
+                                        .on_hover_text("Remove it, its markers and done places")
+                                        .clicked();
+                                },
+                            );
+                        });
+                    }
+                    None => {
+                        ui.horizontal(|ui| {
+                            let pinned = ui
+                                .add(
+                                    style::button("Pin", style::ButtonKind::Primary)
+                                        .min_size(egui::vec2(56.0, 0.0)),
+                                )
+                                .on_hover_text("Keep it in the world switcher");
+                            let edit = ui.add(
+                                style::text_box(name)
+                                    .id_salt("pin name")
+                                    .hint_text(&default_name)
+                                    .char_limit(200)
+                                    .desired_width(f32::INFINITY),
+                            );
+                            let entered =
+                                edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                            if pinned.clicked() || entered {
+                                pin = Some(Some(if name.trim().is_empty() {
+                                    default_name.clone()
+                                } else {
+                                    name.clone()
+                                }));
+                            }
+                        });
+                        ui.label(style::mono(&detail).small().color(style::FAINT));
+                    }
                 }
             });
+        match pin {
+            // Renamed: the new name, quietly.
+            Some(None) => {
+                let name = self.world_name.1.clone();
+                if let Some(here) = self.here_mut() {
+                    here.set_name(Some(name));
+                }
+            }
+            Some(Some(name)) => self.pin(ui.ctx(), &name),
+            None => {}
         }
-        if let Some(place) = undo {
-            self.set_done(&place, false);
+        if unpin {
+            self.unpin(ui.ctx());
         }
-        if let Some([x, z]) = go {
-            self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+        if forget {
+            let things = here.live_markers().count() + here.done.iter().filter(|d| d.done).count();
+            if things == 0 {
+                self.forget_world();
+            } else {
+                self.confirm_forget = true;
+            }
+        }
+        if self.confirm_forget {
+            self.confirm_forget_modal(ui.ctx(), here);
+        }
+        ui.add_space(4.0);
+    }
+
+    /// Asks before forgetting the world shown with its markers and done places.
+    fn confirm_forget_modal(&mut self, ctx: &egui::Context, here: &WorldData) {
+        let name = here
+            .name
+            .clone()
+            .unwrap_or_else(|| "this world".to_string());
+        let markers = here.live_markers().count();
+        let done = here.done.iter().filter(|d| d.done).count();
+        let what = match (markers, done) {
+            (0, d) => count(d, "done place", "done places"),
+            (m, 0) => count(m, "marker", "markers"),
+            (m, d) => format!(
+                "{} and {}",
+                count(m, "marker", "markers"),
+                count(d, "done place", "done places")
+            ),
+        };
+        let (mut cancel, mut confirm) = (false, false);
+        let modal = egui::Modal::new(egui::Id::unique("forget world")).show(ctx, |ui| {
+            ui.set_width(340.0);
+            ui.label(style::strong(format!("Forget {name}?")));
+            ui.add_space(4.0);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!("Its {what} go with it. This can't be undone."))
+                        .color(style::MUTED),
+                )
+                .wrap(),
+            );
+            ui.add_space(12.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                confirm = ui
+                    .add(style::button("Forget", style::ButtonKind::Danger))
+                    .clicked();
+                cancel = ui
+                    .add(style::button("Cancel", style::ButtonKind::Secondary))
+                    .clicked();
+            });
+        });
+        if confirm {
+            self.confirm_forget = false;
+            self.forget_world();
+        } else if cancel || modal.should_close() {
+            self.confirm_forget = false;
         }
     }
 
@@ -693,6 +916,122 @@ fn set_member(world: &World, set: &str) -> String {
         .find(|id| world.structure_set(id) == Some(set))
         .unwrap_or(set)
         .to_string()
+}
+
+/// The room a row's leading mark takes.
+const LEAD: f32 = 24.0;
+/// A Places row's height.
+const ROW_HEIGHT: f32 = 30.0;
+
+/// One row of a Places list, the whole row clickable: `lead` (a color, an icon), `name`
+/// shortened to fit, and `right` at the right end (a position, a pill, a button). Raised while
+/// `selected`.
+fn place_row(
+    ui: &mut egui::Ui,
+    selected: bool,
+    lead: impl FnOnce(&mut egui::Ui),
+    name: egui::RichText,
+    right: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
+    if selected || response.hovered() {
+        let fill = if selected {
+            style::RAISED
+        } else {
+            style::SURFACE
+        };
+        ui.painter().rect_filled(rect, 6.0, fill);
+    }
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(egui::vec2(6.0, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    row.spacing_mut().item_spacing.x = 8.0;
+    row.allocate_ui_with_layout(
+        egui::vec2(LEAD, ROW_HEIGHT),
+        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        lead,
+    );
+    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        right(ui);
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(name).truncate().selectable(false));
+        });
+    });
+    response
+}
+
+/// A marker's color as a dot.
+fn colour_dot(ui: &mut egui::Ui, [r, g, b]: [u8; 3]) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
+    ui.painter()
+        .circle_filled(rect.center(), 5.0, Color32::from_rgb(r, g, b));
+}
+
+/// A portal's mark: its frame, upright.
+fn portal_mark(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(12.0, 16.0), Sense::hover());
+    ui.painter().rect_stroke(
+        Rect::from_center_size(rect.center(), egui::vec2(9.0, 14.0)),
+        1.0,
+        egui::Stroke::new(2.0, style::PORTAL),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// A marker's name, or `unnamed` in italics.
+fn marker_name(marker: &Marker, unnamed: &str) -> egui::RichText {
+    if marker.name.is_empty() {
+        egui::RichText::new(unnamed).italics().color(style::FAINT)
+    } else if marker.done {
+        egui::RichText::new(&marker.name).color(style::MUTED)
+    } else {
+        egui::RichText::new(&marker.name).color(style::TEXT)
+    }
+}
+
+/// A block position in a row, as the viewer writes one.
+fn position(ui: &mut egui::Ui, x: i32, z: i32) {
+    ui.label(
+        style::mono(status_bar::block_position(x, None, z))
+            .small()
+            .color(style::FAINT),
+    );
+}
+
+/// What a done place is, for people: its structure's family, its biome, or a place.
+fn place_name(world: &World, place: &Place) -> String {
+    match place.kind {
+        Kind::Structure => icons::family_name(&set_member(world, &place.id)),
+        Kind::Biome => spyglass::display_name(&place.id),
+        Kind::Place => "A place".to_string(),
+    }
+}
+
+/// `n` of something, singular or plural.
+fn count(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+/// What a panel shows with nothing in it: what's missing, and how to begin.
+fn empty_state(ui: &mut egui::Ui, title: &str, next: &str) {
+    empty_state_with(ui, title, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(next).small().color(style::FAINT)).wrap());
+    });
+}
+
+/// An empty list: what's missing, then `next`, the way to begin.
+fn empty_state_with(ui: &mut egui::Ui, title: &str, next: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(title).color(style::MUTED));
+    ui.horizontal_wrapped(next);
+    ui.add_space(2.0);
 }
 
 /// The marker editor's kind controls: a pin or a portal, and a portal's height, axis and size.

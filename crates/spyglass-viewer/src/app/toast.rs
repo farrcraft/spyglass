@@ -1,7 +1,7 @@
 //! Toasts: the one place an action answers (the viewer design's feedback section). A copy, an
 //! export or a failure shows a short line over the map, bottom center, for a few seconds. One
 //! at a time: a new one replaces what's shown. Hovering one keeps it. A toast for something
-//! removed has Undo, which puts it back.
+//! removed or undone has Undo, which puts it back.
 
 use std::path::PathBuf;
 
@@ -9,7 +9,7 @@ use eframe::egui::{self, RichText};
 
 use crate::icons::{self, Tool};
 use crate::style;
-use crate::userdata::WorldData;
+use crate::userdata::{Marker, Place, WorldData, WorldKey};
 
 /// How long a toast stays, in seconds, unless it's hovered.
 const SHOWN_FOR: f64 = 4.0;
@@ -23,6 +23,12 @@ pub enum Undo {
     Forgotten(Box<WorldData>),
     /// A Minecraft world closed by changing the seed or version: its folder, to open again.
     Reopen(PathBuf),
+    /// A marker deleted from a world, as it was.
+    Marker(WorldKey, Box<Marker>),
+    /// A place in a world's dimension marked not done.
+    Done(WorldKey, String, Place),
+    /// A world unpinned: its name.
+    Unpin(WorldKey, String),
 }
 
 /// What a toast says happened.

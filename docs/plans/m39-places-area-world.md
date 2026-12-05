@@ -1,8 +1,8 @@
 # m39. Places, Area and World
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-04
 - Completed: —
 
 ## Goal
@@ -22,9 +22,9 @@ The remaining panels: Places (pinning, markers, portals, done), Area, and World 
 
 ## Tasks
 
-- [ ] Places: This seed with Pin and Unpin, Markers, Portals, Done, empty states.
+- [x] Places: This seed with Pin and Unpin, Markers, Portals, Done, empty states.
 - [ ] Marker editor beside the marker.
-- [ ] Undo for deleting a marker, unmarking done and unpinning; a confirmation for forgetting a pinned seed's markers.
+- [x] Undo for deleting a marker, unmarking done and unpinning; a confirmation for forgetting a pinned seed's markers.
 - [ ] Area: the new sections, patches as id chips with completion, names in results, biome bars.
 - [ ] Shift-drag from any panel; the rectangle shown in all.
 - [ ] World: summary first, notes as sentences, details folded, empty state.
@@ -42,3 +42,7 @@ The remaining panels: Places (pinning, markers, portals, done), Area, and World 
 - [ ] [area-statistics.md](../specs/area-statistics.md) unchanged; the guide's words for its options updated.
 
 ## Notes
+
+- 2026-12-04: Places is `app/places_panel.rs` (was `markers_panel.rs`). At its top a card for the world shown: unpinned, **Pin** and a name box whose hint is the name Pin gives when it's left blank ("Seed 12345", or a Minecraft world's folder name); pinned, its name (edited in place, renaming quietly), **Unpin** and **Forget…**. Markers, Portals and Done are sections (`places.markers`, `places.portals`, `places.done`) of whole-row buttons: a click goes there and, for a marker, opens its editor. Portal markers moved out of Markers into Portals, each with a pill saying whether it links ("Links", "New portal", "Depends", "Too low"), worked out by `group_links`, the one portal's part of what the map's portal layer already did. A Done row's × unmarks it. **+ Marker** is the panel's header action.
+- 2026-12-04: Undo holds what was removed in the toast (`toast::Undo::Marker`, `Done`, `Unpin`), keyed by world, so it puts it back even after the world shown changed. A restored marker is the deleted one with a later `modified` (`WorldData::restore_marker`), so a merge with a file written while it was deleted keeps it. Forget asks first, in a modal that counts what goes, unless there's nothing but the name; it has no Undo.
+- 2026-12-04: by eye at 1400 × 900, seed 12345 on 26.3 with three markers, a portal marker and a done village: the panel as the mockup has it, × on the village and its Undo, Unpin and its Undo, and Forget's question.

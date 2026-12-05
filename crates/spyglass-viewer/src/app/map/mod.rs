@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use super::markers_panel::MenuTarget;
+use super::places_panel::MenuTarget;
 use super::search_panel::{Of, Opened};
 use super::*;
 use crate::map_icons::{self, Chosen, IconSize};

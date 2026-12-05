@@ -47,13 +47,8 @@ impl App {
             Some(Action::LinkArea(what)) => self.show_link_area(ui.ctx(), what),
             Some(Action::Edit(id)) => self.editing = Some(id),
             Some(Action::MarkerDone(id, done)) => self.change_marker(&id, |m| m.done = done),
-            Some(Action::Delete(id)) => {
-                self.change_marker(&id, Marker::delete);
-                if self.editing.as_ref() == Some(&id) {
-                    self.editing = None;
-                }
-            }
-            Some(Action::Done(place, done)) => self.set_done(&place, done),
+            Some(Action::Delete(id)) => self.delete_marker(ui.ctx(), &id),
+            Some(Action::Done(place, done)) => self.set_done(ui.ctx(), &place, done),
             Some(Action::CopyView) => self.copy_view(ui.ctx()),
             Some(Action::CopyCoordinates) => self.copy_coordinates(ui.ctx(), [bx, bz]),
             None => {}

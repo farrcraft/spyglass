@@ -300,7 +300,9 @@ impl App {
         };
         let mut chosen = None;
         let mut get_another = false;
-        egui::ComboBox::from_id_salt("version")
+        // Keyed by how many versions there are: egui keeps a list's last size, which would
+        // hide one after getting a version.
+        egui::ComboBox::from_id_salt(("version", versions.len()))
             .selected_text(current.as_str())
             .width(120.0)
             .height(320.0)
@@ -328,7 +330,7 @@ impl App {
             }
         }
         if get_another {
-            self.settings_open = true;
+            self.open_settings(Some(settings::Section::GameVersions));
             ui.close();
         }
     }

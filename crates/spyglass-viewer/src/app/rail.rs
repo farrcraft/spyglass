@@ -238,26 +238,31 @@ impl App {
             .resizable(false)
             .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(WIDTH + 8.0, -40.0))
             .show(ctx, |ui| {
-                egui::Grid::new("keys")
-                    .num_columns(2)
-                    .spacing([16.0, 6.0])
-                    .show(ui, |ui| {
-                        for (keys, does) in keyboard_list() {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 4.0;
-                                for key in keys.split("  ") {
-                                    style::kbd(ui, key);
-                                }
-                            });
-                            ui.label(does);
-                            ui.end_row();
-                        }
-                    });
+                keyboard_grid(ui);
                 ui.add_space(4.0);
                 style::hint(ui, "Map keys work when no text field has focus.");
             });
         self.keys_open = open;
     }
+}
+
+/// The keyboard list, keycaps beside what they do: in its window and in Settings.
+pub(super) fn keyboard_grid(ui: &mut egui::Ui) {
+    egui::Grid::new("keys")
+        .num_columns(2)
+        .spacing([16.0, 6.0])
+        .show(ui, |ui| {
+            for (keys, does) in keyboard_list() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for key in keys.split("  ") {
+                        style::kbd(ui, key);
+                    }
+                });
+                ui.label(does);
+                ui.end_row();
+            }
+        });
 }
 
 /// The keyboard list's rows: keys, keycaps separated by two spaces, and what they do. Next and

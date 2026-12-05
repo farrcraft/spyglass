@@ -6,7 +6,7 @@ Start `spyglass-viewer`. The first time, it shows seed 0 in the newest game vers
 
 The window has three parts:
 
-- **The top bar**: the world switcher (the seed or Minecraft world on the map, and its game version), the dimension, the command bar, **Share**, and **Settings** (the gear).
+- **The top bar**: the world switcher (the seed or Minecraft world on the map, and its game version), the dimension, the command bar, **Share**, and **Settings** (the gear), with its sections down the left: [Game versions](game-data.md#settings--game-versions), Appearance, Your markers and seeds, Keyboard and About. Escape or a click outside closes it.
 - **The rail**, on the left, and the panel beside it: what to draw, finding things, your places, counting an area, and the Minecraft world shown.
 - **The map**, with the status bar under it.
 
@@ -45,7 +45,7 @@ To find from somewhere else than the view's center, right-click the map and choo
 The world switcher, at the left of the top bar, shows what's on the map: a seed or one of your Minecraft worlds, and its game version. Click it to change any of them.
 
 - **A seed:** type it in **Seed** and press Enter. The button beside it copies it, and **Random** picks a new one.
-- **Game version:** **Game version** picks one of the versions you have. **Get another version…** opens **Settings** to add one.
+- **Game version:** **Game version** picks one of the versions you have. **Get another version…** opens **Settings › Game versions** to add one.
 - **Pinned and recent seeds:** seeds you've named in **Places** are pinned at the top, with how many markers they have. Under them are the seeds you've shown lately. The × beside one removes it, with its markers and done places, and **Undo** brings it back.
 - **Your Minecraft worlds:** the worlds in the Minecraft Launcher and the Modrinth App by their names, most recently played first, with a filter. Each shows its launcher, when you last played it and its version, with "get it" when spyglass checks that version but you don't have its game data yet. **Open a world folder…** opens any other. The map opens on your player, in the player's dimension, with the world's [data packs](data-packs.md) applied. spyglass never changes your world. Changing the seed or version while one is shown closes it, and **Undo** opens it again.
 - **Dimension:** **Overworld**, **Nether** and **End** in the top bar. Each keeps its own view. Slime chunks and the world spawn are only in the Overworld. Terrain layers aren't drawn in the Nether, since its "surface" is the roof.
@@ -156,7 +156,7 @@ The viewer keeps markers, done places and worlds in `spyglass-data.json`, next t
 | macOS   | `~/Library/Application Support/spyglass/` |
 | Linux   | `~/.local/share/spyglass/`                |
 
-**Settings** shows the file's location. **Export all…** and **Export this world…** save them to a file, and **Import…** adds a file exported from another copy of spyglass. The format is [documented](https://github.com/farrcraft/spyglass/blob/main/docs/specs/user-data.md), so scripts can read it too.
+**Settings › Your markers and seeds** shows the file's location. **Export all…** and **Export this world…** save them to a file, and **Import…** adds a file exported from another copy of spyglass. The format is [documented](https://github.com/farrcraft/spyglass/blob/main/docs/specs/user-data.md), so scripts can read it too.
 
 Seed 12345 in 26.3 at 1:4, with villages, pillager outposts and swamp huts marked, pinned as "Survival seed", with two markers (Base at 528, 268 and Trading hall at -32, -772), a portal marker (Base portal at 440 68 180) and the village at -144, -832 marked done. Base's row was clicked, which centered the map on it and opened its editor:
 

@@ -54,6 +54,7 @@ mod query_editor;
 mod rail;
 mod saves;
 mod search_panel;
+mod settings;
 mod side_panel;
 mod status_bar;
 mod toast;
@@ -437,8 +438,8 @@ pub struct App {
     extract_version: Option<String>,
     /// An extraction running.
     extracting: Option<extract::Running>,
-    /// The last extraction's outcome.
-    extract_note: Option<Result<String, String>>,
+    /// Why the last extraction failed.
+    extract_note: Option<String>,
     /// Whether the bundles folder couldn't be created, so the per-user one is offered.
     offer_user_folder: bool,
     /// The welcome card's state, before there's a game version.
@@ -447,8 +448,12 @@ pub struct App {
     keys_open: bool,
     /// Whether a frame has looked at the window's width yet, to fold the panel in a narrow one.
     sized: bool,
-    /// Whether the settings window is open.
+    /// Whether Settings is open.
     settings_open: bool,
+    /// The section of Settings shown.
+    settings_section: settings::Section,
+    /// The game version Settings is asking about removing.
+    removing_version: Option<BundleInfo>,
     /// Whether the world switcher's popover is open.
     switcher_open: bool,
     /// How many starts of each structure the map showed last frame, for the Layers tab.
@@ -625,6 +630,8 @@ impl App {
             keys_open: false,
             sized: false,
             settings_open: false,
+            settings_section: settings::Section::default(),
+            removing_version: None,
             switcher_open: false,
             in_view: HashMap::new(),
             legend_hidden: map::LegendHidden::default(),
@@ -1092,7 +1099,10 @@ impl eframe::App for App {
         self.poll_extract(ui.ctx());
         let ready = self.has_bundles();
         if ready {
-            self.command_keys(ui.ctx());
+            // The map's keys wait while Settings is over it.
+            if !self.settings_open {
+                self.command_keys(ui.ctx());
+            }
             egui::Panel::top("top bar")
                 .exact_size(topbar::HEIGHT)
                 .resizable(false)
@@ -1144,7 +1154,7 @@ impl eframe::App for App {
                 }
             }
         }
-        self.settings_window(ui.ctx());
+        self.settings_dialog(ui.ctx());
         self.keys_window(ui.ctx());
         self.marker_editor(ui.ctx());
         if ready {

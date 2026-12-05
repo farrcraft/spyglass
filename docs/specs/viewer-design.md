@@ -192,7 +192,7 @@ Built: the right edge's column (zoom, the height slider with **Surface**, spawn 
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed, closing a Minecraft world, deleting a marker, marking a place not done and unpinning; a confirmation for forgetting a pinned world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Show** in toasts, **Stop** for the other jobs, and Settings' confirmations.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed, closing a Minecraft world, deleting a marker, marking a place not done and unpinning; a confirmation for forgetting a pinned world and for removing a game version; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Show** in toasts and **Stop** for the other jobs.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.
@@ -228,10 +228,12 @@ Built: all of it, from the table of commands, so the list shows each key once an
 **Settings** is a dialog with sections down the left:
 
 - **Game versions**: get another version (with whether this build was checked against it), and the versions on this computer, each with Release, Pre-release or Snapshot, Checked or Not checked, and **Remove**; one being fetched shows its progress and **Stop**. The game data folder and **Change…**.
-- **Appearance**: **Map icons** (Pixel, Classic, and sets from the icon sets folder, [ADR 0084](../adr/0084-map-icon-sets.md)), **Icon size on the map** (Normal, Large). Each set is a card: a strip of six families' icons, a radio and its name (Pixel marked Default), and a line: built in, or from the icon sets folder, by its author, its license, and how many of the version's families it covers ("2 of 22 · 20 use Pixel's"). A set's problems fold under its card; a folder that isn't a set shows why. **Open icon sets folder** (made if it's missing) and **Reload**. Built, as a section of today's Settings window.
+- **Appearance**: **Map icons** (Pixel, Classic, and sets from the icon sets folder, [ADR 0084](../adr/0084-map-icon-sets.md)), **Icon size on the map** (Normal, Large). Each set is a card: a strip of six families' icons, a radio and its name (Pixel marked Default), and a line: built in, or from the icon sets folder, by its author, its license, and how many of the version's families it covers ("2 of 22 · 20 use Pixel's"). A set's problems fold under its card; a folder that isn't a set shows why. **Open icon sets folder** (made if it's missing) and **Reload**. Built.
 - **Your markers and seeds**: where they're kept, Export, Import.
 - **Keyboard**: the list above.
 - **About**.
+
+Built: the dialog, over a shaded window and closed by Escape, a click outside or its close button; its sections, the one shown kept while the viewer runs. Getting a version from the world switcher or the command bar opens it at Game versions. Each version's row says whether it's the one showing now. **Remove** asks first, then deletes only that version's folder, which must still hold a bundle (`spyglass::remove_bundle`); the map moves to another version, and with none left the welcome card is back. **Change…** beside the folder picks another and looks there again. The picker preselects the newest checked version not on this computer. The map's keys wait while Settings is open. About has the version, links to the guide and the source, and Mojang's "not an official Minecraft product" line.
 
 ## Visual system
 

@@ -61,25 +61,11 @@ impl App {
         self.scan(ctx);
     }
 
-    /// The game version picker and the Extract button, or the extraction under way.
+    /// Settings' Get another version: the game version picker and Get it. A version being
+    /// fetched shows in the versions list below, with its progress and Stop.
     pub(super) fn extract_section(&mut self, ui: &mut egui::Ui) {
         if self.offers.is_none() && self.offering.is_none() {
             self.offering = Some(Pending::spawn(ui.ctx(), extract::fetch_offers));
-        }
-        if let Some(running) = &self.extracting {
-            let progress = running.progress();
-            let what = if running.stopping() {
-                format!("Stopping getting {}…", running.version)
-            } else {
-                format!("Getting {}: {}", running.version, progress.step())
-            };
-            let done = progress.fraction(std::time::Instant::now());
-            if style::progress(ui, Some(done), &what, !running.stopping()) {
-                running.stop();
-            }
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(250));
-            return;
         }
         match &self.offers {
             None => {
@@ -93,14 +79,9 @@ impl App {
             }
             Some(Ok(offers)) => self.version_picker(ui, &offers.clone()),
         }
-        match &self.extract_note {
-            Some(Ok(note)) => {
-                ui.label(note);
-            }
-            Some(Err(e)) => {
-                ui.colored_label(ui.visuals().error_fg_color, e);
-            }
-            None => {}
+        // A version got says so in a toast; only a failure stays here.
+        if let Some(e) = &self.extract_note {
+            ui.colored_label(ui.visuals().error_fg_color, e);
         }
         if self.offer_user_folder
             && let Some(user) = spyglass::user_bundles_dir()
@@ -117,12 +98,13 @@ impl App {
             .map(|found| found.iter().map(|b| b.version.clone()).collect())
             .unwrap_or_default();
         let label = |o: &Offer| {
+            let kind = if o.release { "release" } else { "snapshot" };
             if have.contains(&o.id) {
-                format!("{} (have it)", o.id)
+                format!("{} · on this computer", o.id)
             } else if o.checked {
-                o.id.clone()
+                format!("{} · {kind}", o.id)
             } else {
-                format!("{} (not checked)", o.id)
+                format!("{} · {kind}, not checked", o.id)
             }
         };
         if self
@@ -130,7 +112,15 @@ impl App {
             .as_ref()
             .is_none_or(|v| !offers.iter().any(|o| o.id == *v))
         {
-            self.extract_version = extract::preferred(offers).map(|o| o.id.clone());
+            // The versions not here yet come first: there's no getting one twice.
+            let missing: Vec<Offer> = offers
+                .iter()
+                .filter(|o| !have.contains(&o.id))
+                .cloned()
+                .collect();
+            self.extract_version = extract::preferred(&missing)
+                .or_else(|| extract::preferred(offers))
+                .map(|o| o.id.clone());
         }
         let chosen = offers
             .iter()
@@ -138,7 +128,7 @@ impl App {
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("extract version")
                 .selected_text(chosen.map_or_else(String::new, label))
-                .width(180.0)
+                .width((ui.available_width() - 80.0).clamp(180.0, 360.0))
                 .show_ui(ui, |ui| {
                     for offer in offers {
                         let text = egui::RichText::new(label(offer));
@@ -150,13 +140,18 @@ impl App {
                         );
                     }
                 });
+            let fetching = self
+                .extracting
+                .as_ref()
+                .map(|running| format!("Wait for {} to finish", running.version));
             let why = match chosen {
+                _ if fetching.is_some() => fetching.as_deref(),
                 None => Some("Pick a game version first"),
                 Some(o) if have.contains(&o.id) => Some("You have this version already"),
                 Some(_) => None,
             };
             if style::enabled_or(ui, why, |ui| {
-                ui.add(style::button("Get", style::ButtonKind::Primary))
+                ui.add(style::button("Get it", style::ButtonKind::Primary))
             })
             .clicked()
                 && let Some(offer) = chosen
@@ -176,7 +171,17 @@ impl App {
                 ),
             );
         }
-        ui.weak("Downloads the version's server from Mojang, then reads it with Java.");
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    "Downloads Minecraft's server from Mojang and reads its world generation data \
+                     with Java. About a minute.",
+                )
+                .small()
+                .color(style::FAINT),
+            )
+            .wrap(),
+        );
     }
 
     /// Extracts `version` into the bundles folder, creating it first.
@@ -185,7 +190,7 @@ impl App {
         self.extract_note = None;
         self.offer_user_folder = false;
         if let Err(e) = std::fs::create_dir_all(&out) {
-            self.extract_note = Some(Err(format!("Can't create {}: {e}", out.display())));
+            self.extract_note = Some(format!("Can't create {}: {e}", out.display()));
             // ADR 0043: the folder beside spyglass may not be writable, as in Program Files.
             self.offer_user_folder = spyglass::user_bundles_dir().is_some_and(|user| user != out);
             return;
@@ -215,7 +220,6 @@ impl App {
         match ended {
             extract::Ended::Done => {
                 let first = !self.has_bundles();
-                self.extract_note = Some(Ok(format!("Got {version}.")));
                 self.settings.version = Some(version.clone());
                 self.scan(ctx);
                 if first {
@@ -230,7 +234,7 @@ impl App {
                     toast::Toast::info(format!("Stopped getting {version}")),
                 );
             }
-            extract::Ended::Failed(e) => self.extract_note = Some(Err(e)),
+            extract::Ended::Failed(e) => self.extract_note = Some(e),
         }
     }
 }

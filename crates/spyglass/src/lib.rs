@@ -456,6 +456,17 @@ pub fn bundles_in(dir: impl AsRef<Path>) -> Result<Vec<BundleInfo>> {
     Ok(found)
 }
 
+/// Deletes the bundle in `dir`, a folder [`bundles_in`] found, and nothing else: a folder that
+/// doesn't hold a bundle's `bundle.json` is left alone, as an error.
+pub fn remove_bundle(dir: impl AsRef<Path>) -> Result<()> {
+    let dir = dir.as_ref();
+    spyglass_data::bundle::read_manifest(dir)?;
+    std::fs::remove_dir_all(dir).map_err(|source| Error::Io {
+        path: dir.to_path_buf(),
+        source,
+    })
+}
+
 /// The bundle in `dir` (e.g. `bundles/`) for game version `version` (e.g. `26.3`), or the newest
 /// release if `version` is `None`. Snapshots are as supported as releases, but are only picked by
 /// name (ADR 0028).
@@ -1692,6 +1703,58 @@ impl<'w> Session<'w> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bundle's manifest for `version` in `bundles/<version>`, with one other file.
+    fn fake_bundle(bundles: &Path, version: &str, data_version: u32) -> PathBuf {
+        let dir = bundles.join(version);
+        std::fs::create_dir_all(dir.join("worldgen")).unwrap();
+        let manifest = spyglass_data::bundle::Manifest {
+            format: spyglass_data::bundle::FORMAT,
+            version: version.to_string(),
+            data_version,
+            kind: Some(Kind::Release),
+            jar_sha1: String::new(),
+            java_version: String::new(),
+            extractor: String::new(),
+            pack_format: None,
+            files: std::collections::BTreeMap::new(),
+        };
+        std::fs::write(
+            dir.join(spyglass_data::bundle::MANIFEST),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("worldgen/noise.json"), "{}").unwrap();
+        dir
+    }
+
+    #[test]
+    fn removing_a_bundle_deletes_only_its_folder() {
+        let bundles = tempfile::tempdir().unwrap();
+        let old = fake_bundle(bundles.path(), "26.2", 4900);
+        let kept = fake_bundle(bundles.path(), "26.3", 5023);
+        std::fs::write(bundles.path().join("notes.txt"), "mine").unwrap();
+        remove_bundle(&old).unwrap();
+        assert!(!old.exists());
+        assert!(kept.join("worldgen/noise.json").exists());
+        assert!(bundles.path().join("notes.txt").exists());
+        let left: Vec<String> = bundles_in(bundles.path())
+            .unwrap()
+            .into_iter()
+            .map(|b| b.version)
+            .collect();
+        assert_eq!(left, ["26.3"]);
+    }
+
+    #[test]
+    fn a_folder_that_isnt_a_bundle_is_not_removed() {
+        let bundles = tempfile::tempdir().unwrap();
+        let other = bundles.path().join("photos");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("cat.png"), "meow").unwrap();
+        assert!(remove_bundle(&other).is_err());
+        assert!(other.join("cat.png").exists());
+    }
 
     #[test]
     fn unchecked_versions_warn() {

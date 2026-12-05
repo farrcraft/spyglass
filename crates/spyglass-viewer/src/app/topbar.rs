@@ -1,7 +1,7 @@
 //! The top bar (the viewer design's layout): the app's name, the world switcher, the notes
 //! chip, the dimension, the command bar's field, Share and Settings. Nothing adds a row under
 //! it: each message has a home of its own (a card on the map, a toast, the status bar, the
-//! switcher, World). And the Settings window.
+//! switcher, World).
 
 use super::*;
 use crate::icons::{self, Tool};
@@ -45,7 +45,7 @@ impl App {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let settings = style::icon_button(ui, Tool::Settings, 32.0, "Settings");
                 if settings.clicked() {
-                    self.settings_open = !self.settings_open;
+                    self.open_settings(None);
                 }
                 self.share_menu(ui);
                 let room = ui.available_width() - 16.0;
@@ -169,41 +169,6 @@ impl App {
         if copy_command && let Some(export) = &export {
             self.copy_render_command(ui.ctx(), export);
         }
-    }
-
-    /// Where game data is kept, and adding game versions.
-    pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        // Not held open while a version is fetched: its progress stays in Settings and the
-        // status bar, and Stop is in both.
-        let mut open = self.settings_open;
-        egui::Window::new("Settings")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(420.0)
-            .show(ctx, |ui| {
-                style::heading(ui, "Game data");
-                self.bundles_folder_choice(ui);
-                if let Err(e) = &self.bundles {
-                    ui.colored_label(style::ERROR, e);
-                }
-                if ui.button("Look for bundles again").clicked() {
-                    self.scan(ui.ctx());
-                }
-                ui.add_space(8.0);
-                style::heading(ui, "Add a game version");
-                self.extract_section(ui);
-                ui.add_space(8.0);
-                style::heading(ui, "Appearance");
-                self.appearance_section(ui);
-                ui.add_space(8.0);
-                style::heading(ui, "Your markers and worlds");
-                self.data_section(ui);
-                ui.add_space(8.0);
-                style::heading(ui, "About");
-                ui.label(format!("spyglass {}", spyglass::build::version()));
-            });
-        self.settings_open = open;
     }
 }
 

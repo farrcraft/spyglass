@@ -124,7 +124,8 @@ impl App {
                 }
             }
             Command::CopyViewLink => self.copy_view(ctx),
-            Command::GetVersion | Command::OpenSettings => self.settings_open = true,
+            Command::GetVersion => self.open_settings(Some(settings::Section::GameVersions)),
+            Command::OpenSettings => self.open_settings(None),
             Command::OpenWorld => {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                     self.open_save(ctx, dir);

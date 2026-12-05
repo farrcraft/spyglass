@@ -257,6 +257,8 @@ pub enum Tool {
     Keys,
     /// Add something.
     Plus,
+    /// Get something from the internet: a game version.
+    Download,
 }
 
 impl Tool {
@@ -283,6 +285,7 @@ impl Tool {
             Tool::World => icon!("ui/world"),
             Tool::Keys => icon!("ui/keys"),
             Tool::Plus => icon!("ui/plus"),
+            Tool::Download => icon!("ui/download"),
         }
     }
 }

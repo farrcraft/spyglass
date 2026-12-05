@@ -24,8 +24,8 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 
 - [x] `spyglass-extract`: the Java lookup as a public function (`extract::readiness`); a stop signal for an extraction, with cleanup; download progress; Java found before the download.
 - [x] The welcome card and its running state; villages on and a toast after.
-- [ ] The Settings dialog and its sections; removing a version; Stop.
-- [ ] "Get another version…" from the world switcher.
+- [x] The Settings dialog and its sections; removing a version; Stop.
+- [x] "Get another version…" from the world switcher.
 - [ ] The first-time walkthrough, from no game data to a marked village near spawn, with screenshots, in this plan's notes.
 - [ ] The guide: game data and install pages, and troubleshooting for Java, with new screenshots.
 
@@ -46,3 +46,6 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 - Cancel pressed while saving was at first ignored (writing didn't check the signal) and the version was kept; writing now checks it before each file and once more before the rename.
 - Settings is no longer held open while a version is fetched (F5): the status bar shows the step with Stop, and Settings shows it with Stop when opened.
 - The run-viewer skill's script takes `-Bundles <folder>`, so an empty folder shows the welcome card.
+- Settings, checked by eye at 1400 × 900 against the canvas's Settings board: every section; Remove on the version showing (a scratch copy of the bundles), which moved the map to 26.2 with a toast; getting 26.3 back, its row's progress and Stop, Escape leaving the progress in the status bar; the switcher's Get another version… opening Game versions from Keyboard.
+- `spyglass::remove_bundle` deletes a folder only if it still holds `bundle.json`, so a stale list can't delete something else.
+- egui keeps a popup's last size per id: the switcher's version list came up two rows tall after a version was added, hiding Get another version… below a scrollbar. Its id now includes the version count.

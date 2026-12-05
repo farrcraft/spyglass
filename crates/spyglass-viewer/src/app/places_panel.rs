@@ -842,7 +842,7 @@ impl App {
                 .monospace()
                 .color(style::MUTED),
         )
-        .on_hover_text("Markers, done places and saved worlds are kept here.");
+        .on_hover_text("Your markers, done places and pinned seeds are kept here.");
         if self.store.read_only {
             ui.colored_label(
                 style::WARN,

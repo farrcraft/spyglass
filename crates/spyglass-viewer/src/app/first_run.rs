@@ -254,7 +254,7 @@ impl App {
             );
         }
         self.java_and_folder(ui, &chosen.id, readiness.as_ref());
-        if let Some(Err(e)) = &self.extract_note {
+        if let Some(e) = &self.extract_note {
             error_line(ui, e);
         }
         if let Err(e) = &self.bundles {

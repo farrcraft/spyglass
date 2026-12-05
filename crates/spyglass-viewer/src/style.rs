@@ -47,6 +47,8 @@ pub const WARN: Color32 = Color32::from_rgb(0xf0, 0xc0, 0x70);
 pub const ERROR: Color32 = Color32::from_rgb(0xf2, 0x86, 0x7d);
 /// Floating frames over the map: `PANEL`, nearly opaque.
 pub const OVERLAY: Color32 = Color32::from_rgba_premultiplied(0x15, 0x16, 0x18, 0xeb);
+/// The shade over the window behind a dialog, such as Settings.
+pub const SCRIM: Color32 = Color32::from_black_alpha(158);
 
 // What the map draws: fixed colors of its layers, kept here with the rest.
 

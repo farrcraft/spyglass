@@ -15,7 +15,15 @@ The card then lists each step as it finishes: finding Java, downloading the serv
 
 If Java wasn't found, **Get** stays off and the card says where to get the right version; press **Look again** once it's installed. If you already have bundles from `spyglass-extract`, press **Choose its folder** instead.
 
-To add another version later, open **Settings** (the gear in the top bar) and choose **Add a game version**.
+### Settings › Game versions
+
+To add another version later, open **Settings** (the gear in the top bar) at **Game versions**, or choose **Get another version…** under the world switcher's game version. **Get another version** at the top picks one, newest first: each says whether it's a release or a snapshot, whether this build of spyglass was checked against it, or that it's already on this computer. Press **Get it**.
+
+Below, **On this computer** lists the versions you have, each with Release, Pre-release or Snapshot and **Checked** or **Not checked** (hover it for what that means). A version being fetched is listed first, with its progress and **Stop**. Closing Settings doesn't stop it: the status bar keeps its progress and Stop.
+
+**Remove** deletes a version's folder after asking. If it's the version on the map, the map moves to another; getting it back means downloading it again.
+
+The folder they're kept in is shown above the list. **Change…** picks another (next to spyglass, your user folder, or somewhere else), and **Look for game versions again** picks up folders you added or removed yourself.
 
 ## From a terminal
 

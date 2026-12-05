@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Press `?`, or click **Keys** at the bottom of the rail or **? Shortcuts** in the status bar, to see this list in the viewer.
+Press `?`, or click **Keys** at the bottom of the rail or **? Shortcuts** in the status bar, to see this list in the viewer. **Settings › Keyboard** shows it too.
 
 | Keys       | Does                                                       |
 | ---------- | ---------------------------------------------------------- |

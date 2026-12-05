@@ -7,5 +7,6 @@ Code must not reference plans. Anything durable a plan produces belongs in a spe
 ## Active
 
 - [m22-user-guide](m22-user-guide.md): the user guide on GitHub Pages, for milestone [22](../roadmap/22-user-guide.md).
+- [m40-viewer-finish](m40-viewer-finish.md): the viewer matching its mockups in the details, for milestone [40](../roadmap/40-viewer-finish.md).
 
 The follow-ups of milestones 08 and 11 ([roadmap](../roadmap/README.md#follow-ups)) need no plan of their own.

@@ -3886,6 +3886,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spyglass",
+ "spyglass-data",
  "spyglass-extract",
  "spyglass-oracle",
  "tempfile",

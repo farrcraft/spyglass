@@ -459,7 +459,7 @@ impl App {
 
     /// Removes a world from the recent list, with everything kept for it, and says so with
     /// Undo.
-    fn remove_recent(&mut self, ctx: &egui::Context, key: &WorldKey) {
+    pub(super) fn remove_recent(&mut self, ctx: &egui::Context, key: &WorldKey) {
         let Some(world) = self.store.data.forget(key) else {
             return;
         };

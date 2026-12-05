@@ -44,6 +44,8 @@ mod command_bar;
 mod commands;
 mod container;
 mod copy;
+#[cfg(test)]
+mod deletions;
 mod extract_panel;
 mod first_run;
 mod layers_panel;

@@ -430,7 +430,7 @@ impl App {
     }
 
     /// Pins the world shown as `name`: it waits in the world switcher.
-    fn pin(&mut self, ctx: &egui::Context, name: &str) {
+    pub(super) fn pin(&mut self, ctx: &egui::Context, name: &str) {
         if let Some(here) = self.here_mut() {
             here.set_name(Some(name.to_string()));
         }
@@ -439,7 +439,7 @@ impl App {
     }
 
     /// Unpins the world shown, keeping its markers, with Undo.
-    fn unpin(&mut self, ctx: &egui::Context) {
+    pub(super) fn unpin(&mut self, ctx: &egui::Context) {
         let (Some(key), Some(name)) = (
             self.world_key.clone(),
             self.here().and_then(|h| h.name.clone()),
@@ -455,9 +455,20 @@ impl App {
         self.toast(ctx, toast);
     }
 
+    /// Forget…: forgets the world shown at once if nothing would go with it, and otherwise
+    /// asks first.
+    pub(super) fn ask_to_forget(&mut self, here: &WorldData) {
+        let things = here.live_markers().count() + here.done.iter().filter(|d| d.done).count();
+        if things == 0 {
+            self.forget_world();
+        } else {
+            self.confirm_forget = true;
+        }
+    }
+
     /// Forgets the world shown: its name, markers and done places. Asked first, since Undo
     /// can't bring that many things back.
-    fn forget_world(&mut self) {
+    pub(super) fn forget_world(&mut self) {
         if let Some(key) = self.world_key.take() {
             self.store.data.forget(&key);
             self.store.changed();
@@ -758,12 +769,7 @@ impl App {
             self.unpin(ui.ctx());
         }
         if forget {
-            let things = here.live_markers().count() + here.done.iter().filter(|d| d.done).count();
-            if things == 0 {
-                self.forget_world();
-            } else {
-                self.confirm_forget = true;
-            }
+            self.ask_to_forget(here);
         }
         if self.confirm_forget {
             self.confirm_forget_modal(ui.ctx(), here);
@@ -772,7 +778,7 @@ impl App {
     }
 
     /// Asks before forgetting the world shown with its markers and done places.
-    fn confirm_forget_modal(&mut self, ctx: &egui::Context, here: &WorldData) {
+    pub(super) fn confirm_forget_modal(&mut self, ctx: &egui::Context, here: &WorldData) {
         let name = here
             .name
             .clone()

@@ -17,6 +17,8 @@ mod icons;
 mod locate;
 mod map_icons;
 mod markers;
+#[cfg(test)]
+mod off_controls;
 mod reveal;
 mod search;
 mod share;

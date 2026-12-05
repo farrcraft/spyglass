@@ -80,8 +80,8 @@ Not in scope:
 
 - [ ] Every finding above is resolved, or deferred in this milestone's notes with a reason.
 - [ ] A first-time walkthrough, from no game data to a marked village near spawn, needs no hint text, recorded with screenshots in the plan.
-- [ ] Every copy, export and deletion answers with a toast, and deletions can be undone; a test covers each action that answers.
-- [ ] Every control that can be off says why; a test lists the viewer's disabled controls and checks each has a reason.
+- [x] Every copy, export and deletion answers with a toast, and deletions can be undone; a test covers each action that answers.
+- [x] Every control that can be off says why; a test lists the viewer's disabled controls and checks each has a reason.
 - [ ] The vocabulary of [viewer-design.md](../specs/viewer-design.md#vocabulary) is applied, and no setting has two homes.
 - [ ] The viewer's cold-start scenarios (`cargo xtask viewer-timing`) are no slower than before the milestone.
 - [ ] [viewer-design.md](../specs/viewer-design.md) is Stable, and the user guide's viewer pages match the viewer, with new screenshots.

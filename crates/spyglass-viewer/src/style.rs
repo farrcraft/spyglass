@@ -644,7 +644,7 @@ pub fn toggle(
     extra: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
     ui.horizontal(|ui| {
-        ui.set_min_height(26.0);
+        ui.set_min_height(SMALL_HEIGHT);
         let color = if ui.is_enabled() { TEXT } else { FAINT };
         let mut text = ui.add(
             egui::Label::new(RichText::new(label).color(color))

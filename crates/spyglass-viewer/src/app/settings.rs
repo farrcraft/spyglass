@@ -258,7 +258,7 @@ impl App {
                     let stopping = running.stopping();
                     let stop = ui
                         .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let why = stopping.then_some("Stopping");
+                            let why = stopping.then_some("Stopping…");
                             style::add_or(
                                 ui,
                                 why,
@@ -335,7 +335,7 @@ impl App {
     }
 
     /// Asks before removing a version: getting it back takes a download.
-    fn confirm_remove(&mut self, ctx: &egui::Context) {
+    pub(super) fn confirm_remove(&mut self, ctx: &egui::Context) {
         let Some(bundle) = self.removing_version.clone() else {
             return;
         };
@@ -374,7 +374,7 @@ impl App {
 
     /// Deletes `bundle`'s folder. The version shown goes to another, closing a Minecraft world
     /// shown with it; with none left, the welcome card is back.
-    fn remove_version(&mut self, ctx: &egui::Context, bundle: &BundleInfo) {
+    pub(super) fn remove_version(&mut self, ctx: &egui::Context, bundle: &BundleInfo) {
         if let Err(e) = spyglass::remove_bundle(&bundle.dir) {
             self.toast(
                 ctx,

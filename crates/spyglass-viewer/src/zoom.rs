@@ -109,7 +109,7 @@ pub fn layer(ui: &mut egui::Ui, on: &mut bool, row: Row<'_>, scale: u32) -> egui
     if let Some(why) = row.unavailable {
         return ui
             .horizontal(|ui| {
-                ui.set_min_height(26.0);
+                ui.set_min_height(style::SMALL_HEIGHT);
                 ui.add(
                     egui::Label::new(egui::RichText::new(row.label).color(style::FAINT))
                         .selectable(false),

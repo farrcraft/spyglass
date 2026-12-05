@@ -152,7 +152,7 @@ impl App {
         let frame = egui::Frame::new()
             .fill(style::GROUND)
             .stroke(egui::Stroke::new(1.0, border))
-            .corner_radius(8)
+            .corner_radius(style::CONTROL_CORNER)
             .inner_margin(egui::Margin {
                 left: 10,
                 right: 8,
@@ -379,7 +379,8 @@ impl App {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), Sense::click());
         if chosen {
-            ui.painter().rect_filled(rect, 6.0, style::ACCENT_SOFT);
+            ui.painter()
+                .rect_filled(rect, style::INNER_CORNER, style::ACCENT_SOFT);
         }
         let mut row = ui.new_child(
             egui::UiBuilder::new()

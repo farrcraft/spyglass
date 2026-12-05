@@ -77,8 +77,8 @@ impl App {
         )
         .fill(Color32::from_rgba_unmultiplied(0xf0, 0xc0, 0x70, 0x1f))
         .stroke(egui::Stroke::NONE)
-        .corner_radius(13)
-        .min_size(egui::vec2(0.0, 26.0));
+        .corner_radius(style::ROUND)
+        .min_size(egui::vec2(0.0, style::SMALL_HEIGHT));
         if ui
             .add(chip)
             .on_hover_text("What spyglass read from this world, in World")
@@ -107,7 +107,7 @@ impl App {
         let button = ui.add(
             egui::Button::image_and_text(icons::tool(Tool::Share, 15.0, style::MUTED), "Share")
                 .frame_when_inactive(false)
-                .min_size(egui::vec2(0.0, 32.0)),
+                .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT)),
         );
         let export = self.export();
         let mut copy_link = false;

@@ -104,10 +104,7 @@ impl App {
             .wrap(),
         );
         ui.add_space(8.0);
-        egui::Frame::new()
-            .fill(style::SURFACE)
-            .stroke(egui::Stroke::new(1.0, style::LINE))
-            .corner_radius(10)
+        style::card()
             .inner_margin(egui::Margin::same(16))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -145,6 +142,8 @@ impl App {
         }
         let offers = match &self.offers {
             None => {
+                // No Stop: the list is one small file, and its fetch gives up with a reason
+                // after `spyglass_extract::manifest`'s timeout.
                 style::progress(ui, None, "Getting the list of game versions…", false);
                 return;
             }
@@ -215,11 +214,13 @@ impl App {
         let mut get = false;
         ui.horizontal(|ui| {
             let button_width = 120.0;
-            egui::ComboBox::from_id_salt("welcome version")
-                .selected_text(describe(&chosen))
-                .width(ui.available_width() - button_width - 8.0)
-                .height(320.0)
-                .show_ui(ui, |ui| {
+            style::combo_box(
+                ui,
+                egui::ComboBox::from_id_salt("welcome version")
+                    .selected_text(describe(&chosen))
+                    .width(ui.available_width() - button_width - 8.0)
+                    .height(320.0),
+                |ui| {
                     for offer in &offers {
                         let text = egui::RichText::new(describe(offer));
                         let text = if offer.release { text } else { text.weak() };
@@ -229,12 +230,13 @@ impl App {
                             text,
                         );
                     }
-                });
+                },
+            );
             let why = java_missing.then_some("Needs Java first: see below");
             get = style::enabled_or(ui, why, |ui| {
                 ui.add(
                     style::button(format!("Get {}", chosen.id), style::ButtonKind::Primary)
-                        .min_size(egui::vec2(button_width, 0.0)),
+                        .min_size(egui::vec2(button_width, style::CONTROL_HEIGHT)),
                 )
             })
             .clicked();
@@ -391,7 +393,7 @@ impl App {
             egui::ProgressBar::new(progress.fraction(std::time::Instant::now()))
                 .desired_height(6.0)
                 .fill(style::ACCENT)
-                .corner_radius(3),
+                .corner_radius(style::ROUND),
         );
         ui.add_space(4.0);
 
@@ -550,7 +552,7 @@ fn step_number(ui: &mut egui::Ui, number: u32, current: bool) {
 /// detail on the right.
 fn step_row(ui: &mut egui::Ui, state: StepState, text: &str, detail: &str) {
     ui.horizontal(|ui| {
-        ui.set_min_height(26.0);
+        ui.set_min_height(style::SMALL_HEIGHT);
         ui.spacing_mut().item_spacing.x = 12.0;
         let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
         let color = match state {
@@ -588,10 +590,7 @@ fn step_row(ui: &mut egui::Ui, state: StepState, text: &str, detail: &str) {
 
 /// One of the things to try once a version is here.
 fn tip(ui: &mut egui::Ui, icon: Tool, title: &str, text: &str) {
-    egui::Frame::new()
-        .fill(style::SURFACE)
-        .stroke(egui::Stroke::new(1.0, style::LINE))
-        .corner_radius(10)
+    style::card()
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

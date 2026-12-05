@@ -69,6 +69,8 @@ impl App {
         }
         match &self.offers {
             None => {
+                // No Stop: the list is one small file, and its fetch gives up with a reason
+                // after `spyglass_extract::manifest`'s timeout.
                 style::progress(ui, None, "Getting the list of game versions…", false);
             }
             Some(Err(e)) => {
@@ -126,10 +128,12 @@ impl App {
             .iter()
             .find(|o| Some(&o.id) == self.extract_version.as_ref());
         ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("extract version")
-                .selected_text(chosen.map_or_else(String::new, label))
-                .width((ui.available_width() - 80.0).clamp(180.0, 360.0))
-                .show_ui(ui, |ui| {
+            style::combo_box(
+                ui,
+                egui::ComboBox::from_id_salt("extract version")
+                    .selected_text(chosen.map_or_else(String::new, label))
+                    .width((ui.available_width() - 80.0).clamp(180.0, 360.0)),
+                |ui| {
                     for offer in offers {
                         let text = egui::RichText::new(label(offer));
                         let text = if offer.release { text } else { text.weak() };
@@ -139,7 +143,8 @@ impl App {
                             text,
                         );
                     }
-                });
+                },
+            );
             let fetching = self
                 .extracting
                 .as_ref()

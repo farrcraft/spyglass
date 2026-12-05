@@ -9,6 +9,13 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 ### Added
 
 - **Locates can be stopped:** `Stopping` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, which return `Error::Stopped` soon after their stop is raised ([locate.md](docs/specs/locate.md#stopping), [ADR 0086](docs/adr/0086-locates-can-be-stopped.md)). In the API, `Starts::until`, `StructureSearch::stopped` and `Biomes::find_closest_biome_3d_until`.
+- **Best flower height can be stopped:** `Stopping::flower_heights`. In the viewer, best height has **Stop**, which keeps the heights worked out before.
+- **Show** in the viewer's message for a saved image or exported markers and seeds, which opens the file's folder with the file selected (on Linux, the folder).
+
+### Changed
+
+- Fetching the version manifest or a version's JSON gives up after 30 seconds, so the viewer's list of game versions answers with a reason instead of waiting for ever.
+- The viewer's buttons and text boxes are one height, 32 points, and small ones 26, with corners by kind (controls, cards, popovers and dialogs).
 
 ## [0.6.0] - 2026-11-28
 

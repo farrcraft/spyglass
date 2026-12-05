@@ -3,7 +3,7 @@
 //! shown, the pinned seeds or a search's results (`docs/specs/area-statistics.md`;
 //! `docs/specs/viewer-design.md#area`).
 
-use spyglass::{AreaStatistics, StatsArea, Stop};
+use spyglass::{AreaStatistics, StatsArea};
 
 use super::*;
 use crate::icons::Tool;
@@ -361,7 +361,7 @@ impl App {
         };
         let count = style::enabled_or(ui, why, |ui| {
             ui.add_sized(
-                [ui.available_width(), 30.0],
+                [ui.available_width(), style::CONTROL_HEIGHT],
                 style::button("Count", style::ButtonKind::Primary),
             )
         });
@@ -529,10 +529,12 @@ impl App {
         ui.horizontal(|ui| {
             ui.label("Detail");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::ComboBox::from_id_salt("area.detail")
-                    .width(180.0)
-                    .selected_text(detail_text(self.area.step))
-                    .show_ui(ui, |ui| {
+                style::combo_box(
+                    ui,
+                    egui::ComboBox::from_id_salt("area.detail")
+                        .width(180.0)
+                        .selected_text(detail_text(self.area.step)),
+                    |ui| {
                         ui.selectable_value(&mut self.area.step, None, "Automatic")
                             .on_hover_text(
                                 "Every 16 blocks, or coarser until the area fits the limit",
@@ -544,9 +546,10 @@ impl App {
                                 detail_text(Some(step)),
                             );
                         }
-                    })
-                    .response
-                    .on_hover_text("How far apart the samples are: finer is slower");
+                    },
+                )
+                .response
+                .on_hover_text("How far apart the samples are: finer is slower");
             });
         });
     }
@@ -588,7 +591,7 @@ impl App {
             for (i, id) in self.area.patches.iter().enumerate() {
                 egui::Frame::new()
                     .fill(style::RAISED)
-                    .corner_radius(6)
+                    .corner_radius(style::INNER_CORNER)
                     .inner_margin(egui::Margin {
                         left: 8,
                         right: 4,
@@ -721,7 +724,7 @@ fn one_seed(
         for count in structures.iter().take(ROWS_SHOWN) {
             let row = ui
                 .horizontal(|ui| {
-                    ui.set_min_height(22.0);
+                    ui.set_min_height(style::SMALL_HEIGHT);
                     let name = ui.add(
                         egui::Label::new(spyglass::display_name(&count.structure))
                             .truncate()
@@ -826,7 +829,7 @@ fn biome_bars(ui: &mut egui::Ui, stats: &AreaStatistics, all: &mut bool) {
     for b in &shown {
         let color = biome_color(&b.biome);
         ui.horizontal(|ui| {
-            ui.set_min_height(22.0);
+            ui.set_min_height(style::SMALL_HEIGHT);
             swatch(ui, color);
             ui.allocate_ui_with_layout(
                 egui::vec2(104.0, 18.0),
@@ -840,7 +843,7 @@ fn biome_bars(ui: &mut egui::Ui, stats: &AreaStatistics, all: &mut bool) {
             let share = percent(b.samples, stats.samples);
             let bar_width = (ui.available_width() - 66.0).max(20.0);
             let (rect, _) = ui.allocate_exact_size(egui::vec2(bar_width, 8.0), Sense::hover());
-            ui.painter().rect_filled(rect, 4.0, style::RAISED);
+            ui.painter().rect_filled(rect, style::ROUND, style::RAISED);
             let filled = rect.width() * b.samples as f32 / largest as f32;
             ui.painter().rect_filled(
                 Rect::from_min_size(rect.min, egui::vec2(filled, rect.height())),

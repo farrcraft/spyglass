@@ -4,9 +4,9 @@
 
 use crate::{
     AreaRequest, AreaStatistics, BiomeLocate, BiomeMap, BiomeQuery, CarvingMap, ContainerLocate,
-    Error, FeatureLocate, FeatureOptions, FeatureQuery, FlowerMap, FoundContainer, FoundFeature,
-    HeightMap, ItemQuery, Known, Layers, LocateOptions, MapArea, MapFeatures, Result, Session,
-    Stop, StructureLocate, StructureQuery, StructureStart, UndergroundMap,
+    Error, FeatureLocate, FeatureOptions, FeatureQuery, FlowerMap, FlowerShare, FoundContainer,
+    FoundFeature, HeightMap, ItemQuery, Known, Layers, LocateOptions, MapArea, MapFeatures, Result,
+    Session, Stop, StructureLocate, StructureQuery, StructureStart, UndergroundMap,
 };
 
 /// Whether a map call should give up: the stop it was made with, if any. Checked between
@@ -205,6 +205,18 @@ impl<'w> Stopping<'_, 'w> {
     /// [`Session::flower_map`], stopped when the stop is raised.
     pub fn flower_map(&self, area: &MapArea) -> Result<FlowerMap> {
         self.session.flower_map_halting(area, None, self.halt)
+    }
+
+    /// [`Session::flower_heights`], stopped when the stop is raised.
+    pub fn flower_heights(
+        &self,
+        area: &MapArea,
+        flower: &str,
+        range: [i32; 2],
+        step: u32,
+    ) -> Result<Vec<FlowerShare>> {
+        self.session
+            .flower_heights_halting(area, flower, range, step, self.halt)
     }
 
     /// [`Session::flower_map_with`], stopped when the stop is raised.

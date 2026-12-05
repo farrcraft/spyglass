@@ -17,6 +17,7 @@ mod icons;
 mod locate;
 mod map_icons;
 mod markers;
+mod reveal;
 mod search;
 mod share;
 mod stats;

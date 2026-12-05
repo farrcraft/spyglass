@@ -17,8 +17,6 @@ const NAV_WIDTH: f32 = 210.0;
 const HEADER: f32 = 56.0;
 /// A row's height in the section list.
 const NAV_ROW: f32 = 34.0;
-/// Corner rounding of the dialog.
-const CORNER: u8 = 12;
 
 /// A section of Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -99,7 +97,7 @@ impl App {
         let frame = egui::Frame::new()
             .fill(style::PANEL)
             .stroke(egui::Stroke::new(1.0, style::BORDER))
-            .corner_radius(CORNER);
+            .corner_radius(style::POPOVER_CORNER);
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("settings"))
             .frame(frame)
@@ -112,8 +110,8 @@ impl App {
                 painter.rect_filled(
                     nav,
                     egui::CornerRadius {
-                        nw: CORNER,
-                        sw: CORNER,
+                        nw: style::POPOVER_CORNER.nw,
+                        sw: style::POPOVER_CORNER.sw,
                         ..Default::default()
                     },
                     style::GROUND,
@@ -264,7 +262,7 @@ impl App {
                             style::add_or(
                                 ui,
                                 why,
-                                style::button("Stop", style::ButtonKind::Secondary).small(),
+                                style::small_button("Stop", style::ButtonKind::Secondary),
                             )
                             .clicked()
                         })
@@ -287,7 +285,7 @@ impl App {
                 version_row(ui, &mut first, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(style::button("Remove", style::ButtonKind::Ghost).small())
+                            .add(style::small_button("Remove", style::ButtonKind::Ghost))
                             .on_hover_text(format!(
                                 "Delete {}'s game data from this computer",
                                 bundle.version
@@ -316,7 +314,7 @@ impl App {
 
     /// Change…: where game versions are kept, and looking there again.
     fn folder_menu(&mut self, ui: &mut egui::Ui) {
-        let button = ui.add(style::button("Change…", style::ButtonKind::Ghost).small());
+        let button = ui.add(style::small_button("Change…", style::ButtonKind::Ghost));
         egui::Popup::menu(&button)
             .gap(6.0)
             .width(320.0)
@@ -401,10 +399,7 @@ impl App {
 
 /// A card's frame: a surface with a line around it.
 fn card() -> egui::Frame {
-    egui::Frame::new()
-        .fill(style::SURFACE)
-        .stroke(egui::Stroke::new(1.0, style::LINE))
-        .corner_radius(8)
+    style::card()
 }
 
 /// One row of the versions list: `right` draws the row's controls from the right and returns
@@ -425,7 +420,7 @@ fn version_row(
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.set_min_height(30.0);
+            ui.set_min_height(style::CONTROL_HEIGHT);
             ui.horizontal(|ui| {
                 // The controls go first, from the right, so the text knows its room.
                 let mut left = None;
@@ -461,7 +456,7 @@ fn version_row(
                                     .desired_width(260.0_f32.min(ui.available_width()))
                                     .desired_height(4.0)
                                     .fill(style::ACCENT)
-                                    .corner_radius(2),
+                                    .corner_radius(style::ROUND),
                             );
                         }
                     },
@@ -481,7 +476,7 @@ fn nav_row(ui: &mut egui::Ui, section: Section, on: bool) -> egui::Response {
     };
     if on || response.hovered() {
         let fill = if on { style::RAISED } else { style::SURFACE };
-        ui.painter().rect_filled(rect, 8.0, fill);
+        ui.painter().rect_filled(rect, style::CONTROL_CORNER, fill);
     }
     let icon = Rect::from_center_size(
         egui::pos2(rect.left() + 10.0 + 7.5, rect.center().y),

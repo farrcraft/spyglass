@@ -372,16 +372,17 @@ impl App {
                     ui.separator();
                     ui.horizontal(|ui| {
                         delete = ui
-                            .add(style::button("Delete", style::ButtonKind::Danger).small())
+                            .add(style::small_button("Delete", style::ButtonKind::Danger))
                             .clicked();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             close |= ui
-                                .add(style::button("Done", style::ButtonKind::Primary).small())
+                                .add(style::small_button("Done", style::ButtonKind::Primary))
                                 .clicked();
                             copy = ui
-                                .add(
-                                    style::button("Copy /tp", style::ButtonKind::Secondary).small(),
-                                )
+                                .add(style::small_button(
+                                    "Copy /tp",
+                                    style::ButtonKind::Secondary,
+                                ))
                                 .on_hover_text("Its position, ready for /tp in the game")
                                 .clicked();
                         });
@@ -677,89 +678,71 @@ impl App {
         };
         let (mut pin, mut unpin, mut forget) = (None, false, false);
         ui.add_space(4.0);
-        egui::Frame::new()
-            .fill(style::SURFACE)
-            .stroke(egui::Stroke::new(1.0, style::LINE))
-            .corner_radius(8)
-            .inner_margin(12)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let name = &mut self.world_name.1;
-                match &here.name {
-                    Some(_) => {
-                        ui.horizontal(|ui| {
-                            ui.add(icons::tool(Tool::Pin, 15.0, style::ACCENT));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    unpin = ui
-                                        .add(
-                                            style::button("Unpin", style::ButtonKind::Ghost)
-                                                .small(),
-                                        )
-                                        .on_hover_text("Its markers stay; it moves to recent")
-                                        .clicked();
-                                    let edit = ui
-                                        .add(
-                                            egui::TextEdit::singleline(name)
-                                                .id_salt("pinned name")
-                                                .frame(egui::Frame::NONE)
-                                                .font(egui::TextStyle::Heading)
-                                                .char_limit(200)
-                                                .desired_width(f32::INFINITY),
-                                        )
-                                        .on_hover_text("Its name: click to change it");
-                                    if edit.changed() && !name.trim().is_empty() {
-                                        pin = Some(None);
-                                    }
-                                },
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(style::mono(&detail).small().color(style::FAINT));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    forget = ui
-                                        .add(
-                                            style::button("Forget…", style::ButtonKind::Ghost)
-                                                .small(),
-                                        )
-                                        .on_hover_text("Remove it, its markers and done places")
-                                        .clicked();
-                                },
-                            );
-                        });
-                    }
-                    None => {
-                        ui.horizontal(|ui| {
-                            let pinned = ui
+        style::card().inner_margin(12).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let name = &mut self.world_name.1;
+            match &here.name {
+                Some(_) => {
+                    ui.horizontal(|ui| {
+                        ui.add(icons::tool(Tool::Pin, 15.0, style::ACCENT));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            unpin = ui
+                                .add(style::small_button("Unpin", style::ButtonKind::Ghost))
+                                .on_hover_text("Its markers stay; it moves to recent")
+                                .clicked();
+                            let edit = ui
                                 .add(
-                                    style::button("Pin", style::ButtonKind::Primary)
-                                        .min_size(egui::vec2(56.0, 0.0)),
+                                    egui::TextEdit::singleline(name)
+                                        .id_salt("pinned name")
+                                        .frame(egui::Frame::NONE)
+                                        .font(egui::TextStyle::Heading)
+                                        .char_limit(200)
+                                        .desired_width(f32::INFINITY),
                                 )
-                                .on_hover_text("Keep it in the world switcher");
-                            let edit = ui.add(
-                                style::text_box(name)
-                                    .id_salt("pin name")
-                                    .hint_text(&default_name)
-                                    .char_limit(200)
-                                    .desired_width(f32::INFINITY),
-                            );
-                            let entered =
-                                edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                            if pinned.clicked() || entered {
-                                pin = Some(Some(if name.trim().is_empty() {
-                                    default_name.clone()
-                                } else {
-                                    name.clone()
-                                }));
+                                .on_hover_text("Its name: click to change it");
+                            if edit.changed() && !name.trim().is_empty() {
+                                pin = Some(None);
                             }
                         });
+                    });
+                    ui.horizontal(|ui| {
                         ui.label(style::mono(&detail).small().color(style::FAINT));
-                    }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            forget = ui
+                                .add(style::small_button("Forget…", style::ButtonKind::Ghost))
+                                .on_hover_text("Remove it, its markers and done places")
+                                .clicked();
+                        });
+                    });
                 }
-            });
+                None => {
+                    ui.horizontal(|ui| {
+                        let pinned = ui
+                            .add(
+                                style::button("Pin", style::ButtonKind::Primary)
+                                    .min_size(egui::vec2(56.0, style::CONTROL_HEIGHT)),
+                            )
+                            .on_hover_text("Keep it in the world switcher");
+                        let edit = ui.add(
+                            style::text_box(name)
+                                .id_salt("pin name")
+                                .hint_text(&default_name)
+                                .char_limit(200)
+                                .desired_width(f32::INFINITY),
+                        );
+                        let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        if pinned.clicked() || entered {
+                            pin = Some(Some(if name.trim().is_empty() {
+                                default_name.clone()
+                            } else {
+                                name.clone()
+                            }));
+                        }
+                    });
+                    ui.label(style::mono(&detail).small().color(style::FAINT));
+                }
+            }
+        });
         match pin {
             // Renamed: the new name, quietly.
             Some(None) => {
@@ -998,7 +981,7 @@ fn place_row(
         } else {
             style::SURFACE
         };
-        ui.painter().rect_filled(rect, 6.0, fill);
+        ui.painter().rect_filled(rect, style::INNER_CORNER, fill);
     }
     let mut row = ui.new_child(
         egui::UiBuilder::new()

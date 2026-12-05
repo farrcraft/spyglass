@@ -61,7 +61,10 @@ impl App {
 
     /// Answers a finished image export: where it was saved, or why it wasn't.
     pub(super) fn exported(&mut self, ctx: &egui::Context, result: Result<PathBuf, String>) {
-        let toast = toast::Toast::of(result, |path| format!("Saved {}", path.display()));
+        let toast = match result {
+            Ok(path) => toast::Toast::done(format!("Saved {}", path.display())).with_show(path),
+            Err(e) => toast::Toast::failure(e),
+        };
         self.toast(ctx, toast);
     }
 
@@ -72,8 +75,11 @@ impl App {
         path: &Path,
         world: Option<&WorldKey>,
     ) {
-        let result = self.store.export(path, world);
-        let toast = toast::Toast::of(result, |()| format!("Exported to {}", path.display()));
+        let toast = match self.store.export(path, world) {
+            Ok(()) => toast::Toast::done(format!("Exported to {}", path.display()))
+                .with_show(path.to_path_buf()),
+            Err(e) => toast::Toast::failure(e),
+        };
         self.toast(ctx, toast);
     }
 
@@ -126,14 +132,16 @@ mod tests {
         app.exported(&ctx, Ok(image.clone()));
         assert_eq!(
             answer(&mut app),
-            Toast::done(format!("Saved {}", image.display()))
+            Toast::done(format!("Saved {}", image.display())).with_show(image.clone())
         );
         app.exported(&ctx, Err("the disk is full".to_string()));
         assert_eq!(answer(&mut app), Toast::failure("the disk is full"));
 
         let data = dir.path().join("exported.json");
         app.export_data(&ctx, &data, None);
-        assert_eq!(answer(&mut app).kind, Kind::Done);
+        let exported = answer(&mut app);
+        assert_eq!(exported.kind, Kind::Done);
+        assert_eq!(exported.show, Some(data.clone()));
         app.import_data(&ctx, &data);
         assert_eq!(answer(&mut app).kind, Kind::Done);
         app.export_data(&ctx, &dir.path().join("no folder").join("x.json"), None);

@@ -24,7 +24,7 @@ The status bar shows the block under the pointer, with the terrain's height as i
 
 Right-click the map for a menu. It starts with the block's position and biome. On a marker, a structure or a pin, what you can do to it comes next: **Mark done**, **Edit marker**, **Delete marker**, **Show its link area**. Then, at the block: **Find nearest from here…**, **Add a marker**, **Add a Nether portal**, **Center here** and **Copy coordinates**. Items with a key show it on the right; the key does the same with the pointer over the map.
 
-Whenever you copy or export something, a short message at the bottom of the map says what happened. When you remove something, the message has **Undo**, for a few seconds. A button or switch that's turned off says why when you hover it.
+Whenever you copy or export something, a short message at the bottom of the map says what happened. When you remove something, the message has **Undo**, for a few seconds. When you save a file, such as an image of the map or your exported markers, the message has **Show**, which opens its folder. A button or switch that's turned off says why when you hover it.
 
 ## The command bar
 

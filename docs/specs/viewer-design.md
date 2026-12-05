@@ -192,7 +192,7 @@ Built: the right edge's column (zoom, the height slider with **Surface**, spawn 
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed, closing a Minecraft world, deleting a marker, marking a place not done and unpinning; a confirmation for forgetting a pinned world and for removing a game version; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Show** in toasts and **Stop** for the other jobs.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed, closing a Minecraft world, deleting a marker, marking a place not done and unpinning; a confirmation for forgetting a pinned world and for removing a game version; a reason on every control that's off; the one progress look for each long job, with **Stop** on each but the list of game versions, a small file whose fetch gives up after 30 seconds; **Show** in the toasts for a saved image and for exported markers and seeds, which opens the folder with the file selected (on Linux, the folder); the map's error and loading cards.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.
@@ -237,7 +237,7 @@ Built: the dialog, over a shaded window and closed by Escape, a click outside or
 
 ## Visual system
 
-Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Pixel icons come from the chosen icon set (see [Map](#map)). Still to come: the control heights and corners.
+Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Pixel icons come from the chosen icon set (see [Map](#map)). The control heights, corners and spacing, as tokens in `style.rs`: buttons and text boxes 32 high, egui's own controls and list rows 26; round ends for pills, switches and progress bars.
 
 The viewer's charcoal and amber stay; what changes is a type scale, one control height and color held back for meaning. All colors are named in `style.rs` and nowhere else.
 

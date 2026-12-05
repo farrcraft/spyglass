@@ -20,6 +20,8 @@ Every download goes over HTTPS only, redirects included (`spyglass_extract::mani
 3. The **server jar** must have that size and SHA-1 ([below](#jar-cache)).
 4. The **jars inside it** are trusted because the outer jar is ([Bundler layout](#bundler-layout)).
 
+The manifest and a version JSON are small, and each must arrive within 30 seconds or the fetch fails with ureq's timeout error. The jar has no time limit; a stop signal ends it ([below](#an-extractions-order-and-stopping-it)).
+
 ## Server jar
 
 ### Jar cache

@@ -4,6 +4,9 @@ use super::*;
 
 /// The scale bar's longest length, in points.
 const SCALE_BAR: f32 = 120.0;
+/// The scale bar's card: its height, and its margin from the map's edges.
+const SCALE_BAR_HEIGHT: f32 = 30.0;
+const SCALE_BAR_MARGIN: f32 = 12.0;
 
 /// The width inside each of the right edge's controls, so they line up in one column.
 const EDGE_WIDTH: f32 = 62.0;
@@ -128,7 +131,7 @@ impl App {
                     ui.add(
                         egui::Button::new(text)
                             .frame_when_inactive(false)
-                            .min_size(egui::vec2(EDGE_WIDTH, 28.0)),
+                            .min_size(egui::vec2(EDGE_WIDTH, style::SMALL_HEIGHT)),
                     )
                     .on_hover_text(hint)
                     .clicked()
@@ -217,7 +220,8 @@ impl App {
             let (button_rect, response) =
                 ui.allocate_exact_size(egui::vec2(EDGE_WIDTH, 28.0), Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(button_rect, 5.0, style::RAISED);
+                ui.painter()
+                    .rect_filled(button_rect, style::INNER_CORNER, style::RAISED);
             }
             markers::spawn_sized(ui.painter(), button_rect.center(), 7.0);
             if response
@@ -274,9 +278,15 @@ impl App {
         if frame.top() < column.bottom() + 8.0 {
             frame = frame.translate(Vec2::new(column.left() - 8.0 - frame.right(), 0.0));
         }
+        // Moved left, it can reach the scale bar in a narrow window: then it goes above it.
+        let scale_bar_right = rect.left() + SCALE_BAR_MARGIN + SCALE_BAR + 20.0;
+        if frame.left() < scale_bar_right + 8.0 {
+            let above = rect.bottom() - SCALE_BAR_MARGIN - SCALE_BAR_HEIGHT - 8.0;
+            frame = frame.translate(Vec2::new(0.0, above - frame.bottom()));
+        }
         painter.rect(
             frame,
-            8.0,
+            style::CARD_CORNER,
             style::OVERLAY,
             egui::Stroke::new(1.0, style::BORDER),
             egui::StrokeKind::Inside,
@@ -298,7 +308,7 @@ impl App {
                     .interact(row_rect, ui.scope_id().with(("legend", i)), Sense::click())
                     .on_hover_text(hint);
                 if response.hovered() {
-                    painter.rect_filled(row_rect, 5.0, style::RAISED);
+                    painter.rect_filled(row_rect, style::INNER_CORNER, style::RAISED);
                 }
                 if response.clicked() {
                     toggled = Some(i);
@@ -548,7 +558,7 @@ pub(super) fn hit_card(
                 if style::add_or(
                     ui,
                     (at == 0).then_some(first),
-                    egui::Button::new("Previous").small(),
+                    style::small_button("Previous", style::ButtonKind::Secondary),
                 )
                 .on_hover_text(format!("The previous {one} (P)"))
                 .clicked()
@@ -558,7 +568,7 @@ pub(super) fn hit_card(
                 if style::add_or(
                     ui,
                     (at + 1 >= count).then_some(last),
-                    egui::Button::new("Next").small(),
+                    style::small_button("Next", style::ButtonKind::Secondary),
                 )
                 .on_hover_text(format!("The next {one} (N)"))
                 .clicked()
@@ -589,12 +599,15 @@ pub(super) fn hit_card(
         }
         ui.horizontal(|ui| {
             asked.copy = ui
-                .add(style::button("Copy seed", style::ButtonKind::Secondary).small())
+                .add(style::small_button(
+                    "Copy seed",
+                    style::ButtonKind::Secondary,
+                ))
                 .clicked();
             match pinned {
                 None => {
                     asked.pin = ui
-                        .add(style::button("Pin", style::ButtonKind::Secondary).small())
+                        .add(style::small_button("Pin", style::ButtonKind::Secondary))
                         .on_hover_text(format!(
                             "Keep this seed in the world switcher as “{}”",
                             opened.pin_name
@@ -624,10 +637,13 @@ pub(super) fn scale_bar(painter: &egui::Painter, rect: Rect, scale: u32) {
     );
     let width = length.max(galley.size().x);
     let frame = Rect::from_min_size(
-        Pos2::new(rect.left() + 12.0, rect.bottom() - 12.0 - 30.0),
-        Vec2::new(width + 20.0, 30.0),
+        Pos2::new(
+            rect.left() + SCALE_BAR_MARGIN,
+            rect.bottom() - SCALE_BAR_MARGIN - SCALE_BAR_HEIGHT,
+        ),
+        Vec2::new(width + 20.0, SCALE_BAR_HEIGHT),
     );
-    painter.rect_filled(frame, 6.0, style::OVERLAY);
+    painter.rect_filled(frame, style::CARD_CORNER, style::OVERLAY);
     let y = frame.top() + 9.0;
     let (x0, x1) = (frame.left() + 10.0, frame.left() + 10.0 + length);
     let line = egui::Stroke::new(2.0, style::TEXT);

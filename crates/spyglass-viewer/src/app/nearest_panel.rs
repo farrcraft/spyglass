@@ -36,7 +36,7 @@ impl App {
         let running = self.locating.is_some();
         let why = self.why_not_find(world);
         let button = style::button("Find nearest", ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), 32.0));
+            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
         if style::add_or(ui, why.as_deref(), button).clicked()
             && let Some(target) = self.nearest.target.clone()
         {
@@ -259,7 +259,7 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.nearest.picking {
                     if ui
-                        .add(style::button("Cancel", ButtonKind::Ghost).small())
+                        .add(style::small_button("Cancel", ButtonKind::Ghost))
                         .clicked()
                     {
                         self.nearest.picking = false;
@@ -267,7 +267,7 @@ impl App {
                     return;
                 }
                 if ui
-                    .add(style::button("Pick…", ButtonKind::Secondary).small())
+                    .add(style::small_button("Pick…", ButtonKind::Secondary))
                     .on_hover_text("Click a block on the map to find from it")
                     .clicked()
                 {
@@ -275,7 +275,7 @@ impl App {
                 }
                 if self.nearest.from.is_some()
                     && ui
-                        .add(style::button("Center", ButtonKind::Ghost).small())
+                        .add(style::small_button("Center", ButtonKind::Ghost))
                         .on_hover_text("Find from the view's center")
                         .clicked()
                 {
@@ -307,7 +307,7 @@ impl App {
                     ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         clear = ui
-                            .add(style::button("Clear", ButtonKind::Ghost).small())
+                            .add(style::small_button("Clear", ButtonKind::Ghost))
                             .on_hover_text("Clear the answer and its pins")
                             .clicked();
                     });

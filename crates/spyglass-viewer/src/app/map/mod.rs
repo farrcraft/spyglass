@@ -437,7 +437,6 @@ fn map_card(ui: &egui::Ui, rect: Rect, id: &str, contents: impl FnOnce(&mut egui
         .fixed_pos(rect.center())
         .show(ui.ctx(), |ui| {
             style::overlay()
-                .corner_radius(10)
                 .inner_margin(egui::Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_max_width((rect.width() - 48.0).clamp(120.0, 420.0));

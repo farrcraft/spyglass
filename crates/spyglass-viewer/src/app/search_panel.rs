@@ -155,7 +155,7 @@ impl App {
             "Search seeds"
         };
         let button = style::button(label, ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), 32.0));
+            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
         let mut start = None;
         if style::add_or(ui, why.as_deref(), button).clicked()
             && let (Some(Ok(query)), Ok(options)) = (parsed.as_ref(), &options)
@@ -216,7 +216,7 @@ impl App {
                         );
                         if let Some(next) = p.next
                             && ui
-                                .add(style::button("Continue", ButtonKind::Secondary).small())
+                                .add(style::small_button("Continue", ButtonKind::Secondary))
                                 .on_hover_text(format!(
                                     "Look at the seeds after these {}, keeping these options",
                                     style::thousands(next)
@@ -517,7 +517,7 @@ impl App {
         };
         ui.add_space(8.0);
         let button = style::button("Find", ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), 32.0));
+            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
         if style::add_or(ui, why, button).clicked()
             && let (Some(query), Some((seed, shown_in))) = (query, shown)
         {
@@ -846,7 +846,7 @@ fn options_line(
                 ("Edit", "Change the options")
             };
             if ui
-                .add(style::button(label, ButtonKind::Ghost).small())
+                .add(style::small_button(label, ButtonKind::Ghost))
                 .on_hover_text(hint)
                 .clicked()
             {
@@ -1182,10 +1182,14 @@ fn score_bar(ui: &mut egui::Ui, width: f32, fraction: f32, shown: bool) {
         egui::vec2(rect.width(), 6.0),
     );
     let painter = ui.painter();
-    painter.rect_filled(track, 3.0, style::LINE);
+    painter.rect_filled(track, style::ROUND, style::LINE);
     let mut fill = track;
     fill.set_width(track.width() * fraction.clamp(0.0, 1.0));
-    painter.rect_filled(fill, 3.0, if shown { style::ACCENT } else { style::MUTED });
+    painter.rect_filled(
+        fill,
+        style::ROUND,
+        if shown { style::ACCENT } else { style::MUTED },
+    );
 }
 
 /// A `find`'s places: "Found N" with Previous and Next, then a row each: number, position,
@@ -1200,7 +1204,7 @@ fn match_list(ui: &mut egui::Ui, matches: &[FindMatch], at: Option<usize>) -> Op
             if style::add_or(
                 ui,
                 (at.is_some() && now >= last).then_some("This is the last place"),
-                style::button("Next", ButtonKind::Secondary).small(),
+                style::small_button("Next", ButtonKind::Secondary),
             )
             .on_hover_text("The next place (N)")
             .clicked()
@@ -1210,7 +1214,7 @@ fn match_list(ui: &mut egui::Ui, matches: &[FindMatch], at: Option<usize>) -> Op
             if style::add_or(
                 ui,
                 (now == 0).then_some("This is the first place"),
-                style::button("Previous", ButtonKind::Secondary).small(),
+                style::small_button("Previous", ButtonKind::Secondary),
             )
             .on_hover_text("The previous place (P)")
             .clicked()

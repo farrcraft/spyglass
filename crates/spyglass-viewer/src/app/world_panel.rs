@@ -105,7 +105,7 @@ impl App {
         ui.horizontal(|ui| {
             egui::Frame::new()
                 .fill(style::RAISED)
-                .corner_radius(10)
+                .corner_radius(style::CARD_CORNER)
                 .inner_margin(10)
                 .show(ui, |ui| {
                     ui.add(icons::tool(Tool::World, 20.0, style::MUTED))
@@ -156,9 +156,10 @@ impl App {
                 if let Some((dimension, [x, _, z])) = player {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(
-                                style::button("Go to player", style::ButtonKind::Secondary).small(),
-                            )
+                            .add(style::small_button(
+                                "Go to player",
+                                style::ButtonKind::Secondary,
+                            ))
                             .on_hover_text(format!(
                                 "Where the player was standing, in {}",
                                 dimension.name()
@@ -206,7 +207,7 @@ impl App {
             };
             // The mark first, at the right, so the count gives way to it when it's narrow.
             let row = ui.horizontal(|ui| {
-                ui.set_min_height(28.0);
+                ui.set_min_height(style::SMALL_HEIGHT);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (word, color) = answer.word();
                     let mark = ui.label(style::mark(word).color(color));
@@ -280,7 +281,7 @@ impl App {
             ui.label(style::mono(save.seed.to_string()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 copy_seed = ui
-                    .add(style::button("Copy", style::ButtonKind::Ghost).small())
+                    .add(style::small_button("Copy", style::ButtonKind::Ghost))
                     .clicked();
             });
         });
@@ -304,7 +305,7 @@ impl App {
                 if shown && let Some(d) = dimension.filter(|&d| details.answerable_in(d)) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add(style::button("Go", style::ButtonKind::Ghost).small())
+                            .add(style::small_button("Go", style::ButtonKind::Ghost))
                             .on_hover_text(hover)
                             .clicked()
                         {
@@ -625,10 +626,7 @@ fn ended(mut text: String) -> String {
 
 /// A card in the panel: the surface color, a line round it, `body` inside.
 fn card(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new()
-        .fill(style::SURFACE)
-        .stroke(egui::Stroke::new(1.0, style::LINE))
-        .corner_radius(9)
+    style::card()
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -654,7 +652,7 @@ fn note(ui: &mut egui::Ui, severity: Severity, text: &str) {
     egui::Frame::new()
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, stroke))
-        .corner_radius(9)
+        .corner_radius(style::CARD_CORNER)
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -668,7 +666,7 @@ fn note(ui: &mut egui::Ui, severity: Severity, text: &str) {
 /// A row of From the world: its name, muted, then `value`.
 fn key_value(ui: &mut egui::Ui, name: &str, value: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
-        ui.set_min_height(26.0);
+        ui.set_min_height(style::SMALL_HEIGHT);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(KEY_WIDTH, 18.0), Sense::hover());
         ui.painter().text(
             rect.left_center(),

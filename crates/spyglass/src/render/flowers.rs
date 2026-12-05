@@ -352,8 +352,21 @@ impl Session<'_> {
         &self,
         area: &MapArea,
         flower: &str,
+        range: [i32; 2],
+        step: u32,
+    ) -> Result<Vec<FlowerShare>> {
+        self.flower_heights_halting(area, flower, range, step, Halt::NEVER)
+    }
+
+    /// [`flower_heights`](Self::flower_heights), checking `halt` as each height's map is
+    /// worked out.
+    pub(crate) fn flower_heights_halting(
+        &self,
+        area: &MapArea,
+        flower: &str,
         [min_y, max_y]: [i32; 2],
         step: u32,
+        halt: Halt<'_>,
     ) -> Result<Vec<FlowerShare>> {
         self.world.check_flower(flower)?;
         if min_y > max_y || step == 0 {
@@ -369,7 +382,7 @@ impl Session<'_> {
                 y: i32::try_from(y).expect("within the range"),
                 ..*area
             };
-            let map = self.flower_map(&at)?;
+            let map = self.flower_map_halting(&at, None, halt)?;
             let (certain, possible) = map
                 .key()
                 .into_iter()

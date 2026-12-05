@@ -122,7 +122,8 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     let (square, _) =
                         ui.allocate_exact_size(egui::vec2(26.0, 26.0), Sense::hover());
-                    ui.painter().rect_filled(square, 6.0, style::GROUND);
+                    ui.painter()
+                        .rect_filled(square, style::INNER_CORNER, style::GROUND);
                     self.icons
                         .paint_emblem(ui.painter(), emblem, square.center(), 2);
                     let text = egui::RichText::new(name).color(style::TEXT);
@@ -149,8 +150,10 @@ impl App {
             style::SURFACE
         };
         let stroke = if open { style::ACCENT } else { style::BORDER };
-        ui.painter()
-            .set(background, egui::Shape::rect_filled(rect, 8.0, fill));
+        ui.painter().set(
+            background,
+            egui::Shape::rect_filled(rect, style::CONTROL_CORNER, fill),
+        );
         ui.painter().rect_stroke(
             rect,
             8.0,
@@ -220,7 +223,7 @@ impl App {
                         style::text_box(&mut self.settings.seed)
                             .font(egui::TextStyle::Monospace)
                             .desired_width(212.0)
-                            .min_size(egui::vec2(0.0, 32.0))
+                            .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT))
                             .hint_text("a number or text"),
                     );
                     let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -241,7 +244,7 @@ impl App {
                     icons::tool(Tool::Random, 15.0, style::MUTED),
                     "Random",
                 )
-                .min_size(egui::vec2(0.0, 32.0));
+                .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT));
                 if ui.add(random).on_hover_text("Show a random seed").clicked() {
                     let seed = std::collections::hash_map::RandomState::new()
                         .build_hasher()
@@ -302,11 +305,13 @@ impl App {
         let mut get_another = false;
         // Keyed by how many versions there are: egui keeps a list's last size, which would
         // hide one after getting a version.
-        egui::ComboBox::from_id_salt(("version", versions.len()))
-            .selected_text(current.as_str())
-            .width(120.0)
-            .height(320.0)
-            .show_ui(ui, |ui| {
+        style::combo_box(
+            ui,
+            egui::ComboBox::from_id_salt(("version", versions.len()))
+                .selected_text(current.as_str())
+                .width(120.0)
+                .height(320.0),
+            |ui| {
                 for bundle in &versions {
                     let label = ui
                         .selectable_label(bundle.version == current, &bundle.version)
@@ -320,7 +325,8 @@ impl App {
                 }
                 ui.separator();
                 get_another = ui.button("Get another version…").clicked();
-            });
+            },
+        );
         if let Some(bundle) = chosen {
             let closed = self.closing_world();
             self.save = None;
@@ -566,7 +572,8 @@ impl App {
         let response = response.on_hover_text(&row.hover);
         let shown = matches!(row.end, RowEnd::Shown);
         if response.hovered() || shown {
-            ui.painter().rect_filled(rect, 8.0, style::SURFACE);
+            ui.painter()
+                .rect_filled(rect, style::CONTROL_CORNER, style::SURFACE);
         }
         let square = Rect::from_center_size(
             Pos2::new(rect.left() + 10.0 + 14.0, rect.center().y),
@@ -574,14 +581,16 @@ impl App {
         );
         match row.icon {
             RowIcon::Pin => {
-                ui.painter().rect_filled(square, 7.0, style::RAISED);
+                ui.painter()
+                    .rect_filled(square, style::INNER_CORNER, style::RAISED);
                 icons::tool(Tool::Pin, 14.0, style::ACCENT).paint_at(
                     ui,
                     Rect::from_center_size(square.center(), Vec2::splat(14.0)),
                 );
             }
             RowIcon::Emblem(emblem) => {
-                ui.painter().rect_filled(square, 7.0, style::GROUND);
+                ui.painter()
+                    .rect_filled(square, style::INNER_CORNER, style::GROUND);
                 self.icons
                     .paint_emblem(ui.painter(), emblem, square.center(), 2);
             }

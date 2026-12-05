@@ -74,7 +74,7 @@ impl App {
                 )
             };
             if ui
-                .add(style::button(text, style::ButtonKind::Ghost).small())
+                .add(style::small_button(text, style::ButtonKind::Ghost))
                 .on_hover_text(hover)
                 .clicked()
             {

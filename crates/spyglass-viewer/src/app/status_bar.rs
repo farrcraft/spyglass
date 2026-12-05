@@ -131,7 +131,7 @@ impl App {
             // Right to left: Stop, then what's happening.
             if !running.stopping()
                 && ui
-                    .add(style::button("Stop", style::ButtonKind::Ghost).small())
+                    .add(style::small_button("Stop", style::ButtonKind::Ghost))
                     .on_hover_text("Stop getting this version; nothing of it is kept")
                     .clicked()
             {

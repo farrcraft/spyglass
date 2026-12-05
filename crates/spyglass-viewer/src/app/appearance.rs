@@ -112,7 +112,7 @@ impl App {
             {
                 let opened = std::fs::create_dir_all(&dir)
                     .map_err(|e| format!("couldn't make {}: {e}", dir.display()))
-                    .and_then(|()| open_folder(&dir));
+                    .and_then(|()| crate::reveal::open_folder(&dir));
                 if let Err(e) = opened {
                     self.toast(ui.ctx(), toast::Toast::failure(e));
                 }
@@ -159,7 +159,7 @@ fn set_card(
     let frame = egui::Frame::new()
         .fill(style::SURFACE)
         .stroke(stroke)
-        .corner_radius(egui::CornerRadius::same(10))
+        .corner_radius(style::CARD_CORNER)
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -186,7 +186,7 @@ fn set_card(
 fn unreadable_card(ui: &mut egui::Ui, folder: &str, why: &str) {
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, style::BORDER))
-        .corner_radius(egui::CornerRadius::same(10))
+        .corner_radius(style::CARD_CORNER)
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -199,7 +199,7 @@ fn unreadable_card(ui: &mut egui::Ui, folder: &str, why: &str) {
 fn preview(ui: &mut egui::Ui, icons: Chosen<'_>) {
     egui::Frame::new()
         .fill(style::GROUND)
-        .corner_radius(egui::CornerRadius::same(6))
+        .corner_radius(style::INNER_CORNER)
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -219,20 +219,4 @@ fn preview(ui: &mut egui::Ui, icons: Chosen<'_>) {
                 }
             });
         });
-}
-
-/// Opens `dir` in the system's file manager.
-fn open_folder(dir: &Path) -> Result<(), String> {
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(program)
-        .arg(dir)
-        .spawn()
-        .map(drop)
-        .map_err(|e| format!("couldn't open {}: {e}", dir.display()))
 }

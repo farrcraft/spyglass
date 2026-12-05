@@ -1,8 +1,8 @@
 # m39. Finishing the viewer experience
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-04
 - Completed: —
 
 ## Goal
@@ -24,9 +24,9 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
 
 ## Tasks
 
-- [ ] **Show** in the toasts for saved files; opening the folder per platform; a failure answers.
-- [ ] **Stop** for best flower height; a reason for each progress without Stop.
-- [ ] Control heights, corners and spacing as tokens; every hand-set size and corner moved to them; panels checked by eye.
+- [x] **Show** in the toasts for saved files; opening the folder per platform; a failure answers.
+- [x] **Stop** for best flower height; a reason for each progress without Stop.
+- [x] Control heights, corners and spacing as tokens; every hand-set size and corner moved to them; panels checked by eye.
 - [ ] The test listing every control that can be off and its reason.
 - [ ] Tests for each deletion's Undo and each confirmation.
 - [ ] The findings audit, in the notes; fixes or deferrals.
@@ -48,3 +48,9 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
 - [ ] The user guide's viewer pages match the viewer.
 
 ## Notes
+
+- **Show** is built in `reveal.rs`, which also opens the icon sets folder now. The commands are built apart from running them and tested for each platform; Explorer's `/select,"path"` goes through `raw_arg`, since Explorer reads its own command line.
+- **Stop for best height** needed one library call after all: `Stopping::flower_heights`, so Stop ends the work rather than only dropping its answer. Starting best height no longer clears the last answer, so a stopped run leaves the heights that were there.
+- **The version list** stays without Stop. `spyglass_extract::manifest` now gives the manifest and version JSON fetches 30 seconds in all ([data-sources.md](../specs/data-sources.md#chain-of-trust)); before, a stalled connection showed the progress line for ever.
+- **Heights and corners.** `style.rs` has `CONTROL_HEIGHT` (32) and `SMALL_HEIGHT` (26), and corners `CONTROL_CORNER` 8, `CARD_CORNER` 10, `POPOVER_CORNER` 12, with `INNER_CORNER` 6 for a segment, chip or strip inside a control or card, `SMALL_CORNER` 4 for keycaps, and `ROUND` for pills, switches and bars. `style::button` is a control's height, `style::small_button` the small one (it replaced `.small()`), `style::text_box` and `style::combo_box` a control's height; egui's own controls and rows are small (`interact_size.y`). `style::card()` replaced four panels' own card frames. Item spacing is 8 × 4, menus' margin 8.
+- **By eye**, 1400 × 900: Layers, Find, Places, Area, Settings and the welcome card fit. Two fixes from it: the version picker's combo box was shorter than Get beside it (now `style::combo_box`), and two buttons' `min_size(w, 0)` undid their height. At 640 × 400 the legend, stepping left of the map's edge controls, covered the scale bar; it now goes above the bar when they'd meet.

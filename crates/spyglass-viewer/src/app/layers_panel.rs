@@ -35,7 +35,7 @@ impl App {
         let open = style::section(ui, &mut self.settings.folded, structures, |ui| {
             clear = chosen
                 && ui
-                    .add(style::button("Clear", style::ButtonKind::Ghost).small())
+                    .add(style::small_button("Clear", style::ButtonKind::Ghost))
                     .on_hover_text("Show no structures")
                     .clicked();
         });
@@ -171,7 +171,7 @@ impl App {
                 format!("Show all {total}")
             };
             if ui
-                .add(style::button(text, style::ButtonKind::Ghost).small())
+                .add(style::small_button(text, style::ButtonKind::Ghost))
                 .clicked()
             {
                 style::set_folded(&mut self.settings.folded, ALL_FAMILIES, true, all);
@@ -348,7 +348,7 @@ impl App {
                 let [r, g, b] = spyglass::biome_colour(id);
                 egui::Frame::new()
                     .fill(style::SURFACE)
-                    .corner_radius(egui::CornerRadius::same(10))
+                    .corner_radius(style::ROUND)
                     .inner_margin(egui::Margin {
                         left: 8,
                         right: 2,
@@ -553,7 +553,7 @@ impl App {
         let mut changed = false;
         style::enabled_or(ui, (!near).then_some(far.as_str()), |ui| {
             ui.horizontal(|ui| {
-                ui.set_min_height(26.0);
+                ui.set_min_height(style::SMALL_HEIGHT);
                 ui.label("Ring those holding");
                 style::info(
                     ui,
@@ -702,8 +702,8 @@ impl App {
         let Some(flower) = flower else {
             return;
         };
-        if running {
-            style::progress(ui, None, "Working out the heights…", false);
+        if running && style::progress(ui, None, "Working out the heights…", true) {
+            self.stop_best_height();
         }
         let mut go = None;
         match &self.best_heights {
@@ -772,9 +772,12 @@ impl App {
         let [min_y, height] = world.level();
         let range = [min_y, min_y + height - 1];
         let session = shown.session.clone();
-        self.best_heights = None;
-        self.flower_heights = Some(Pending::spawn(ctx, move || {
+        self.stop_best_height();
+        let stop = Stop::new();
+        let stopping = stop.clone();
+        let pending = Pending::spawn(ctx, move || {
             let shares = session
+                .stopping(&stopping)
                 .flower_heights(&area, &flower, range, BEST_HEIGHT_STEP)
                 .map_err(|e| e.to_string())?;
             Ok(BestHeights {
@@ -782,7 +785,15 @@ impl App {
                 over,
                 shares,
             })
-        }));
+        });
+        self.flower_heights = Some((stop, pending));
+    }
+
+    /// Stops working out best height. The heights last worked out stay.
+    fn stop_best_height(&mut self) {
+        if let Some((stop, _)) = self.flower_heights.take() {
+            stop.stop();
+        }
     }
 
     /// The Overlays group: the world spawn, slime chunks, a Minecraft world's generated chunks,
@@ -995,6 +1006,33 @@ fn flower_row(ui: &mut egui::Ui, flower: &str, selected: bool, note: &str) -> eg
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_best_height_keeps_the_heights_worked_out_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_tests(&ctx, dir.path());
+        app.best_heights = Some(Ok(BestHeights {
+            flower: "minecraft:poppy".to_string(),
+            over: "before".to_string(),
+            shares: Vec::new(),
+        }));
+        let stop = Stop::new();
+        let stopping = stop.clone();
+        let pending = Pending::spawn(&ctx, move || {
+            while !stopping.is_stopped() {
+                thread::yield_now();
+            }
+            Err("stopped".to_string())
+        });
+        app.flower_heights = Some((stop.clone(), pending));
+        app.stop_best_height();
+        assert!(stop.is_stopped());
+        assert!(app.flower_heights.is_none());
+        app.poll_tasks(&ctx);
+        let kept = app.best_heights.as_ref().and_then(|b| b.as_ref().ok());
+        assert_eq!(kept.map(|b| b.over.as_str()), Some("before"));
+    }
 
     #[test]
     fn a_family_says_how_many_of_its_kinds_are_chosen() {

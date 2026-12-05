@@ -312,14 +312,14 @@ fn rail_item(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH - 12.0, height), Sense::click());
     let painter = ui.painter();
     if selected {
-        painter.rect_filled(rect, 8.0, style::RAISED);
+        painter.rect_filled(rect, style::CONTROL_CORNER, style::RAISED);
         let bar = Rect::from_min_size(
             egui::pos2(ui.max_rect().left() - 6.0 + 0.5, rect.top() + 12.0),
             egui::vec2(3.0, rect.height() - 24.0),
         );
-        painter.rect_filled(bar, 1.5, style::ACCENT);
+        painter.rect_filled(bar, style::ROUND, style::ACCENT);
     } else if response.hovered() {
-        painter.rect_filled(rect, 8.0, style::SURFACE);
+        painter.rect_filled(rect, style::CONTROL_CORNER, style::SURFACE);
     }
     let ink = if selected || response.hovered() {
         style::TEXT

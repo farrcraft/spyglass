@@ -81,20 +81,41 @@ pub const QUERY_ID: Color32 = Color32::from_rgb(0xc7, 0xb0, 0xff);
 /// Numbers in the query editor.
 pub const QUERY_NUMBER: Color32 = Color32::from_rgb(0x7f, 0xd4, 0xc8);
 
-/// Sets the viewer's look on `ctx`: dark whatever the system prefers.
+/// A control's height: a button, a text box (the viewer design's visual system).
+pub const CONTROL_HEIGHT: f32 = 32.0;
+/// A small control's height: a button in a row or a toast, a checkbox's row, a list row.
+pub const SMALL_HEIGHT: f32 = 26.0;
+/// A control's corners: buttons, text boxes, the command bar.
+pub const CONTROL_CORNER: CornerRadius = CornerRadius::same(8);
+/// A card's corners: floating over the map, or set in a panel or dialog.
+pub const CARD_CORNER: CornerRadius = CornerRadius::same(10);
+/// A popover's or a dialog's corners, and a menu's.
+pub const POPOVER_CORNER: CornerRadius = CornerRadius::same(12);
+/// The corners of something set inside a control or card: a segment, a chip, a strip.
+pub const INNER_CORNER: CornerRadius = CornerRadius::same(6);
+/// The corners of something small: a keycap, a pill's count.
+pub const SMALL_CORNER: CornerRadius = CornerRadius::same(4);
+/// Round ends: a switch's track, a pill, a progress bar. egui draws a corner no larger than
+/// half the shape's shorter side, so this is always half its height.
+pub const ROUND: CornerRadius = CornerRadius::same(u8::MAX);
+
 /// The space around a button's or a text box's text.
 const BUTTON_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 
+/// Sets the viewer's look on `ctx`: dark whatever the system prefers.
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
     ctx.set_theme(Theme::Dark);
     ctx.style_mut_of(Theme::Dark, |style| {
         style.text_styles = text_styles();
         let spacing = &mut style.spacing;
-        spacing.item_spacing = Vec2::new(8.0, 6.0);
+        // Spacing on a 4-pixel grid.
+        spacing.item_spacing = Vec2::new(8.0, 4.0);
         spacing.button_padding = BUTTON_PADDING;
-        spacing.interact_size.y = 24.0;
-        spacing.menu_margin = Margin::same(6);
+        // egui's own controls (checkboxes, plain buttons, combo boxes) are small; the viewer's
+        // buttons and text boxes set their own height.
+        spacing.interact_size.y = SMALL_HEIGHT;
+        spacing.menu_margin = Margin::same(8);
         spacing.window_margin = Margin::same(12);
 
         let visuals = &mut style.visuals;
@@ -102,8 +123,8 @@ pub fn apply(ctx: &egui::Context) {
         visuals.panel_fill = PANEL;
         visuals.window_fill = PANEL;
         visuals.window_stroke = Stroke::new(1.0, BORDER);
-        visuals.window_corner_radius = CornerRadius::same(10);
-        visuals.menu_corner_radius = CornerRadius::same(8);
+        visuals.window_corner_radius = POPOVER_CORNER;
+        visuals.menu_corner_radius = POPOVER_CORNER;
         visuals.window_shadow = Shadow {
             offset: [0, 6],
             blur: 20,
@@ -122,7 +143,7 @@ pub fn apply(ctx: &egui::Context) {
         visuals.selection.stroke = Stroke::new(1.0, ACCENT);
         visuals.slider_trailing_fill = true;
 
-        let radius = CornerRadius::same(6);
+        let radius = CONTROL_CORNER;
         let widgets = &mut visuals.widgets;
         widgets.noninteractive.bg_fill = PANEL;
         widgets.noninteractive.weak_bg_fill = PANEL;
@@ -460,6 +481,7 @@ pub fn text_box(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
             BUTTON_PADDING.x as i8,
             BUTTON_PADDING.y as i8,
         ))
+        .min_size(Vec2::new(0.0, CONTROL_HEIGHT))
         .align(egui::Align2::LEFT_CENTER)
 }
 
@@ -508,9 +530,19 @@ pub enum ButtonKind {
     Danger,
 }
 
-/// A button of `kind`.
+/// A button of `kind`, a control's height.
 pub fn button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static> {
-    let text: String = text.into();
+    styled_button(text.into(), kind).min_size(Vec2::new(0.0, CONTROL_HEIGHT))
+}
+
+/// A small button of `kind`, with small text: in a row of a list, a toast, a progress line.
+pub fn small_button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static> {
+    styled_button(text.into(), kind)
+        .small()
+        .min_size(Vec2::new(0.0, SMALL_HEIGHT))
+}
+
+fn styled_button(text: String, kind: ButtonKind) -> egui::Button<'static> {
     match kind {
         ButtonKind::Primary => {
             egui::Button::new(RichText::new(text).family(semibold()).color(GROUND)).fill(ACCENT)
@@ -519,6 +551,20 @@ pub fn button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static
         ButtonKind::Ghost => egui::Button::new(RichText::new(text).color(MUTED)).frame(false),
         ButtonKind::Danger => egui::Button::new(RichText::new(text).color(ERROR)),
     }
+}
+
+/// Shows `combo` a control's height, with `menu` in its list. egui sizes a combo box by its
+/// own controls' height, which is the small one.
+pub fn combo_box<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    menu: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = CONTROL_HEIGHT;
+        combo.show_ui(ui, menu)
+    })
+    .inner
 }
 
 /// An on/off switch: for turning something on, where a checkbox picks things.
@@ -540,7 +586,7 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
             track
         };
         let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(9), track);
+        painter.rect_filled(rect, ROUND, track);
         let knob_x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), how_on);
         let knob = if *on {
             GROUND
@@ -645,8 +691,8 @@ pub fn segmented_with_dots<T: PartialEq + Copy>(
     egui::Frame::new()
         .fill(GROUND)
         .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(CornerRadius::same(9))
-        .inner_margin(Margin::same(3))
+        .corner_radius(CONTROL_CORNER)
+        .inner_margin(Margin::same(2))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.horizontal(|ui| {
@@ -661,8 +707,8 @@ pub fn segmented_with_dots<T: PartialEq + Copy>(
                     let button = egui::Button::new(text)
                         .fill(if on { RAISED } else { Color32::TRANSPARENT })
                         .stroke(Stroke::NONE)
-                        .corner_radius(CornerRadius::same(6))
-                        .min_size(egui::vec2(0.0, 26.0));
+                        .corner_radius(INNER_CORNER)
+                        .min_size(egui::vec2(0.0, SMALL_HEIGHT));
                     let response = ui.add(button);
                     if let Some(color) = dot {
                         let at = egui::pos2(
@@ -686,7 +732,7 @@ pub fn paused_pill(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response
     let color = LIKELY;
     egui::Frame::new()
         .fill(fill)
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(ROUND)
         .inner_margin(Margin::symmetric(7, 2))
         .show(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(text).small().color(color)).selectable(false))
@@ -717,13 +763,13 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
         Some(done) => egui::ProgressBar::new(done.clamp(0.0, 1.0)),
         None => egui::ProgressBar::new(0.0).animate(true),
     };
-    ui.add(bar.desired_height(4.0).fill(ACCENT).corner_radius(2));
+    ui.add(bar.desired_height(4.0).fill(ACCENT).corner_radius(ROUND));
     let mut stop = false;
     ui.horizontal_wrapped(|ui| {
         ui.add(egui::Label::new(RichText::new(what).small().color(MUTED)).wrap());
         if can_stop {
             stop = ui
-                .add(button("Stop", ButtonKind::Secondary).small())
+                .add(small_button("Stop", ButtonKind::Secondary))
                 .clicked();
         }
     });
@@ -735,7 +781,7 @@ pub fn kbd(ui: &mut egui::Ui, keys: &str) -> egui::Response {
     egui::Frame::new()
         .fill(SURFACE)
         .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(4))
+        .corner_radius(SMALL_CORNER)
         .inner_margin(Margin::symmetric(5, 1))
         .show(ui, |ui| {
             ui.add(
@@ -750,7 +796,7 @@ pub fn kbd(ui: &mut egui::Ui, keys: &str) -> egui::Response {
 pub fn pill(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) -> egui::Response {
     egui::Frame::new()
         .fill(RAISED)
-        .corner_radius(CornerRadius::same(5))
+        .corner_radius(ROUND)
         .inner_margin(Margin::symmetric(6, 1))
         .show(ui, |ui| {
             ui.add(egui::Label::new(RichText::new(text).small().color(color)).selectable(false))
@@ -773,7 +819,7 @@ pub fn popover() -> egui::Frame {
     egui::Frame::new()
         .fill(PANEL)
         .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(12))
+        .corner_radius(POPOVER_CORNER)
         .inner_margin(Margin::same(16))
         .shadow(Shadow {
             offset: [0, 16],
@@ -801,12 +847,20 @@ pub fn thousands(n: u64) -> String {
     out
 }
 
+/// A card set in a panel or dialog: the surface color, a line round it.
+pub fn card() -> egui::Frame {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CARD_CORNER)
+}
+
 /// The frame of something floating over the map.
 pub fn overlay() -> egui::Frame {
     egui::Frame::new()
         .fill(OVERLAY)
         .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CARD_CORNER)
         .inner_margin(Margin::symmetric(10, 8))
         .shadow(Shadow {
             offset: [0, 4],
@@ -905,12 +959,16 @@ mod tests {
 
     #[test]
     fn a_text_box_in_a_menu_is_padded_as_in_a_panel() {
-        let panel = padding(false, |t| egui::TextEdit::singleline(t));
+        // Ours is a control's height, taller than egui's: the same on the left, and centered.
+        let [panel_left, ..] = padding(false, |t| egui::TextEdit::singleline(t));
         for in_menu in [false, true] {
-            let ours = padding(in_menu, |t| text_box(t));
-            for (ours, panel) in ours.into_iter().zip(panel) {
-                assert!((ours - panel).abs() <= 1.0, "{ours:?} against {panel:?}");
-            }
+            let [left, above, below] = padding(in_menu, |t| text_box(t));
+            assert!(
+                (left - panel_left).abs() <= 1.0,
+                "{left} against {panel_left}"
+            );
+            assert!((above - below).abs() <= 1.0, "{above} above, {below} below");
+            assert!(above >= BUTTON_PADDING.y, "{above} above");
         }
     }
 

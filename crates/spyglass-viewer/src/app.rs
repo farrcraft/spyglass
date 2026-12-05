@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use spyglass::{
     BiomeQuery, BundleInfo, Dimension, Evaluation, FeatureQuery, FindOutcome, FoundContainer,
     FoundFeature, Game, Heightmap, Image, ItemQuery, LauncherSave, Layers, MAX_UNDERGROUND_SCALE,
-    Pack, SaveDetails, SaveReport, Scan, SearchOutcome, SearchQuery, Session, SpawnOrigin,
+    Pack, SaveDetails, SaveReport, Scan, SearchOutcome, SearchQuery, Session, SpawnOrigin, Stop,
     StructureLayout, StructureQuery, StructureStart, World,
 };
 
@@ -489,8 +489,9 @@ pub struct App {
     world_name: (Option<WorldKey>, String),
     /// Whether Places is asking before it forgets the world shown.
     confirm_forget: bool,
-    /// Best height being worked out for a flower, and the answer last worked out.
-    flower_heights: Option<Pending<Result<layers_panel::BestHeights, String>>>,
+    /// Best height being worked out for a flower, with what stops it, and the answer last
+    /// worked out, kept while another is worked out and when that's stopped.
+    flower_heights: Option<(Stop, Pending<Result<layers_panel::BestHeights, String>>)>,
     best_heights: Option<Result<layers_panel::BestHeights, String>>,
     /// The flowers the view's own tiles showed last frame, most pixels first, and how many
     /// pixels those tiles have: the Layers tab's key.
@@ -810,7 +811,7 @@ impl App {
             self.locating = None;
             self.found = Some(result.unwrap_or_else(|()| Err("the search failed".to_string())));
         }
-        if let Some(result) = self.flower_heights.as_ref().and_then(Pending::poll) {
+        if let Some(result) = self.flower_heights.as_ref().and_then(|(_, p)| p.poll()) {
             self.flower_heights = None;
             self.best_heights =
                 Some(result.unwrap_or_else(|()| Err("working out heights failed".to_string())));
@@ -1047,6 +1048,13 @@ impl App {
         self.toasts.push(toast, ctx.input(|i| i.time));
     }
 
+    /// Opens the folder holding `file`, for a toast's Show. A failure answers with its own toast.
+    fn show_file(&mut self, ctx: &egui::Context, file: &Path) {
+        if let Err(e) = crate::reveal::show_file(file) {
+            self.toast(ctx, toast::Toast::failure(e));
+        }
+    }
+
     /// Puts back what a toast's Undo holds.
     fn undo(&mut self, ctx: &egui::Context, undo: toast::Undo) {
         match undo {
@@ -1169,8 +1177,10 @@ impl eframe::App for App {
                     self.welcome(ui);
                 }
                 let over = ui.max_rect();
-                if let Some(undo) = self.toasts.show(ui.ctx(), over) {
-                    self.undo(ui.ctx(), undo);
+                match self.toasts.show(ui.ctx(), over) {
+                    Some(toast::Clicked::Undo(undo)) => self.undo(ui.ctx(), undo),
+                    Some(toast::Clicked::Show(file)) => self.show_file(ui.ctx(), &file),
+                    None => {}
                 }
             });
     }

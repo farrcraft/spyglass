@@ -1,7 +1,8 @@
 //! Toasts: the one place an action answers (the viewer design's feedback section). A copy, an
 //! export or a failure shows a short line over the map, bottom center, for a few seconds. One
 //! at a time: a new one replaces what's shown. Hovering one keeps it. A toast for something
-//! removed or undone has Undo, which puts it back.
+//! removed or undone has Undo, which puts it back; one for a saved file has Show, which opens its
+//! folder.
 
 use std::path::PathBuf;
 
@@ -31,6 +32,15 @@ pub enum Undo {
     Unpin(WorldKey, String),
 }
 
+/// What a toast's button asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Clicked {
+    /// Undo: put this back.
+    Undo(Undo),
+    /// Show: open the folder holding this file.
+    Show(PathBuf),
+}
+
 /// What a toast says happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -53,6 +63,8 @@ pub struct Toast {
     pub details: Option<String>,
     /// What Undo puts back, for something removed.
     pub undo: Option<Undo>,
+    /// The file Show shows, for something saved.
+    pub show: Option<PathBuf>,
 }
 
 impl Toast {
@@ -63,6 +75,7 @@ impl Toast {
             kind: Kind::Done,
             details: None,
             undo: None,
+            show: None,
         }
     }
 
@@ -73,6 +86,7 @@ impl Toast {
             kind: Kind::Info,
             details: None,
             undo: None,
+            show: None,
         }
     }
 
@@ -83,6 +97,7 @@ impl Toast {
             kind: Kind::Failure,
             details: None,
             undo: None,
+            show: None,
         }
     }
 
@@ -102,6 +117,14 @@ impl Toast {
         }
     }
 
+    /// With Show, which opens the folder holding `file`.
+    pub fn with_show(self, file: PathBuf) -> Self {
+        Toast {
+            show: Some(file),
+            ..self
+        }
+    }
+
     /// A result's toast: `done` with what it gave, or a failure with its error.
     pub fn of<T>(result: Result<T, String>, done: impl FnOnce(T) -> String) -> Self {
         match result {
@@ -111,7 +134,7 @@ impl Toast {
     }
 
     fn shown_for(&self) -> f64 {
-        if self.details.is_some() || self.undo.is_some() {
+        if self.details.is_some() || self.undo.is_some() || self.show.is_some() {
             SHOWN_WITH_DETAILS_FOR
         } else {
             SHOWN_FOR
@@ -167,9 +190,9 @@ impl Toasts {
         }
     }
 
-    /// Draws the toast shown, bottom center of `over`. Returns what to put back if its Undo
-    /// was clicked.
-    pub fn show(&mut self, ctx: &egui::Context, over: egui::Rect) -> Option<Undo> {
+    /// Draws the toast shown, bottom center of `over`. Returns what its Undo or Show asked for,
+    /// if one was clicked.
+    pub fn show(&mut self, ctx: &egui::Context, over: egui::Rect) -> Option<Clicked> {
         let now = ctx.input(|i| i.time);
         let shown = self.shown.as_ref()?;
         if now >= shown.until {
@@ -180,6 +203,7 @@ impl Toasts {
         let mut dismiss = false;
         let mut toggle = false;
         let mut undo = false;
+        let mut show = false;
         let response = egui::Area::new(egui::Id::unique("toast"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::CENTER_BOTTOM)
@@ -197,13 +221,19 @@ impl Toasts {
                         ui.add(egui::Label::new(&shown.toast.text).wrap());
                         if shown.toast.undo.is_some() {
                             undo = ui
-                                .add(style::button("Undo", style::ButtonKind::Secondary).small())
+                                .add(style::small_button("Undo", style::ButtonKind::Secondary))
+                                .clicked();
+                        }
+                        if shown.toast.show.is_some() {
+                            show = ui
+                                .add(style::small_button("Show", style::ButtonKind::Secondary))
+                                .on_hover_text("Open the folder it was saved to")
                                 .clicked();
                         }
                         if shown.toast.details.is_some() {
                             let label = if shown.open { "Hide" } else { "Details" };
                             toggle = ui
-                                .add(style::button(label, style::ButtonKind::Ghost).small())
+                                .add(style::small_button(label, style::ButtonKind::Ghost))
                                 .clicked();
                         }
                         dismiss = ui
@@ -226,7 +256,18 @@ impl Toasts {
             })
             .response;
         if undo {
-            return self.shown.take().and_then(|s| s.toast.undo);
+            return self
+                .shown
+                .take()
+                .and_then(|s| s.toast.undo)
+                .map(Clicked::Undo);
+        }
+        if show {
+            return self
+                .shown
+                .take()
+                .and_then(|s| s.toast.show)
+                .map(Clicked::Show);
         }
         if dismiss {
             self.shown = None;

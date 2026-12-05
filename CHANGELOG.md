@@ -11,6 +11,7 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 - **Locates can be stopped:** `Stopping` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, which return `Error::Stopped` soon after their stop is raised ([locate.md](docs/specs/locate.md#stopping), [ADR 0086](docs/adr/0086-locates-can-be-stopped.md)). In the API, `Starts::until`, `StructureSearch::stopped` and `Biomes::find_closest_biome_3d_until`.
 - **Best flower height can be stopped:** `Stopping::flower_heights`. In the viewer, best height has **Stop**, which keeps the heights worked out before.
 - **Show** in the viewer's message for a saved image or exported markers and seeds, which opens the file's folder with the file selected (on Linux, the folder).
+- `generated_colours`: how the generated-chunks layer colors a finished chunk and one generated partway, for a legend. The viewer's legend keys them, and marks where a world's player stood.
 - `World::biomes_vary_with_height`: whether a dimension's biomes can differ with height (not in the End). The viewer hides its height control where nothing on the map uses it.
 
 ### Changed

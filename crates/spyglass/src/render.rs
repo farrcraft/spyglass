@@ -86,6 +86,15 @@ const GENERATED_UNREADABLE: [u8; 3] = [0xff, 0x20, 0x20];
 const GENERATED_ALPHA: u32 = 112;
 const GENERATED_PARTIAL_ALPHA: u32 = 48;
 
+/// How the generated-chunks layer draws a chunk the current version finished, and one it
+/// generated partway: its color and alpha over the map, for a legend.
+pub fn generated_colours() -> [([u8; 3], u32); 2] {
+    [
+        (GENERATED, GENERATED_ALPHA),
+        (GENERATED, GENERATED_PARTIAL_ALPHA),
+    ]
+}
+
 /// A generated chunk's alpha by the time players spent near it (`InhabitedTime`, in ticks):
 /// 32, plus 16 for each doubling of the minutes, up to 224 (about 170 hours). Integers, so every
 /// platform draws the same.

@@ -29,6 +29,13 @@ pub(super) use marker_layer::contents_lines;
 const HATCH_GAP: f32 = 14.0;
 
 impl App {
+    /// Where the save on the map had its player, when that's in the dimension shown: x and z.
+    fn player_here(&self, world: &World) -> Option<[i32; 2]> {
+        let player = self.save.as_ref()?.save.player.as_ref()?;
+        let [x, _, z] = player.block();
+        (player.dimension_kind()? == world.dimension_kind()).then_some([x, z])
+    }
+
     /// Where a window over the map first opens: inside the map's top left, clear of the top bar
     /// and the panel, where egui would put it at the window's own top left, over both.
     pub(super) fn window_spot(&self) -> Pos2 {
@@ -108,6 +115,9 @@ impl App {
         self.draw_found_regions(&canvas, &frame);
         self.draw_area_rect(&canvas, &frame);
         let pointed = self.draw_marker_layer(&canvas, &frame, world, &session, &spawn);
+        if let Some(block) = self.player_here(world) {
+            markers::player(&painter, markers::pixel_centre(&view, centre, block));
+        }
         if pointed.target.is_none()
             && let Some(hover) = &portal_hover
         {

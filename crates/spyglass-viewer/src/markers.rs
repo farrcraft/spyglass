@@ -249,6 +249,13 @@ pub fn bounds(painter: &Painter, rect: Rect, set: &str) {
     );
 }
 
+/// Where the save's player was standing: a white dot ringed in amber, with "You were here" on
+/// a chip beside it.
+pub fn player(painter: &Painter, centre: Pos2) {
+    painter.circle(centre, 5.0, Color32::WHITE, Stroke::new(2.5, style::ACCENT));
+    label(painter, centre + Vec2::new(12.0, 0.0), "You were here");
+}
+
 /// The world spawn: a white disc with a dark cross, the library's cross inverted.
 pub fn spawn(painter: &Painter, centre: Pos2) {
     spawn_sized(painter, centre, 9.0);

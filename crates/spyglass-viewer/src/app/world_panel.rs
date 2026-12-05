@@ -117,17 +117,28 @@ impl App {
                         .strong()
                         .color(style::TEXT),
                 );
-                let mut about: Vec<String> = launcher.into_iter().collect();
-                if let Some(version) = &save.version_name {
+                let mut about: Vec<String> = Vec::new();
+                // A launcher's name often carries the version ("Modrinth (Fabric 26.3)").
+                if let Some(version) = &save.version_name
+                    && !launcher
+                        .as_ref()
+                        .is_some_and(|l| l.contains(version.as_str()))
+                {
                     about.push(version.clone());
                 }
+                about.splice(0..0, launcher);
                 about.push(format!("seed {}", save.seed));
-                ui.label(
-                    egui::RichText::new(about.join(" · "))
-                        .small()
-                        .color(style::FAINT),
+                let about = about.join(" · ");
+                // One line, cut short if it must: the seed has its own row below, with Copy.
+                ui.add(
+                    egui::Label::new(egui::RichText::new(&about).small().color(style::FAINT))
+                        .truncate(),
                 )
-                .on_hover_text(save.dir.display().to_string());
+                .on_hover_text(format!(
+                    "{about}
+{}",
+                    save.dir.display()
+                ));
             });
         });
         ui.add_space(8.0);

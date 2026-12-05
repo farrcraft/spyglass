@@ -68,7 +68,7 @@ Each panel is divided into sections. Click a section's title to fold it away. A 
 - **Terrain and caves:** **Relief shading**, which shades the map by terrain height; **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carved caves and ravines** (caves yellow, ravines magenta), all at the slider's height; and **Biomes at the surface**, which draws each column's biome at its own ground level instead.
 - **Features and loot:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely. An [icon set](icon-sets.md) can give them pictures instead. Then chests and other containers: see [loot](#loot).
 - **Flowers:** **Bone meal flowers** shows which flower bone meal grows on grass at each block. See [flower farms](flower-farms.md#in-the-viewer).
-- **Overlays:** **World spawn**, **Slime chunks**, and **Done** (see [your places](#your-places)). With a Minecraft world open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
+- **Overlays:** **World spawn**, **Slime chunks**, and **Done** (see [your places](#your-places)). With a Minecraft world open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them; the legend keys the first two. **By time played** shades them by how long players spent nearby instead.
 
 **Biomes at the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at the slider's height show until they're ready.
 
@@ -166,7 +166,7 @@ Seed 12345 in 26.3 at 1:4, with villages, pillager outposts and swamp huts marke
 
 When a Minecraft world is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read), the summary first:
 
-- The world's name, its launcher, version and seed, then which dimension the map shows and where. **Go to player** moves the map to where the player was standing.
+- The world's name, its launcher, version and seed, then which dimension the map shows and where. **Go to player** moves the map to where the player was standing, which the map marks **You were here**.
 - **How spyglass answers here**: each dimension, how many chunks it has generated, and whether spyglass's answers there are **Exact**, **May differ** or **Not answered**. Hover over the word to see why. Click a dimension to show the middle of its generated chunks.
 - The notes: each warning about the world as a short sentence, those that stop spyglass answering first.
 - **From the world**: the seed, with **Copy**, the player and the spawn, each with **Go**, and whether structures generate.

@@ -91,7 +91,7 @@ Line numbers are as of 83b9db5.
 - [x] P8: the world switcher's headings aligned; Copy inside the seed field.
 - [ ] P9: M on + Marker; the pinned card compared.
 - [x] P10: Area's hint, Detail row and biome chips.
-- [ ] P11: World's header line, the height card in the End, the player marker and Generated legend.
+- [x] P11: World's header line, the height card in the End, the player marker and Generated legend.
 - [x] P12: Game versions' warning made calm.
 - [x] P13: Appearance's radio, strips over a drawn map tile, headings and link.
 - [x] P14: first run's "Saved next to spyglass".
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: P11 done. Neither the player marker nor a Generated legend existed: both are added, the legend's colors from the library (`generated_colours`). The header drops the version when the launcher names it and truncates; the seed already had its row with Copy. The certainty key shows only with structure rows.
 - 2026-12-05: P10 done. Help under a control that isn't a checkbox is `style::help`, on the control's edge; `style::hint` keeps the checkbox indent. Selects beside a label are `style::compact_combo_box` (28 px). The patch chips and + Biome always show; adding a biome ticks the box.
 - 2026-12-05: P13 done. The strips use the tile at the view's center as last drawn at its own scale, a band from its middle so it isn't stretched; with none drawn yet they keep the dark bar.
 - 2026-12-05: M1, P7, P8, P12 done; P9's keycap done (the pinned card still to compare). P14 needed no change: the code already says "next to spyglass" for the default folder and "in your user folder" for that one, with the path on hover; the capture's "in empty" was a test folder named `empty`. Buttons can carry a keycap (`StyledButton::keycap`, a custom atom painted with the keycap's painter). The running badge is a disc where a count's pill goes, the spinner inside it. The unchecked-version note in Settings is an "i" beside Get it; first run keeps its short line.

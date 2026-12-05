@@ -262,10 +262,15 @@ impl App {
             } else {
                 0.0
             };
-        let key = certainty_key(&painter, &font);
+        // The certainty key is about structures: only with them.
+        let key = rows
+            .iter()
+            .any(|row| matches!(row.key, LegendKey::Structure(_)))
+            .then(|| certainty_key(&painter, &font));
+        let (key_width, key_height) = key.as_ref().map_or((0.0, 0.0), |k| (k.width, KEY_HEIGHT));
         let size = Vec2::new(
-            width.max(key.width) + 2.0 * pad,
-            row_height * rows.len() as f32 + 2.0 * pad - 6.0 + KEY_HEIGHT,
+            width.max(key_width) + 2.0 * pad,
+            row_height * rows.len() as f32 + 2.0 * pad - 6.0 + key_height,
         );
         let mut frame = Rect::from_min_size(rect.right_bottom() - Vec2::splat(12.0) - size, size);
         if frame.top() < column.bottom() + 8.0 {
@@ -333,12 +338,14 @@ impl App {
                 painter.galley(at, count, style::MUTED);
             }
         }
-        let key_top = frame.bottom() - pad + 6.0 - KEY_HEIGHT;
-        key.paint(
-            &painter,
-            Pos2::new(frame.left() + pad, key_top),
-            frame.width() - 2.0 * pad,
-        );
+        if let Some(key) = key {
+            let key_top = frame.bottom() - pad + 6.0 - KEY_HEIGHT;
+            key.paint(
+                &painter,
+                Pos2::new(frame.left() + pad, key_top),
+                frame.width() - 2.0 * pad,
+            );
+        }
         if let Some(i) = toggled {
             let row = &rows[i];
             let (ids, hidden) = (row.ids.clone(), row.hidden);
@@ -445,6 +452,21 @@ impl App {
         if self.settings.spawn && self.spawn_allowed() {
             rows.push(plain(LegendKey::Spawn, "World spawn".to_string()));
         }
+        // As the layer draws them: only at the scales it's drawn at, and not shaded by time.
+        if self.settings.generated
+            && !self.settings.inhabited
+            && self.generated_allowed()
+            && self.settings.view.scale <= spyglass::MAX_SLIME_SCALE
+        {
+            rows.push(plain(
+                LegendKey::Generated { partway: false },
+                "Generated".to_string(),
+            ));
+            rows.push(plain(
+                LegendKey::Generated { partway: true },
+                "Generated partway".to_string(),
+            ));
+        }
         rows
     }
 }
@@ -481,6 +503,8 @@ pub(super) enum LegendKey<'a> {
     Biome(&'a str),
     /// The world spawn.
     Spawn,
+    /// The save's generated chunks: finished, or (`partway`) generated partway.
+    Generated { partway: bool },
     /// Families past the first few, unlisted.
     More,
 }
@@ -511,6 +535,15 @@ pub(super) fn paint_swatch(
             );
         }
         LegendKey::Spawn => markers::spawn_sized(painter, swatch_rect.center(), 6.5),
+        LegendKey::Generated { partway } => {
+            let ([red, green, blue], alpha) = spyglass::generated_colours()[usize::from(*partway)];
+            let alpha = u8::try_from(alpha).unwrap_or(u8::MAX);
+            painter.rect_filled(
+                Rect::from_center_size(swatch_rect.center(), Vec2::splat(14.0)),
+                3.0,
+                Color32::from_rgba_unmultiplied(red, green, blue, alpha),
+            );
+        }
         LegendKey::More => {}
     }
 }

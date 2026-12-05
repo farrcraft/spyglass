@@ -128,6 +128,27 @@ impl World {
             .collect())
     }
 
+    /// Every argument a [`FeatureQuery`] takes here: each placed feature spyglass places, and
+    /// each configured feature of one, by id, sorted.
+    pub(crate) fn feature_arguments(&self) -> Result<Vec<String>> {
+        let features = self.feature_world()?;
+        let mut ids: Vec<String> = features
+            .targets
+            .iter()
+            .flat_map(|&r| {
+                [
+                    features.settings.placed(r).id.as_deref(),
+                    features.placer.configured_id(r),
+                ]
+            })
+            .flatten()
+            .map(str::to_string)
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
+    }
+
     /// Resolves a feature argument: a placed feature's id, or a configured feature's, which
     /// names every placed feature of it (`minecraft:monster_room` is both dungeons). One
     /// spyglass doesn't place is an error (`docs/specs/locate.md#features`).

@@ -29,7 +29,7 @@ The Layers panel reordered, with Structures first and one home for each setting,
 - [x] Library: stop signals on the locate and nearest calls, with tests that they stop.
 - [x] Find › Nearest: target list with icons, From and Pick, results with pins, `/locate` line, Clear, Stop.
 - [x] Find › In this seed and Seeds: options summary, progress, results, score bars, Continue, Pin.
-- [ ] Library: query completion, with tests over each kind of id and position.
+- [x] Library: query completion, with tests over each kind of id and position.
 - [ ] Query editor: completion popup, error line marks, reasons on Search and Find.
 - [ ] The guide: maps, seed search, search in a seed and answers pages, with new screenshots.
 
@@ -42,7 +42,7 @@ The Layers panel reordered, with Structures first and one home for each setting,
 ## Durable outputs
 
 - [x] [locate.md](../specs/locate.md): locates and nearest finds can be stopped.
-- [ ] [search.md](../specs/search.md): query completion, what it suggests where.
+- [x] [search.md](../specs/search.md#completion): query completion, what it suggests where.
 - [ ] [viewer-design.md](../specs/viewer-design.md): Layers and Find marked as built.
 
 ## Notes
@@ -57,3 +57,4 @@ The Layers panel reordered, with Structures first and one home for each setting,
 - 2026-12-04: In this seed and Seeds are still `app/search_panel.rs`. The query is no longer a folding section; under it a line says "1 required · 1 preferred" or what's wrong. The options are one line ("Keep the best 20 · stop after 60 s · all seeds · terrain checked"), with **Edit** and **Done** kept as the folds `find.seeds.options` and `find.this_seed.options`; the old `search.options` and `search.range` folds are no longer read. "Start at index" became **Skip the first** N seeds, "Seed range" **Only seeds from** one to another, "reported" "fit", "Skip evaluating" a second **Stop** ("Checking the best seeds found · Stop again to skip"), and "Presets" **Examples**. A finished search says what it did ("Looked at 165,648 seeds in 40 s · 1,328 fit · stopped by you", or time's up, seed limit reached, no seeds left), with **Continue** after it and **Search again** as the primary button. Seed rows are rank, seed, a bar against the best score and the score, in columns sized to the longest seed so they fit the panel. Clicking a row gives its list the keyboard (`list_keys`), so the arrows and N and P step through it rather than pan the map, until Esc or a click elsewhere.
 - 2026-12-04: **Pin** on the hit card names the seed for the query's first `#` comment, its first sentence cut to 60 characters, or "Seed N" without one (`search_panel::pin_name`); the card then says "Pinned", with the name on hover. No Undo yet: unpinning's Undo is [m39-places-area-world](m39-places-area-world.md)'s.
 - 2026-12-04: by eye at 1400 × 900, seed 12345 on 26.3: the options line and its editor, a seed search run, stopped and listed with bars, ↓ stepping from #1 to #2, Pin, and In this seed with the double witch huts example (0 of 6 huts within 4096 have another within 200; the CLI's `find` agrees).
+- 2026-12-04: query completion is in two parts rather than one function in `spyglass-search`, since the ids come from the game: `spyglass_search::expected` gives what fits at the cursor (keywords and kinds of id), from the parser itself run with a stand-in word at the cursor that matches nothing, so it notes each keyword and id it tries there; `spyglass::Vocabulary` (`Game::vocabulary`) holds the game's ids and tags by kind and completes against what's typed, with names. On 26.3 every id and tag it holds resolves; building it opens all three dimensions and loads their features (about 3 s, 6 s cold), and a completion over the 1,894 items takes 0.6 ms. `require any` at the end of a line now says `of` is expected there, rather than blaming `any`.

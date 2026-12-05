@@ -86,6 +86,11 @@ impl Game {
         crate::UncheckedVersion::of(&manifest.version, manifest.data_version)
     }
 
+    /// The version bundle, with its packs applied.
+    pub(crate) fn bundle(&self) -> &Bundle {
+        &self.bundle
+    }
+
     /// `dimension`'s world, opened the first time it's asked for. Fails if the dimension can't
     /// be loaded, or if the save this game was opened for can't be answered for in it.
     pub fn world(&self, dimension: Dimension) -> Result<&World> {

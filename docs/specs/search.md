@@ -433,6 +433,15 @@ The same query, world, source, `from` and seed count give the same ranked list, 
 
 Nothing in the semantics depends on floating point: positions, distances and scores are integers, and the answers underneath are the game's, which spyglass computes exactly.
 
+## Completion
+
+Front ends complete a query as it's typed. It's in two parts, so that only what would parse is suggested:
+
+- **What fits** (`spyglass_search::expected`): the parser reads the cursor's line up to the word the cursor is in, with a stand-in for that word that matches nothing, and notes every keyword and kind of id it tries there before it fails. The lines before give the context: an open group (whose members have no `require` or `prefer`, and whose line may be its `}`), and whether a `find` line or a constraint came first (`find` is offered only on the first statement, `here` only after a `find` line). The words after the cursor are ignored. Nothing is offered in a comment, after an error earlier on the line, or where only a number or a point fits. The word the cursor is in, whole, is what a completion replaces.
+- **Which ids** (`spyglass::Vocabulary`, from `Game::vocabulary`): structures, biomes and enchantments are the bundle's registries; tags of structures, biomes and items its tag registries; items those the item reports describe; features every placed feature spyglass places in any dimension, and each one's configured feature ([locate.md](locate.md#features)); flowers those bone meal can grow. Each resolves as the query would resolve it.
+
+A completion matches when its id, its path or a word of its path (split at `_` and `/`) starts with what's typed before the cursor; a typed `#` matches only tags. Completions come best first: those whose id or path starts with what's typed, then the rest; within each, keywords, then each kind of id in the order the grammar tries them, its tags after its ids, each alphabetical. Each id comes with its display name.
+
 ## Testing
 
 - **Language**: every example in this spec parses; canonical text parses back to the same query; malformed input gives an error with a line and column, never a panic.

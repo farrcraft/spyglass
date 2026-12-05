@@ -86,9 +86,10 @@ pub use save::{
 pub use save_portals::{PortalFlag, PortalNote, SavePortal, SavePortalLink, SavePortals};
 pub use saved::{GeneratedChunk, SaveChunks, SaveUsage};
 pub use search::{
-    ConstraintResult, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
-    FoundSpot, GroupResult, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions,
-    SearchOutcome, SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
+    Completion, CompletionKind, Completions, ConstraintResult, Evaluation, Feature, FindMatch,
+    FindOptions, FindOutcome, FindProgress, FoundSpot, GroupResult, IdKind, MAX_FIND_TARGETS,
+    Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
+    SearchThrottle, SeedSource, Stop, Vocabulary,
 };
 pub use spyglass_data::build;
 pub use stats::{

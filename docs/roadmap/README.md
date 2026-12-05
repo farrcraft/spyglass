@@ -54,6 +54,7 @@ Open items from completed milestones, too small for a plan:
 - **11:** the first-run guide followed on a clean macOS and Linux machine (exit criterion 2).
 - **11:** reproducibility on Linux and macOS: two builds of one commit compared, the result recorded in [ADR 0038](../adr/0038-how-release-archives-are-built.md) (exit criterion 3).
 - **21:** biome presence within 500 at 5 ms or less, missed at about 6 ms; and whether the `nearest_feature`, one-thread tile and `chunk_blocks` medians meet their targets, timed on a quieter machine ([results](completed/21-faster-queries.md#results)).
+- **39:** `cargo xtask viewer-timing` scenario 9 (every feature kind and every container at 1:2, zoomed out to 1:8) peaks at 377 to 435 MB, against 353 MB before the milestone, with the same time to fill. The peak tracks how much feature work runs before the zoom stops it; what keeps the memory isn't found ([notes](39-viewer-experience.md#notes)).
 
 ## Not yet planned
 

@@ -87,3 +87,5 @@ Not in scope:
 - [ ] [viewer-design.md](../specs/viewer-design.md) is Stable, and the user guide's viewer pages match the viewer, with new screenshots.
 
 ## Notes
+
+- **Memory in scenario 9**, left as a [follow-up](README.md#follow-ups): `cargo xtask viewer-timing` scenario 9 peaks at 377 to 435 MB after the milestone, against 353 MB before. Its time to fill and every other scenario's memory are unchanged, and the exit criterion is about speed, so it doesn't hold the milestone; finding what keeps the memory means bisecting dist builds across the milestone's plans.

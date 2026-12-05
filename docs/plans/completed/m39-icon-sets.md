@@ -19,7 +19,7 @@ All in `spyglass-viewer`; exports are untouched ([ADR 0044](../../adr/0044-the-v
 - **Pixel.** 23 PNG files at 12 × 12 (21 structure families, the seed and the Minecraft world) and an `icon-set.json`, in `crates/spyglass-viewer/icons/pixel/`, embedded. Original art, drawn for spyglass in a Minecraft-like style: each structure in its own material, a one-pixel dark outline. None of it is traced from the game's textures or another tool.
 - **Classic.** Today's SVG badges, as a built-in set whose icons draw the badge in the set's color. Its candidates become a badge in the dashed ring, like every set's.
 - **The folder.** `icon-sets/` beside `spyglass-data.json` ([ADR 0048](../../adr/0048-the-viewer-keeps-user-data-in-a-file-of-its-own.md)), read at start and on Reload.
-- **The setting.** `icon_set` and `icon_size` in the viewer's settings, Pixel and Normal by default. Chosen in Settings › Appearance, a section added to today's Settings window and moved into the new dialog by [m39-first-run-and-settings](../m39-first-run-and-settings.md). Each set shows a preview strip, its author and license, and how many icons it covers ("19 of 21 · 2 use Pixel's"). **Open icon sets folder**, **Reload**.
+- **The setting.** `icon_set` and `icon_size` in the viewer's settings, Pixel and Normal by default. Chosen in Settings › Appearance, a section added to today's Settings window and moved into the new dialog by [m39-first-run-and-settings](m39-first-run-and-settings.md). Each set shows a preview strip, its author and license, and how many icons it covers ("19 of 21 · 2 use Pixel's"). **Open icon sets folder**, **Reload**.
 
 ## Tasks
 

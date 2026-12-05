@@ -1,9 +1,9 @@
 # m39. First run and Settings
 
-- Status: In progress
-- Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
+- Status: Done
+- Milestone: [39. Viewer experience](../../roadmap/39-viewer-experience.md)
 - Started: 2026-12-04
-- Completed: —
+- Completed: 2026-12-04
 
 ## Goal
 
@@ -11,13 +11,13 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 
 ## Approach
 
-[viewer-design.md](../specs/viewer-design.md#first-run-and-settings). The viewer, plus two additions to `spyglass-extract`.
+[viewer-design.md](../../specs/viewer-design.md#first-run-and-settings). The viewer, plus two additions to `spyglass-extract`.
 
 - **Welcome card** (`app/first_run.rs`, replacing `no_bundle` in `saves.rs`): over a quiet background pattern, not a map, since there's no game data to draw one and spyglass ships no image derived from the game. Step 1, **Get a game version**: what happens, the latest release first, **Get 26.3**, whether Java was found, where it's saved (**Change**), and "Already have game data? Choose its folder". The size shown is the server jar's, from the version manifest, not a constant.
 - **While it runs**: a progress bar, each step checked as it finishes (download, Java, data generator, saving), **Cancel**, and three things to try when it's ready. When it finishes, the map opens with villages on and a toast saying where structures are chosen (R2).
 - **Library: finding Java first.** `spyglass-extract` exposes the Java lookup it does today inside the data generator step, so the card can say "Java 21 found" or how to get it before anything downloads.
 - **Library: cancelling.** An extraction takes a stop signal; stopping ends the download or the Java process and removes the partial version folder.
-- **Settings dialog** (`app/settings.rs`, from `toolbar.rs`'s window): sections on the left. **Game versions**: get another (checked or not), the versions here with kind, Checked or Not checked, **Remove** (asking first, then deleting its folder), the folder and **Change…**; a version being fetched shows its progress and **Stop**. **Appearance** from [m39-icon-sets](completed/m39-icon-sets.md). **Your markers and seeds**, **Keyboard** from [m39-command-bar](completed/m39-command-bar.md), **About**. The dialog closes whatever is running; progress stays in the version's row and the status bar (F5).
+- **Settings dialog** (`app/settings.rs`, from `toolbar.rs`'s window): sections on the left. **Game versions**: get another (checked or not), the versions here with kind, Checked or Not checked, **Remove** (asking first, then deleting its folder), the folder and **Change…**; a version being fetched shows its progress and **Stop**. **Appearance** from [m39-icon-sets](m39-icon-sets.md). **Your markers and seeds**, **Keyboard** from [m39-command-bar](m39-command-bar.md), **About**. The dialog closes whatever is running; progress stays in the version's row and the status bar (F5).
 - **The world switcher's** "Get another version…" opens Settings › Game versions (S3).
 
 ## Tasks
@@ -37,8 +37,8 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 
 ## Durable outputs
 
-- [x] [data-sources.md](../specs/data-sources.md): extraction can be cancelled, and what it cleans up.
-- [ ] [viewer-design.md](../specs/viewer-design.md): first run and Settings marked as built, and the spec Stable once every part is.
+- [x] [data-sources.md](../../specs/data-sources.md): extraction can be cancelled, and what it cleans up.
+- [x] [viewer-design.md](../../specs/viewer-design.md): first run and Settings marked as built. The spec becomes Stable with the milestone's exit criteria, not this plan.
 
 ## Notes
 
@@ -53,5 +53,6 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 - The toast lasts 4 s, so a shot taken after polling for `bundle.json` every 5 s missed it; polling every half second caught it.
 - Found on the walkthrough: after the welcome card got 26.3, Settings' picker still offered 26.3 ("on this computer", Get it off), because the card's choice was kept. A version arriving now clears the choice, and the picker chose 26.2, the newest checked release not here.
 - A marker added on a structure starts unnamed; naming it after the structure ("Plains village") would save typing. Left for later: the walkthrough doesn't need it.
-- The guide's new shots: [viewer-welcome.png](../guide/src/images/viewer-welcome.png) and [viewer-getting.png](../guide/src/images/viewer-getting.png) from the walkthrough, and [viewer-settings-versions.png](../guide/src/images/viewer-settings-versions.png) from the repository's `bundles` folder, so no user folder shows. The install page needed no change: it sends readers to the game data page, which already described the card and Settings.
+- The guide's new shots: [viewer-welcome.png](../../guide/src/images/viewer-welcome.png) and [viewer-getting.png](../../guide/src/images/viewer-getting.png) from the walkthrough, and [viewer-settings-versions.png](../../guide/src/images/viewer-settings-versions.png) from the repository's `bundles` folder, so no user folder shows. The install page needed no change: it sends readers to the game data page, which already described the card and Settings.
 - viewer-design.md already marks first run and Settings as built. It stays a draft: Show in toasts, Stop for the other jobs and the controls' heights and corners are still to come, which is the milestone's to finish.
+- `cargo xtask linux-check`, 2026-12-04, passed in 4.7 min on a fresh Ubuntu: without Java the extractor failed with "no Java 25 runtime found"; with openjdk-25 installed, doctor was ready, Java was found before the jar was fetched, and 26.3 extracted and verified (6518 files) with a clean tree after.

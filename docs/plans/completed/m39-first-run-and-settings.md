@@ -1,7 +1,7 @@
 # m39. First run and Settings
 
 - Status: Done
-- Milestone: [39. Viewer experience](../../roadmap/39-viewer-experience.md)
+- Milestone: [39. Viewer experience](../../roadmap/completed/39-viewer-experience.md)
 - Started: 2026-12-04
 - Completed: 2026-12-04
 

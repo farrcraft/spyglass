@@ -1,17 +1,17 @@
 # m39. Finishing the viewer experience
 
-- Status: In progress
-- Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
+- Status: Done
+- Milestone: [39. Viewer experience](../../roadmap/completed/39-viewer-experience.md)
 - Started: 2026-12-04
-- Completed: —
+- Completed: 2026-12-05
 
 ## Goal
 
-What the earlier plans left, and the milestone's exit criteria checked one by one: **Show** in toasts, **Stop** for the jobs that lack it, the controls' heights and corners, the tests the criteria name, an audit of the 26 findings and of the vocabulary, cold-start timing against the milestone's start, and [viewer-design.md](../specs/viewer-design.md) made Stable. No new screens.
+What the earlier plans left, and the milestone's exit criteria checked one by one: **Show** in toasts, **Stop** for the jobs that lack it, the controls' heights and corners, the tests the criteria name, an audit of the 26 findings and of the vocabulary, cold-start timing against the milestone's start, and [viewer-design.md](../../specs/viewer-design.md) made Stable. No new screens.
 
 ## Approach
 
-[viewer-design.md](../specs/viewer-design.md#feedback) and [its visual system](../specs/viewer-design.md#visual-system). The viewer only; no library changes are expected.
+[viewer-design.md](../../specs/viewer-design.md#feedback) and [its visual system](../../specs/viewer-design.md#visual-system). The viewer only; no library changes are expected.
 
 - **Show in toasts.** A toast for a saved file (the map image, or markers and seeds exported) gets **Show**, which opens the file's folder with the file selected where the platform can (`explorer /select,` on Windows, `open -R` on macOS, the folder on Linux). The toast type gains an action beside Undo and Details. A failure to open the folder answers with its own toast.
 - **Stop for the other jobs.** Best flower height (`layers_panel.rs`, "Working out the heights…") gets **Stop**, like the area count's: dropping the job keeps the height as it was. Listing the game versions (in Settings and the welcome card) is a short fetch and stays without Stop, as the spec's list of long jobs doesn't name it; it gives up after a timeout with a reason. Every `style::progress` call either can stop or has a comment saying why not.
@@ -19,7 +19,7 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
 - **Off controls say why: a test.** Clippy already refuses `add_enabled` and `add_enabled_ui`, so every control that can be off goes through `style::add_or` or `style::enabled_or`. A test lists those call sites by scanning the viewer's sources and checks each passes a reason that isn't empty, and that nothing else turns a control off (`set_enabled`, `disable`). The criterion asks for a list, so the test prints it on failure.
 - **Every action that answers: tests.** `every_copy_and_export_answers_with_a_toast` covers copies and exports. Add tests for each deletion that answers with Undo (a recent seed, closing a Minecraft world, a marker, a place not done, unpinning) that call the handler, take the toast's Undo and check what came back, and for the two confirmations (forgetting a pinned world, removing a game version).
 - **The findings audit.** Each of the 26 findings, checked in the running viewer against the plan that covered it, with the result in this plan's notes. Findings covered only "in part" (H1, L3, L4, L5, D1) get a pass over every panel, not only the ones their plans named. Anything left is fixed here or deferred in the milestone's notes with a reason.
-- **The vocabulary audit.** Every user-visible string in `spyglass-viewer` against [the vocabulary](../specs/viewer-design.md#vocabulary): the words to avoid, searched for in the sources; and every setting with one home ("Done", terrain checking).
+- **The vocabulary audit.** Every user-visible string in `spyglass-viewer` against [the vocabulary](../../specs/viewer-design.md#vocabulary): the words to avoid, searched for in the sources; and every setting with one home ("Done", terrain checking).
 - **Timing.** `cargo xtask viewer-timing`, every scenario, twice each, at a97ac04 (the milestone's first commit) and at this plan's end, back to back on one machine, since runs vary by about a fifth. A slower scenario is looked into before the milestone closes.
 
 ## Tasks
@@ -32,8 +32,8 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
 - [x] The findings audit, in the notes; fixes or deferrals.
 - [x] The vocabulary audit; fixes.
 - [x] `cargo xtask viewer-timing` before and after, in the notes.
-- [ ] The guide's viewer pages against the viewer; screenshots retaken where the heights changed what they show.
-- [ ] The milestone's exit criteria ticked, and the milestone and this plan moved to `completed/`.
+- [x] The guide's viewer pages against the viewer; screenshots retaken where the heights changed what they show.
+- [x] The milestone's exit criteria ticked, and the milestone and this plan moved to `completed/`.
 
 ## Verification
 
@@ -44,14 +44,14 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
 
 ## Durable outputs
 
-- [ ] [viewer-design.md](../specs/viewer-design.md): Feedback and the visual system marked as built, the "Still to come" lines gone, and the spec's status Stable.
-- [ ] The user guide's viewer pages match the viewer.
+- [x] [viewer-design.md](../../specs/viewer-design.md): Feedback and the visual system marked as built, the "Still to come" lines gone, and the spec's status Stable.
+- [x] The user guide's viewer pages match the viewer.
 
 ## Notes
 
 - **Show** is built in `reveal.rs`, which also opens the icon sets folder now. The commands are built apart from running them and tested for each platform; Explorer's `/select,"path"` goes through `raw_arg`, since Explorer reads its own command line.
 - **Stop for best height** needed one library call after all: `Stopping::flower_heights`, so Stop ends the work rather than only dropping its answer. Starting best height no longer clears the last answer, so a stopped run leaves the heights that were there.
-- **The version list** stays without Stop. `spyglass_extract::manifest` now gives the manifest and version JSON fetches 30 seconds in all ([data-sources.md](../specs/data-sources.md#chain-of-trust)); before, a stalled connection showed the progress line for ever.
+- **The version list** stays without Stop. `spyglass_extract::manifest` now gives the manifest and version JSON fetches 30 seconds in all ([data-sources.md](../../specs/data-sources.md#chain-of-trust)); before, a stalled connection showed the progress line for ever.
 - **Heights and corners.** `style.rs` has `CONTROL_HEIGHT` (32) and `SMALL_HEIGHT` (26), and corners `CONTROL_CORNER` 8, `CARD_CORNER` 10, `POPOVER_CORNER` 12, with `INNER_CORNER` 6 for a segment, chip or strip inside a control or card, `SMALL_CORNER` 4 for keycaps, and `ROUND` for pills, switches and bars. `style::button` is a control's height, `style::small_button` the small one (it replaced `.small()`), `style::text_box` and `style::combo_box` a control's height; egui's own controls and rows are small (`interact_size.y`). `style::card()` replaced four panels' own card frames. Item spacing is 8 × 4, menus' margin 8.
 - **By eye**, 1400 × 900: Layers, Find, Places, Area, Settings and the welcome card fit. Two fixes from it: the version picker's combo box was shorter than Get beside it (now `style::combo_box`), and two buttons' `min_size(w, 0)` undid their height. At 640 × 400 the legend, stepping left of the map's edge controls, covered the scale bar; it now goes above the bar when they'd meet.
 - **Off controls.** `off_controls.rs` lists the 25 calls to `style::add_or` and `style::enabled_or`, each with its reason and, where the reason is a variable, what the `let` before it sets it to; it fails on a reason that's `None` or empty as written, and on `add_enabled`, `add_enabled_ui`, `set_enabled` or `.disable()` anywhere but `enabled_or`, and prints the list when it fails. `enabled_or` already refused an empty reason as it runs. The list turned up "Stopping" in Settings beside "Stopping…" on the welcome card; both are "Stopping…" now.
@@ -81,3 +81,6 @@ What the earlier plans left, and the milestone's exit criteria checked one by on
   - **D1** (layers-and-find, command-bar): Find › Nearest, the command bar's Find nearest ("Village · structure · from the view's center") and the right-click menu's Find nearest from here…. **D2** (command-bar): the keyboard list from Keys, `?` or the status bar; it didn't close on Esc, as Settings and the command bar do (fixed). **D3** (places-area-world): Shift-drag counts anywhere, and the keyboard list says so. **D4** (shell): the switcher lists worlds by name, with how long ago they were played, and a recent seed's × removes it.
   - **R1**, **R2** (first-run-and-settings): its plan's walkthrough, with screenshots; not repeated here.
   - Found on the way: Settings' picker and the welcome card called 26.4-rc-1 a snapshot, where the list of versions on this computer calls it a pre-release; all three use one word for a version's kind now.
+- **The guide.** Its viewer pages, read against the viewer's strings. Fixed: Loot is **Layers › Features and loot**, not a section of its own; World and Nether portals said "save" where a Minecraft world is meant; Nether portals named the right-click item **Add a portal here**, which is **Add a Nether portal**. Every viewer screenshot is retaken from its caption at 1400 × 900, all 13, since the controls' heights moved everything in the panels: the map's look, the counts and the answers are as before. Area's rectangle came out at -808, -732 to 1328, 1340 (a Shift-drag starts a few pixels in), so its caption says so, with Forest at 11.0%; Nearest's caption gives positions as the viewer does now.
+- **By eye while retaking them**: in Seeds' options, the seeds box was a control's height among drag values a small one high, and so was Layers' **Ring those holding** in its row; both use a new `style::small_text_box` now, as do the **Only seeds from** boxes. The panel header's **+ Marker** and **Command** were `.small()` buttons with an icon and nothing setting their height, under the small one; they're the small height now. Still as before: Layers › Overlays in the Nether cuts **Open a Minecraft world** short beside the Generated chunks row's "i".
+- **The changelog** had no entry for the redesign itself, only for the library calls and this plan's changes; it has one now, under Unreleased.

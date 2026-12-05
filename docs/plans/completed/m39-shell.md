@@ -1,7 +1,7 @@
 # m39. Shell
 
 - Status: Completed
-- Milestone: [39. Viewer experience](../../roadmap/39-viewer-experience.md)
+- Milestone: [39. Viewer experience](../../roadmap/completed/39-viewer-experience.md)
 - Started: 2026-12-03
 - Completed: 2026-12-03
 

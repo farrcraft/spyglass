@@ -562,7 +562,7 @@ impl App {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let edit = ui.add(
-                        style::text_box(&mut self.settings.loot)
+                        style::small_text_box(&mut self.settings.loot)
                             .hint_text("minecraft:diamond")
                             .desired_width(140.0),
                     );

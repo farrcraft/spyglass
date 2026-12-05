@@ -1,6 +1,6 @@
 # Viewer design
 
-Status: draft. The design the viewer is moving to, part by part (see the [roadmap](../roadmap/README.md)). Where this spec and the viewer differ, the viewer hasn't caught up yet; where they should differ, change this spec in the same change. Icon sets are [ADR 0084](../adr/0084-map-icon-sets.md); the viewer's user data file is [user-data.md](user-data.md) and doesn't change with this design.
+Status: stable. The viewer's design, built in `spyglass-viewer`. Each part ends with what was built, where the viewer does more than the design says or does it another way. Where the viewer should change, change this spec in the same change. Icon sets are [ADR 0084](../adr/0084-map-icon-sets.md); the viewer's user data file is [user-data.md](user-data.md) and doesn't change with this design.
 
 The goal: the viewer looks good, feels polished, and is easy to understand and use.
 
@@ -237,7 +237,7 @@ Built: the dialog, over a shaded window and closed by Escape, a click outside or
 
 ## Visual system
 
-Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Pixel icons come from the chosen icon set (see [Map](#map)). The control heights, corners and spacing, as tokens in `style.rs`: buttons and text boxes 32 high, egui's own controls and list rows 26; round ends for pills, switches and progress bars.
+Built: the color tokens, the typefaces and type scale, primary, secondary, ghost and danger buttons, switches and checkboxes, the tool line icons (drawn as screens adopt them), and the contrast test. Pixel icons come from the chosen icon set (see [Map](#map)). The control heights, corners and spacing, as tokens in `style.rs`: buttons and text boxes 32 high, egui's own controls and list rows 26, as is a text box among them; round ends for pills, switches and progress bars.
 
 The viewer's charcoal and amber stay; what changes is a type scale, one control height and color held back for meaning. All colors are named in `style.rs` and nowhere else.
 

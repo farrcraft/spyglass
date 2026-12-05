@@ -939,7 +939,7 @@ fn seed_options(ui: &mut egui::Ui, settings: &mut SearchSettings, map_terrain: b
                 ui.label("or after");
                 ui.horizontal(|ui| {
                     ui.add(
-                        style::text_box(&mut settings.seeds)
+                        style::small_text_box(&mut settings.seeds)
                             .hint_text("any number of")
                             .desired_width(110.0),
                     )
@@ -964,9 +964,9 @@ fn seed_options(ui: &mut egui::Ui, settings: &mut SearchSettings, map_terrain: b
         if settings.range {
             ui.horizontal(|ui| {
                 ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-                ui.add(style::text_box(&mut settings.first).desired_width(100.0));
+                ui.add(style::small_text_box(&mut settings.first).desired_width(100.0));
                 ui.label("to");
-                ui.add(style::text_box(&mut settings.last).desired_width(100.0));
+                ui.add(style::small_text_box(&mut settings.last).desired_width(100.0));
             });
         }
         terrain_override(ui, settings, map_terrain);

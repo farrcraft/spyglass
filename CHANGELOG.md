@@ -14,6 +14,7 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ### Changed
 
+- **The viewer, redesigned** ([the guide](docs/guide/src/viewer.md), [viewer-design.md](docs/specs/viewer-design.md)). A top bar holds the world switcher (the seed, its game version, pinned and recent seeds, and your Minecraft worlds by name), the dimension, a command bar (Ctrl K) that finds anything the viewer can do, and **Share**. A rail opens **Layers**, **Find**, **Places**, **Area** and **World** in a panel that folds away, and the map's zoom, height slider, spawn and legend sit on its edges. Layers is six groups with Structures first, Find is **Nearest**, **In this seed** and **Seeds**, and Shift-drag counts an area from any panel. Answers say **Certain**, **Likely** or **No** everywhere, every copy, export and removal answers in a message (with **Undo** for removals), every long job has **Stop**, and a control that's off says why. `?` lists the keys. The first start offers to get a game version, and Settings is a dialog with Game versions and Appearance. Map icons come from an icon set: **Pixel** by default, **Classic**, or [your own](docs/guide/src/icon-sets.md) ([ADR 0084](docs/adr/0084-map-icon-sets.md)).
 - Fetching the version manifest or a version's JSON gives up after 30 seconds, so the viewer's list of game versions answers with a reason instead of waiting for ever.
 - The viewer's buttons and text boxes are one height, 32 points, and small ones 26, with corners by kind (controls, cards, popovers and dialogs).
 

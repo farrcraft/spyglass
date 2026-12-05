@@ -44,7 +44,7 @@ The milestones build toward the goals in the [README](../../README.md#goals): co
 | 36  | [Area statistics](completed/36-area-statistics.md)                                    | Biome shares, patches and structure counts over an area, for many seeds.   | Completed   |
 | 37  | [1.21 versions](37-1-21-versions.md)                                                  | 1.21.1 and the last 1.21 release, from obfuscated jars.                    | Planned     |
 | 38  | [Features in biomes](completed/38-features-in-biomes.md)                              | Features in a biome, such as a shallow dungeon on a mushroom island.       | Completed   |
-| 39  | [Viewer experience](39-viewer-experience.md)                                          | A viewer that looks good, feels polished and is easy to use; icon sets.    | In progress |
+| 39  | [Viewer experience](completed/39-viewer-experience.md)                                | A viewer that looks good, feels polished and is easy to use; icon sets.    | Completed   |
 
 ## Follow-ups
 
@@ -54,7 +54,7 @@ Open items from completed milestones, too small for a plan:
 - **11:** the first-run guide followed on a clean macOS and Linux machine (exit criterion 2).
 - **11:** reproducibility on Linux and macOS: two builds of one commit compared, the result recorded in [ADR 0038](../adr/0038-how-release-archives-are-built.md) (exit criterion 3).
 - **21:** biome presence within 500 at 5 ms or less, missed at about 6 ms; and whether the `nearest_feature`, one-thread tile and `chunk_blocks` medians meet their targets, timed on a quieter machine ([results](completed/21-faster-queries.md#results)).
-- **39:** `cargo xtask viewer-timing` scenario 9 (every feature kind and every container at 1:2, zoomed out to 1:8) peaks at 377 to 435 MB, against 353 MB before the milestone, with the same time to fill. The peak tracks how much feature work runs before the zoom stops it; what keeps the memory isn't found ([notes](39-viewer-experience.md#notes)).
+- **39:** `cargo xtask viewer-timing` scenario 9 (every feature kind and every container at 1:2, zoomed out to 1:8) peaks at 377 to 435 MB, against 353 MB before the milestone, with the same time to fill. The peak tracks how much feature work runs before the zoom stops it; what keeps the memory isn't found ([notes](completed/39-viewer-experience.md#notes)).
 
 ## Not yet planned
 

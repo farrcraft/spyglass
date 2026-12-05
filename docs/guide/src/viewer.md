@@ -112,7 +112,7 @@ The right-click menu's **Find nearest from here…**, or F over the map, opens t
 
 Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Village** chosen:
 
-![Find's Nearest with Village chosen, one certain village listed at -144, -832, and a line saying Minecraft's /locate gives 160, 880 instead; on the map, a numbered pin at the nearest and an unnumbered one where /locate goes](images/viewer-nearest.png)
+![Find's Nearest with Village chosen, one certain village listed at x -144 z -832, and a line saying Minecraft's /locate gives x 160 z 880 instead; on the map, a numbered pin at the nearest and an unnumbered one where /locate goes](images/viewer-nearest.png)
 
 ## Counting an area
 
@@ -120,7 +120,7 @@ Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Villa
 
 ## Loot
 
-The **Loot** section of **Layers** shows what's in chests, at 1:2 or closer:
+**Layers › Features and loot** shows what's in chests, at 1:2 or closer:
 
 - **Containers** marks every chest, barrel and other container that structures and dungeons generate with loot.
 - **Ring those holding** takes an item, such as `minecraft:diamond`, and rings the containers holding it in gold: a full ring where one certainly does, a thin ring where it might.
@@ -164,17 +164,17 @@ Seed 12345 in 26.3 at 1:4, with villages, pillager outposts and swamp huts marke
 
 ## Your worlds
 
-When a save is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read), the summary first:
+When a Minecraft world is open, **World** shows [what spyglass read from it](your-worlds.md#what-spyglass-read), the summary first:
 
 - The world's name, its launcher, version and seed, then which dimension the map shows and where. **Go to player** moves the map to where the player was standing.
 - **How spyglass answers here**: each dimension, how many chunks it has generated, and whether spyglass's answers there are **Exact**, **May differ** or **Not answered**. Hover over the word to see why. Click a dimension to show the middle of its generated chunks.
 - The notes: each warning about the world as a short sentence, those that stop spyglass answering first.
 - **From the world**: the seed, with **Copy**, the player and the spawn, each with **Go**, and whether structures generate.
-- Folded at the end: **Data packs**, with what spyglass did with each and what it changes, and **Where each answer comes from**, with the file and field behind each value, what each dimension's region files hold, and what the map has taken from the save so far (chunks read, structures found in the save, and containers that are unopened, opened or gone).
+- Folded at the end: **Data packs**, with what spyglass did with each and what it changes, and **Where each answer comes from**, with the file and field behind each value, what each dimension's region files hold, and what the map has taken from the world so far (chunks read, structures found in the world, and containers that are unopened, opened or gone).
 
-**Close world**, in the panel's header, shows the world's seed alone, without the save; **Undo** in the message that follows opens the world again. With no save open, **World** says what it would show and has **Open a world…**, which opens the world switcher.
+**Close world**, in the panel's header, shows the world's seed alone, without what the world itself holds; **Undo** in the message that follows opens the world again. With no Minecraft world open, **World** says what it would show and has **Open a world…**, which opens the world switcher.
 
-When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open **World**. If spyglass can't show a save at all, for example because it can't apply one of its data packs yet, a message says so and **World** opens anyway, so you can see why; **Close** there goes back to what's on the map.
+When spyglass has warnings about the world shown, the top bar says how many beside the world switcher; click it to open **World**. If spyglass can't show a world at all, for example because it can't apply one of its data packs yet, a message says so and **World** opens anyway, so you can see why; **Close** there goes back to what's on the map.
 
 ## Sharing and exporting
 

@@ -56,7 +56,8 @@ impl App {
                         icons::tool(Tool::Copy, 12.0, style::TEXT),
                         "Command",
                     )
-                    .small(),
+                    .small()
+                    .min_size(egui::vec2(0.0, style::SMALL_HEIGHT)),
                 )
                 .on_hover_text("Copy the spyglass stats command that gives the same numbers")
             });
@@ -92,7 +93,8 @@ impl App {
                         icons::tool(Tool::Plus, 12.0, style::TEXT),
                         "Marker",
                     )
-                    .small(),
+                    .small()
+                    .min_size(egui::vec2(0.0, style::SMALL_HEIGHT)),
                 )
                 .on_hover_text("Add a marker at the map's center, or press M over the map")
             });

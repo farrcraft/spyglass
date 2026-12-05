@@ -1,12 +1,12 @@
 # 39. Viewer experience
 
-- Status: In progress
-- Depends on: [13](completed/13-viewer-redesign.md), [32](completed/32-viewer-polish.md)
-- Plans, in order: [m39-foundations](../plans/completed/m39-foundations.md) (done), [m39-icon-sets](../plans/completed/m39-icon-sets.md) (done), [m39-shell](../plans/completed/m39-shell.md) (done), [m39-layers-and-find](../plans/completed/m39-layers-and-find.md) (done), [m39-places-area-world](../plans/completed/m39-places-area-world.md) (done), [m39-command-bar](../plans/completed/m39-command-bar.md) (done), [m39-first-run-and-settings](../plans/completed/m39-first-run-and-settings.md) (done), [m39-finish](../plans/m39-finish.md)
+- Status: Completed
+- Depends on: [13](13-viewer-redesign.md), [32](32-viewer-polish.md)
+- Plans, in order: [m39-foundations](../../plans/completed/m39-foundations.md) (done), [m39-icon-sets](../../plans/completed/m39-icon-sets.md) (done), [m39-shell](../../plans/completed/m39-shell.md) (done), [m39-layers-and-find](../../plans/completed/m39-layers-and-find.md) (done), [m39-places-area-world](../../plans/completed/m39-places-area-world.md) (done), [m39-command-bar](../../plans/completed/m39-command-bar.md) (done), [m39-first-run-and-settings](../../plans/completed/m39-first-run-and-settings.md) (done), [m39-finish](../../plans/completed/m39-finish.md) (done)
 
 ## Goal
 
-The viewer looks good, feels polished, and is easy to understand and use. A first-time user gets game data, finds a village near spawn and marks it without reading a hint. The design is [viewer-design.md](../specs/viewer-design.md); this milestone builds it.
+The viewer looks good, feels polished, and is easy to understand and use. A first-time user gets game data, finds a village near spawn and marks it without reading a hint. The design is [viewer-design.md](../../specs/viewer-design.md); this milestone builds it.
 
 ## Background
 
@@ -58,10 +58,10 @@ A UX review of 0.6.0 walked every surface of the running viewer and read every c
 
 ## Scope
 
-Everything in [viewer-design.md](../specs/viewer-design.md):
+Everything in [viewer-design.md](../../specs/viewer-design.md):
 
 - **Foundations**: the visual system (tokens, Inter and JetBrains Mono, one control height, primary/secondary/ghost/danger buttons, switches, pills), line icons for tools, toasts as the one feedback channel, one progress style, and the certainty words and marks.
-- **Icon sets** ([ADR 0084](../adr/0084-map-icon-sets.md)): Pixel as the default, Classic, and sets from a folder.
+- **Icon sets** ([ADR 0084](../../adr/0084-map-icon-sets.md)): Pixel as the default, Classic, and sets from a folder.
 - **The shell**: the top bar with the world switcher, the rail and foldable panel, the status bar, and the map's edges (zoom, height slider, spawn, a legend that toggles, the loading card).
 - **The panels**: Layers reordered, Find (Nearest, In this seed, Seeds), Places, Area and World, with the vocabulary applied.
 - **The command bar**, the right-click menu and the keyboard list.
@@ -72,20 +72,20 @@ Everything in [viewer-design.md](../specs/viewer-design.md):
 Not in scope:
 
 - What any layer draws, or how answers are computed. No worldgen changes.
-- The user data file's format ([user-data.md](../specs/user-data.md)): new words in the interface, the same file.
-- Exports: images keep the library's markers ([ADR 0044](../adr/0044-the-viewer-draws-its-own-map-icons.md)). Icon sets in exports are under the roadmap's not yet planned work.
+- The user data file's format ([user-data.md](../../specs/user-data.md)): new words in the interface, the same file.
+- Exports: images keep the library's markers ([ADR 0044](../../adr/0044-the-viewer-draws-its-own-map-icons.md)). Icon sets in exports are under the roadmap's not yet planned work.
 - Light theme, translations.
 
 ## Exit criteria
 
-- [ ] Every finding above is resolved, or deferred in this milestone's notes with a reason.
-- [ ] A first-time walkthrough, from no game data to a marked village near spawn, needs no hint text, recorded with screenshots in the plan.
+- [x] Every finding above is resolved, or deferred in this milestone's notes with a reason.
+- [x] A first-time walkthrough, from no game data to a marked village near spawn, needs no hint text, recorded with screenshots in the plan.
 - [x] Every copy, export and deletion answers with a toast, and deletions can be undone; a test covers each action that answers.
 - [x] Every control that can be off says why; a test lists the viewer's disabled controls and checks each has a reason.
-- [ ] The vocabulary of [viewer-design.md](../specs/viewer-design.md#vocabulary) is applied, and no setting has two homes.
-- [ ] The viewer's cold-start scenarios (`cargo xtask viewer-timing`) are no slower than before the milestone.
-- [ ] [viewer-design.md](../specs/viewer-design.md) is Stable, and the user guide's viewer pages match the viewer, with new screenshots.
+- [x] The vocabulary of [viewer-design.md](../../specs/viewer-design.md#vocabulary) is applied, and no setting has two homes.
+- [x] The viewer's cold-start scenarios (`cargo xtask viewer-timing`) are no slower than before the milestone.
+- [x] [viewer-design.md](../../specs/viewer-design.md) is Stable, and the user guide's viewer pages match the viewer, with new screenshots.
 
 ## Notes
 
-- **Memory in scenario 9**, left as a [follow-up](README.md#follow-ups): `cargo xtask viewer-timing` scenario 9 peaks at 377 to 435 MB after the milestone, against 353 MB before. Its time to fill and every other scenario's memory are unchanged, and the exit criterion is about speed, so it doesn't hold the milestone; finding what keeps the memory means bisecting dist builds across the milestone's plans.
+- **Memory in scenario 9**, left as a [follow-up](../README.md#follow-ups): `cargo xtask viewer-timing` scenario 9 peaks at 377 to 435 MB after the milestone, against 353 MB before. Its time to fill and every other scenario's memory are unchanged, and the exit criterion is about speed, so it doesn't hold the milestone; finding what keeps the memory means bisecting dist builds across the milestone's plans.

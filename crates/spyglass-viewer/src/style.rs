@@ -485,6 +485,12 @@ pub fn text_box(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
         .align(egui::Align2::LEFT_CENTER)
 }
 
+/// A single-line text box the small height, for one among egui's own controls or in a list's
+/// row, where a control's height would stand out.
+pub fn small_text_box(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    text_box(text).min_size(Vec2::new(0.0, SMALL_HEIGHT))
+}
+
 /// A checkbox in a menu, its box drawn as in a panel. A menu takes away its widgets' resting
 /// fill and outline (`menu_style`), so its rows don't read as buttons, which leaves an
 /// unchecked box almost invisible.
@@ -961,8 +967,12 @@ mod tests {
     fn a_text_box_in_a_menu_is_padded_as_in_a_panel() {
         // Ours is a control's height, taller than egui's: the same on the left, and centered.
         let [panel_left, ..] = padding(false, |t| egui::TextEdit::singleline(t));
-        for in_menu in [false, true] {
-            let [left, above, below] = padding(in_menu, |t| text_box(t));
+        for (in_menu, small) in [(false, false), (true, false), (false, true), (true, true)] {
+            let [left, above, below] = if small {
+                padding(in_menu, |t| small_text_box(t))
+            } else {
+                padding(in_menu, |t| text_box(t))
+            };
             assert!(
                 (left - panel_left).abs() <= 1.0,
                 "{left} against {panel_left}"

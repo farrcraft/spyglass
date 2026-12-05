@@ -221,6 +221,8 @@ impl App {
             extract::Ended::Done => {
                 let first = !self.has_bundles();
                 self.settings.version = Some(version.clone());
+                // Settings' picker chooses afresh, rather than offering what just arrived.
+                self.extract_version = None;
                 self.scan(ctx);
                 if first {
                     self.after_first_version(ctx);

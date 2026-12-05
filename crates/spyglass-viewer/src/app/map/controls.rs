@@ -8,23 +8,32 @@ const SCALE_BAR: f32 = 120.0;
 const SCALE_BAR_HEIGHT: f32 = 30.0;
 const SCALE_BAR_MARGIN: f32 = 12.0;
 
-/// The width inside each of the right edge's controls, so they line up in one column.
-const EDGE_WIDTH: f32 = 62.0;
+/// The right edge's column: each control in it is this wide (the viewer design's Map).
+const EDGE_WIDTH: f32 = 40.0;
 
-/// The height slider's longest and shortest lengths, in points: shorter in a small window,
+/// Zoom's + and − cells, and the scale's between them.
+const ZOOM_CELL: f32 = 36.0;
+const ZOOM_SCALE_CELL: f32 = 22.0;
+
+/// The height track's longest and shortest lengths, in points: shorter in a small window,
 /// so the column leaves room for the legend.
-const HEIGHT_SLIDER: std::ops::RangeInclusive<f32> = 60.0..=140.0;
+const HEIGHT_TRACK: std::ops::RangeInclusive<f32> = 40.0..=150.0;
 
-/// The column's height less the slider's: zoom, the slider's y and Surface, spawn, and the
-/// gaps between them.
-const EDGE_REST: f32 = 190.0;
+/// The height card's height less its track's: its caption, its y, Surface, and the room
+/// between them.
+const HEIGHT_CARD_REST: f32 = 92.0;
+
+/// The column's height less the track's: zoom, the height card's rest, spawn, and the gaps
+/// between them.
+const EDGE_REST: f32 = 2.0 * ZOOM_CELL + ZOOM_SCALE_CELL + HEIGHT_CARD_REST + EDGE_WIDTH + 16.0;
 
 /// The room kept under the column for the legend.
 const LEGEND_ROOM: f32 = 130.0;
 
-/// The frame of one of the right edge's controls.
+/// The frame of one of the right edge's controls: the overlay's, with nothing inside it but
+/// what's painted.
 fn edge_frame() -> egui::Frame {
-    style::overlay().inner_margin(egui::Margin::same(4))
+    style::overlay().inner_margin(egui::Margin::ZERO)
 }
 
 impl App {
@@ -103,9 +112,9 @@ impl App {
             |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 self.zoom_control(ui);
-                let slider = (inner.height() - EDGE_REST - LEGEND_ROOM)
-                    .clamp(*HEIGHT_SLIDER.start(), *HEIGHT_SLIDER.end());
-                self.height_control(ui, slider);
+                let track = (inner.height() - EDGE_REST - LEGEND_ROOM)
+                    .clamp(*HEIGHT_TRACK.start(), *HEIGHT_TRACK.end());
+                self.height_control(ui, track);
                 if let Some(spawn) = spawn
                     && self.spawn_allowed()
                 {
@@ -117,85 +126,69 @@ impl App {
         .rect
     }
 
-    /// Zoom, top down: +, the scale, −.
+    /// Zoom, top down: +, the scale between two rules, −.
     fn zoom_control(&mut self, ui: &mut egui::Ui) {
-        let symbol = style::font(ui.ctx(), egui::TextStyle::Heading);
         let number = style::font(ui.ctx(), egui::TextStyle::Monospace);
         edge_frame().show(ui, |ui| {
-            ui.set_width(EDGE_WIDTH);
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.vertical_centered(|ui| {
-                let view = &mut self.settings.view;
-                let zoom = |ui: &mut egui::Ui, text: &str, hint: &str| {
-                    let text = egui::RichText::new(text).font(symbol.clone());
-                    ui.add(
-                        egui::Button::new(text)
-                            .frame_when_inactive(false)
-                            .min_size(egui::vec2(EDGE_WIDTH, style::SMALL_HEIGHT)),
-                    )
-                    .on_hover_text(hint)
-                    .clicked()
-                };
-                if zoom(ui, "+", "Zoom in (+)") {
-                    view.zoom(true, [0.0, 0.0]);
-                }
-                ui.add_sized(
-                    egui::vec2(EDGE_WIDTH, 20.0),
-                    egui::Label::new(
-                        egui::RichText::new(format!("1:{}", view.scale)).font(number.clone()),
-                    ),
-                )
-                .on_hover_text(format!(
-                    "1 pixel = {} block{}",
-                    view.scale,
-                    if view.scale == 1 { "" } else { "s" }
-                ));
-                if zoom(ui, "−", "Zoom out (−)") {
-                    view.zoom(false, [0.0, 0.0]);
-                }
-            });
+            let view = &mut self.settings.view;
+            if zoom_cell(ui, true).on_hover_text("Zoom in (+)").clicked() {
+                view.zoom(true, [0.0, 0.0]);
+            }
+            let (scale, response) =
+                ui.allocate_exact_size(egui::vec2(EDGE_WIDTH, ZOOM_SCALE_CELL), Sense::hover());
+            let painter = ui.painter();
+            for y in [scale.top(), scale.bottom() - 1.0] {
+                let rule =
+                    Rect::from_min_size(Pos2::new(scale.left(), y), egui::vec2(EDGE_WIDTH, 1.0));
+                painter.rect_filled(rule, 0.0, style::LINE);
+            }
+            painter.text(
+                scale.center(),
+                egui::Align2::CENTER_CENTER,
+                format!("1:{}", view.scale),
+                number,
+                style::MUTED,
+            );
+            response.on_hover_text(format!(
+                "1 pixel = {} block{}",
+                view.scale,
+                if view.scale == 1 { "" } else { "s" }
+            ));
+            if zoom_cell(ui, false).on_hover_text("Zoom out (−)").clicked() {
+                view.zoom(false, [0.0, 0.0]);
+            }
         });
     }
 
-    /// The height the map is drawn at: its y, a slider `slider` long over the level, and Surface, which sets
-    /// it to the terrain's top block at the view's center. Biomes, the underground layers and
-    /// flowers use it, so it's here rather than with any one of them; off, with the reason,
-    /// while nothing does.
-    fn height_control(&mut self, ui: &mut egui::Ui, slider: f32) {
+    /// The height the map is drawn at: a HEIGHT caption, a track `track` long over the level,
+    /// the y, and SURF, which sets it to the terrain's top block at the view's center. Biomes,
+    /// the underground layers and flowers use it, so it's here rather than with any one of
+    /// them. Not shown while nothing on the map uses it.
+    fn height_control(&mut self, ui: &mut egui::Ui, track: f32) {
+        if !self.height_used() {
+            return;
+        }
         let [min_y, height] = self.world.map_or([-64, 384], |w| w.level());
         let top = min_y + height - 1;
-        let why = self.height_unused();
         let mut to_surface = false;
         edge_frame().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
             ui.set_width(EDGE_WIDTH);
+            ui.add_space(10.0);
             ui.vertical_centered(|ui| {
-                style::enabled_or(ui, why, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.label(style::mono(format!("y {}", self.settings.view.y)))
-                            .on_hover_text("The height the map is drawn at.");
-                        ui.spacing_mut().slider_width = slider;
-                        ui.add(
-                            egui::Slider::new(&mut self.settings.view.y, min_y..=top)
-                                .vertical()
-                                .show_value(false)
-                                .clamping(egui::SliderClamping::Always),
-                        )
-                        .on_hover_text(
-                            "Biomes, the underground layers and flowers are drawn at this y:                              a slice.",
-                        );
-                        to_surface = self.shown.is_some()
-                            && ui
-                                .add(
-                                    egui::Button::new("Surface")
-                                        .small()
-                                        .wrap_mode(egui::TextWrapMode::Extend),
-                                )
-                                .on_hover_text("The terrain's top block at the center of the view.")
-                                .clicked();
-                    })
-                    .response
-                });
+                ui.add(egui::Label::new(style::caption("Height")).extend());
+                height_track(ui, &mut self.settings.view.y, min_y..=top, track).on_hover_text(
+                    "Biomes, the underground layers and flowers are drawn at this y: a slice. \
+                     Drag, or use the arrow keys.",
+                );
+                ui.label(style::mono(format!("y {}", self.settings.view.y)).color(style::TEXT))
+                    .on_hover_text("The height the map is drawn at.");
+                to_surface = surface_button(ui)
+                    .on_hover_text("Surface: the terrain's top block at the center of the view.")
+                    .clicked();
             });
+            ui.add_space(10.0 - 6.0);
         });
         if to_surface && let Some(shown) = &self.shown {
             let centre = self.settings.view.centre.map(|c| c.floor() as i32);
@@ -204,24 +197,23 @@ impl App {
         }
     }
 
-    /// Why the height is off: biomes are drawn at the surface and no underground or flower
-    /// layer is on, so nothing on the map is drawn at it.
-    pub(super) fn height_unused(&self) -> Option<&'static str> {
+    /// Whether anything on the map is drawn at the height: an underground or flower layer, or
+    /// biomes off the surface where they differ with height (not in the End).
+    pub(super) fn height_used(&self) -> bool {
         let deep = self.underground().any() || self.settings.flowers;
-        (self.settings.surface && self.terrain_allowed() && !deep).then_some(
-            "Biomes are drawn at the surface, so nothing uses the height. It's used again with an underground or flower layer on, or Biomes at the surface off.",
-        )
+        let biomes = !(self.settings.surface && self.terrain_allowed())
+            && self.world.is_none_or(World::biomes_vary_with_height);
+        deep || biomes
     }
 
     /// Center on the world spawn.
     fn spawn_control(&mut self, ui: &mut egui::Ui, spawn: [i32; 2]) {
         edge_frame().show(ui, |ui| {
-            ui.set_width(EDGE_WIDTH);
             let (button_rect, response) =
-                ui.allocate_exact_size(egui::vec2(EDGE_WIDTH, 28.0), Sense::click());
+                ui.allocate_exact_size(Vec2::splat(EDGE_WIDTH), Sense::click());
             if response.hovered() {
                 ui.painter()
-                    .rect_filled(button_rect, style::INNER_CORNER, style::RAISED);
+                    .rect_filled(button_rect, style::CARD_CORNER, style::RAISED);
             }
             markers::spawn_sized(ui.painter(), button_rect.center(), 7.0);
             if response
@@ -674,6 +666,139 @@ pub(super) fn bar_length(scale: u32, max: f32) -> (u32, f32) {
         step = next;
     }
     (best, best as f32 / scale as f32)
+}
+
+/// One of zoom's cells, + or −: an 18-pixel glyph drawn as lines, raised under the pointer.
+fn zoom_cell(ui: &mut egui::Ui, plus: bool) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(EDGE_WIDTH, ZOOM_CELL), Sense::click());
+    let painter = ui.painter();
+    if response.hovered() {
+        // Inside the card's corners, so the fill doesn't cover its outline.
+        painter.rect_filled(rect.shrink(2.0), style::INNER_CORNER, style::RAISED);
+    }
+    let (c, half) = (rect.center(), 6.0);
+    let stroke = egui::Stroke::new(1.5, style::TEXT);
+    painter.line_segment(
+        [c - egui::vec2(half, 0.0), c + egui::vec2(half, 0.0)],
+        stroke,
+    );
+    if plus {
+        painter.line_segment(
+            [c - egui::vec2(0.0, half), c + egui::vec2(0.0, half)],
+            stroke,
+        );
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            if plus { "Zoom in" } else { "Zoom out" },
+        )
+    });
+    response
+}
+
+/// The height's track, `length` long, bottom to top over `range`: a 4-pixel rail, amber up to
+/// a white knob in an amber ring. Click or drag to set it; with focus (Tab), the arrow keys
+/// move it a block, Page Up and Down sixteen. A click doesn't take focus, so the map's own
+/// arrow keys keep working after a drag.
+fn height_track(
+    ui: &mut egui::Ui,
+    y: &mut i32,
+    range: std::ops::RangeInclusive<i32>,
+    length: f32,
+) -> egui::Response {
+    let (low, high) = (*range.start(), *range.end());
+    let knob = 8.0;
+    let (rect, mut response) = ui.allocate_exact_size(
+        egui::vec2(EDGE_WIDTH, length + 2.0 * knob),
+        Sense::click_and_drag(),
+    );
+    // The rail runs between the knob's centers at either end.
+    let (bottom, top) = (rect.bottom() - knob, rect.top() + knob);
+    let span = (high - low).max(1) as f32;
+    if let Some(pointer) = response.interact_pointer_pos() {
+        let at = ((bottom - pointer.y) / (bottom - top)).clamp(0.0, 1.0);
+        let picked = low + (at * span).round() as i32;
+        if picked != *y {
+            *y = picked;
+            response.mark_changed();
+        }
+    }
+    if response.has_focus() {
+        let step = ui.input(|i| {
+            [
+                (Key::ArrowUp, 1),
+                (Key::ArrowDown, -1),
+                (Key::PageUp, 16),
+                (Key::PageDown, -16),
+            ]
+            .into_iter()
+            .filter(|&(key, _)| i.key_pressed(key))
+            .map(|(_, step)| step)
+            .sum::<i32>()
+        });
+        if step != 0 {
+            *y = (*y + step).clamp(low, high);
+            response.mark_changed();
+        }
+    }
+    *y = (*y).clamp(low, high);
+    let at = (*y - low) as f32 / span;
+    let knob_y = egui::lerp(bottom..=top, at);
+    let x = rect.center().x;
+    let painter = ui.painter();
+    let rail = Rect::from_x_y_ranges(x - 2.0..=x + 2.0, top..=bottom);
+    painter.rect_filled(rail, style::ROUND, style::BORDER);
+    let filled = Rect::from_x_y_ranges(x - 2.0..=x + 2.0, knob_y..=bottom);
+    painter.rect_filled(filled, style::ROUND, style::ACCENT);
+    let ring = if response.hovered() || response.dragged() {
+        style::LIKELY
+    } else {
+        style::ACCENT
+    };
+    painter.circle(
+        Pos2::new(x, knob_y),
+        knob - 1.5,
+        style::TEXT,
+        egui::Stroke::new(3.0, ring),
+    );
+    if response.has_focus() {
+        painter.circle_stroke(
+            Pos2::new(x, knob_y),
+            knob + 2.0,
+            egui::Stroke::new(1.0, style::ACCENT),
+        );
+    }
+    response.widget_info(|| egui::WidgetInfo::slider(true, f64::from(*y), "Height"));
+    response
+}
+
+/// SURF: a 32 × 22 button that moves the height to the surface.
+fn surface_button(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(32.0, 22.0), Sense::click());
+    let fill = if response.hovered() {
+        style::RAISED
+    } else {
+        style::SURFACE
+    };
+    ui.painter().rect(
+        rect,
+        style::SMALL_CORNER,
+        fill,
+        egui::Stroke::new(1.0, style::BORDER),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "SURF",
+        style::font(ui.ctx(), style::label_style()),
+        style::MUTED,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Surface"));
+    response
 }
 
 #[cfg(test)]

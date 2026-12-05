@@ -247,6 +247,13 @@ impl BiomeSource {
         &self.names
     }
 
+    /// Whether its biomes can differ with height. A multi-noise source's can (the Nether's,
+    /// the Overworld's caves). `TheEndBiomeSource` reads only erosion, which the End's noise
+    /// router takes from `end_islands`, a 2-D function, and a checkerboard is columns.
+    pub fn varies_with_height(&self) -> bool {
+        matches!(self.kind, Kind::MultiNoise { .. })
+    }
+
     /// The parameter list of a multi-noise source; `None` for the others.
     pub fn parameters(&self) -> Option<&ParameterList> {
         match &self.kind {

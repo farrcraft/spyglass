@@ -172,13 +172,15 @@ Built: all of it, with **Close world** in the header (**Close** for a world spyg
 
 ## Map
 
-- **Top right**: zoom (+, the scale, −), then the **height slider** (the y the map is drawn at, with a **Surface** button), then **center on the world spawn** (Overworld only).
+- **Top right**: a column 40 wide. Zoom: + and − in 36-high cells, the scale in a 22-high cell between two rules. Then the **height** card, shown only while something on the map is drawn at a height (biomes off the surface where they differ with height, so not in the End; an underground or flower layer): a HEIGHT caption, a 4-wide track up to 150 long, amber below a white knob in an amber ring, `y 64` under it and a 32 × 22 **SURF** button (Surface on hover). The track drags, and with focus the arrow keys move it a block, Page Up and Down sixteen. Then **center on the world spawn**, 40 × 40 (Overworld only).
 - **Bottom right**: the **legend**, each structure family with its icon and count in view; clicking a row hides or shows it. Under it, the certainty key (Certain, Likely).
 - **Bottom left**: the scale bar.
 - **Hover card**: what's under the pointer, with its icon, Certain or Likely, `x z`, its distance from the view's center, and "Right-click to mark it done, add a marker or copy it".
 - **Loading**: the map keeps its controls, shows "Loading 26.3 for seed 12345…" in a card, and fills in as tiles arrive. It's never blank.
 - **Toasts**: bottom center over the map, one at a time, newest wins. Never move the layout.
 - **Right-click menu**: the block (`x z` and its biome); **Find nearest from here…** (`F`), **Add a marker** (`M`), **Add a Nether portal**; then **Center here**, **Copy coordinates** (`Ctrl C`). On something: **Mark done** (`D`), **Edit marker**, **Delete marker**, **Show its link area**. Keys are shown beside items.
+
+Up close (1:4 or closer, with terrain checked), structures built from pieces and mineshafts have their footprint drawn round their icon: a thin line in their set's color, partly see-through, so it reads as an outline rather than a box.
 
 Markers on the map keep their meaning in every icon set ([ADR 0084](../adr/0084-map-icon-sets.md)): **Certain** as drawn, **Likely** muted in a dashed ring, **In your world** with a blue corner, **Done** faded.
 
@@ -188,7 +190,7 @@ Built: icons from the chosen set on the map, in the legend, the Layers list, the
 
 Built: the right-click menu, with the block's biome under its position and what the click was on before what can be done at the block; Copy view link left it for Share.
 
-Built: the right edge's column (zoom, the height slider with **Surface**, spawn in the Overworld only), whose slider shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way. The loading card, with the controls kept while a world loads; it shows only once the map has waited a quarter of a second, so a quick load doesn't flash it.
+Built: the right edge's column (zoom, the height track with **SURF**, spawn in the Overworld only), whose track shortens in a small window, where the legend moves left of it; the legend's counts and its rows that hide and show their structures. A hidden family stays in the legend, faded, until the structures chosen change some other way. The loading card, with the controls kept while a world loads; it shows only once the map has waited a quarter of a second, so a quick load doesn't flash it.
 
 ## Feedback
 
@@ -259,7 +261,7 @@ The viewer's charcoal and amber stay; what changes is a type scale, one control 
 | Warning       | `#f0c070` |                                              |
 | Error         | `#f2867d` |                                              |
 
-- **Type**: Inter for the interface, JetBrains Mono for numbers (seeds, coordinates, scores). Title 20/650, heading 15/650, body 13/400, small 12/400, label 11/650 uppercase with 0.07em tracking, mono 12.5.
+- **Type**: Inter for the interface, JetBrains Mono for numbers (seeds, coordinates, scores). Title 20/650, heading 15/650, body 13/400, small 12/400, label 11/650 uppercase with 0.07em tracking, caption 10/650 uppercase (in a narrow control), mono 12.5.
 - **Controls**: 32 high, 26 small; corners 8 (controls), 10 (floating cards), 12 (popovers, dialogs). Spacing on a 4-pixel grid.
 - **Buttons**: one **primary** per panel or dialog (amber, dark text): Search seeds, Find, Find nearest, Count, Get. Others are secondary (outlined), ghost (text, framed under the pointer) or danger (red text). 12 pixels each side of a button's text, 9 for a small one. A full-width button centers its text.
 - **Sections** of a panel: a header 28 high, its title in the label style, a summary while folded, and the chevron at the right; the body under it at the same left edge. A list's chosen row is raised gray; amber stays for selection that acts on the map.

@@ -699,6 +699,12 @@ impl World {
         self.has_ceiling
     }
 
+    /// Whether the dimension's biomes can differ with height, so a map of them at one y can
+    /// differ from one at another: in the Overworld and the Nether, not in the End.
+    pub fn biomes_vary_with_height(&self) -> bool {
+        self.source.varies_with_height()
+    }
+
     /// Every biome the dimension can have.
     pub fn biomes(&self) -> &[String] {
         self.source.biome_names().names()

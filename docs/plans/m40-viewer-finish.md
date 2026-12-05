@@ -80,9 +80,9 @@ Line numbers are as of 83b9db5.
 - [x] S3: decide on section titles; apply; update the spec if they stay.
 - [x] S4: kinds as a muted pill, "2 of 5 kinds" when mixed.
 - [x] S5: the command list's chosen row in `RAISED`.
-- [ ] N4: the 40-px map column: painted zoom, painted height track with SURF, 40 × 40 spawn; small-window shortening retuned; height hidden where unused.
+- [x] N4: the 40-px map column: painted zoom, painted height track with SURF, 40 × 40 spawn; small-window shortening retuned; height hidden where unused.
 - [ ] M1: the certainty key under the legend.
-- [ ] M2: decide on the ancient city square; apply.
+- [x] M2: decide on the ancient city square; apply.
 - [ ] M3: decide on Nearest's pins; apply with P3.
 - [ ] P1 to P3: Find › Nearest's picker, From field and results grid with a selected row.
 - [ ] P4: the /locate line as a card.
@@ -116,6 +116,8 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: N4 done. The column is painted: zoom's cells, the height track (drag and click; arrow keys and Page Up/Down with focus, which only Tab gives it, so the map's arrow keys keep working after a drag), SURF, spawn at 40 × 40. A caption style (10/650) joined the type scale for HEIGHT. The track runs 40 to 150; the column fits at 640 × 400. The height card is hidden while nothing uses the height, including the End, whose biomes don't vary with y: the viewer asks the library, `World::biomes_vary_with_height` (a small API addition, since the front end needed the answer; a modded End with multi-noise biomes still gets the card).
+- 2026-12-05: M2 revisited: the square is the structure-outline feature (footprints of jigsaw structures and mineshafts at 1:4 or closer, in the guide with a screenshot). The user chose to keep it, lighter: a 1-pixel line in the set's color, partly see-through, without the black under it.
 - 2026-12-05: S3, M2 and M3 decided with the user: section titles match the mockup (label style, chevron at the right, no body indent); the ancient city's square goes; Nearest's pins become the mockup's dark numbered circles, the selected one amber.
 - 2026-12-05: N1 to N3 and S1 to S5 done. Buttons are `style::StyledButton`, which sets egui's padding around one button (egui pads every button from the style's spacing), with icon forms, a full-width form that centers its text (`add_sized`), and `style::menu_button`. Ghost buttons now keep their padding and frame under the pointer. The source test is `plain_buttons.rs`; its exceptions are menu rows, the status bar's text, the warnings chip, a link, an icon-like ×, the results table's seed, the version list's last row, Nearest's picker (until P1) and the map column (until N4). Kinds are `style::pill_button`; the "2 of 5 kinds" text was already there. `ACCENT_SOFT` had no other use and went; P3's selected row may bring it back.
 - 2026-12-05: written from the canvas's comparison page and the Cmd/Ctrl check. Screenshots were taken with the dist profile at 83b9db5, seed 12345 on 26.3, and a modded save ("Spyglass test") opened in the End.

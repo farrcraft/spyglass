@@ -75,11 +75,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "ui.menu_button(label",
         "the target picker",
     ),
-    (
-        "app/map/controls.rs",
-        "egui::Button::new(",
-        "the zoom and height controls",
-    ),
 ];
 
 #[test]

@@ -238,6 +238,8 @@ fn fonts() -> FontDefinitions {
 pub const TITLE: &str = "title";
 /// A label over a group of controls: small, SemiBold capitals.
 pub const LABEL: &str = "label";
+/// A caption in a narrow control, such as the map column's HEIGHT: smaller than a label.
+pub const CAPTION: &str = "caption";
 
 /// The type scale (the viewer design's visual system): screens ask for one of these styles,
 /// never a size.
@@ -259,6 +261,10 @@ fn text_styles() -> std::collections::BTreeMap<TextStyle, FontId> {
             FontId::new(12.0, FontFamily::Proportional),
         ),
         (TextStyle::Name(LABEL.into()), FontId::new(11.0, semibold())),
+        (
+            TextStyle::Name(CAPTION.into()),
+            FontId::new(10.0, semibold()),
+        ),
         (
             TextStyle::Monospace,
             FontId::new(12.5, FontFamily::Monospace),
@@ -284,6 +290,14 @@ pub fn label(text: &str) -> RichText {
         .text_style(label_style())
         .extra_letter_spacing(0.8)
         .color(MUTED)
+}
+
+/// A caption in a narrow control: 10-pixel spaced capitals in the faint color.
+pub fn caption(text: &str) -> RichText {
+    RichText::new(text.to_uppercase())
+        .text_style(TextStyle::Name(CAPTION.into()))
+        .extra_letter_spacing(0.2)
+        .color(FAINT)
 }
 
 /// A short mark in the label style, as written: Yes, Likely, No.

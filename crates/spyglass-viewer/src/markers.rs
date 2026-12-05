@@ -237,19 +237,14 @@ pub fn block_rect(view: &View, map_centre: Pos2, min: [i32; 2], max: [i32; 2]) -
     )
 }
 
-/// A structure's bounds: an outline in its set's colour over a black one.
+/// A structure's bounds: a thin line in its set's colour, partly see-through, so it reads as
+/// the structure's footprint around its icon rather than a box (the viewer design's Map).
 pub fn bounds(painter: &Painter, rect: Rect, set: &str) {
     let [r, g, b] = structure_colour(set);
     painter.rect_stroke(
         rect,
         0.0,
-        Stroke::new(3.0, Color32::BLACK),
-        StrokeKind::Inside,
-    );
-    painter.rect_stroke(
-        rect.shrink(1.0),
-        0.0,
-        Stroke::new(1.0, Color32::from_rgb(r, g, b)),
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(r, g, b, 0xb0)),
         StrokeKind::Inside,
     );
 }

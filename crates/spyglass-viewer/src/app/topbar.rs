@@ -32,13 +32,6 @@ pub(super) fn dimension_dot(dimension: Dimension) -> Color32 {
 
 impl App {
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let focus = std::mem::take(&mut self.focus_command)
-            || ui.input_mut(|i| {
-                i.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND,
-                    Key::K,
-                ))
-            });
         ui.set_height(HEIGHT);
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -57,11 +50,11 @@ impl App {
                 self.share_menu(ui);
                 let room = ui.available_width() - 16.0;
                 if room < COMMAND_NARROWEST {
-                    self.command_icon(ui, focus);
+                    self.command_icon(ui);
                 } else {
                     let width = room.min(COMMAND_WIDTH);
                     ui.add_space((room - width) / 2.0);
-                    self.command_field(ui, width, focus);
+                    self.command_field(ui, width);
                 }
             });
         });
@@ -105,103 +98,6 @@ impl App {
         let choices = DIMENSION_DOTS.map(|(d, dot)| (d, dimension_label(d), Some(dot)));
         if let Some(dimension) = style::segmented_with_dots(ui, here, &choices) {
             self.switch_dimension(ui.ctx(), dimension);
-        }
-    }
-
-    /// The command bar's field, `width` wide. In this version it goes to a position; `focus`
-    /// puts the cursor in it (Ctrl K, or G on the map).
-    fn command_field(&mut self, ui: &mut egui::Ui, width: f32, focus: bool) {
-        let id = egui::Id::unique("command bar");
-        let focused = ui.memory(|m| m.has_focus(id));
-        let border = if self.goto_error {
-            style::ERROR
-        } else if focused {
-            style::ACCENT
-        } else {
-            style::LINE
-        };
-        egui::Frame::new()
-            .fill(style::GROUND)
-            .stroke(egui::Stroke::new(1.0, border))
-            .corner_radius(8)
-            .inner_margin(egui::Margin {
-                left: 10,
-                right: 8,
-                top: 0,
-                bottom: 0,
-            })
-            .show(ui, |ui| {
-                ui.set_width(width - 18.0);
-                ui.set_height(32.0);
-                // Left to right inside the bar's right-to-left half.
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.add(icons::tool(Tool::Find, 15.0, style::FAINT));
-                    // Laid out right to left, so the keycap keeps its place and the text takes
-                    // the rest.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !focused {
-                            style::kbd(ui, "Ctrl K");
-                        }
-                        self.command_text(ui, id, focus);
-                    });
-                });
-            });
-    }
-
-    /// Below the command bar's narrowest: its icon, which opens the field in a popover.
-    fn command_icon(&mut self, ui: &mut egui::Ui, focus: bool) {
-        let button = style::icon_button(ui, Tool::Find, 32.0, "Go to a position (Ctrl K)");
-        let popup_id = egui::Id::unique("command popover");
-        if focus {
-            egui::Popup::open_id(ui.ctx(), popup_id);
-        }
-        egui::Popup::from_toggle_button_response(&button)
-            .id(popup_id)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .gap(6.0)
-            .frame(style::popover().inner_margin(8))
-            .show(|ui| {
-                ui.set_width(260.0);
-                let id = egui::Id::unique("command bar");
-                let opened = !ui.memory(|m| m.has_focus(id));
-                self.command_text(ui, id, focus || opened);
-            });
-    }
-
-    /// The command bar's text: `x z` or `x y z`, which Enter goes to.
-    fn command_text(&mut self, ui: &mut egui::Ui, id: egui::Id, focus: bool) {
-        let edit = ui.add(
-            egui::TextEdit::singleline(&mut self.goto)
-                .id(id)
-                .font(egui::TextStyle::Monospace)
-                .hint_text("Go to x z  or  x y z")
-                .frame(egui::Frame::NONE)
-                .desired_width(ui.available_width()),
-        );
-        if focus {
-            edit.request_focus();
-        }
-        if edit.changed() {
-            self.goto_error = false;
-        }
-        if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-            match map::parse_goto(&self.goto) {
-                Some((x, y, z)) => {
-                    self.settings.view.centre = [f64::from(x) + 0.5, f64::from(z) + 0.5];
-                    if let Some(y) = y {
-                        self.settings.view.y = y;
-                    }
-                    self.goto_error = false;
-                }
-                None => {
-                    self.goto_error = true;
-                    self.toast(
-                        ui.ctx(),
-                        toast::Toast::failure("Type x z or x y z, in blocks, to go there"),
-                    );
-                }
-            }
         }
     }
 

@@ -26,6 +26,7 @@ pub enum Target {
 
 impl Target {
     /// One structure, by its id or `#tag`, named as the viewer names it.
+    #[cfg(test)]
     pub fn structure(id: &str) -> Target {
         Target::Structure {
             name: spyglass::display_name(id),

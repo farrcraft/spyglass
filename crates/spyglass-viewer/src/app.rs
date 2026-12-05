@@ -1,9 +1,10 @@
 //! The viewer window: its state, and the loading and background work behind it. What it draws
-//! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the rail
-//! (`rail`) and its panels (`side_panel`, `search_panel`, `places_panel`, `area_panel`,
-//! `world_panel`), the map with its controls and status bar
-//! (`map`), and the screen shown until there's a bundle (`saves`, `extract_panel`). Copies and
-//! exports, which every menu shares, are in `copy`.
+//! is in the child modules: the top bar and settings (`topbar`, `world_switcher`), the command
+//! bar and the table of commands and keys it shares with the menus (`command_bar`, `commands`),
+//! the rail (`rail`) and its panels (`side_panel`, `search_panel`, `places_panel`, `area_panel`,
+//! `world_panel`), the map with its controls and status bar (`map`), and the screen shown until
+//! there's a bundle (`saves`, `extract_panel`). Copies and exports, which every menu shares, are
+//! in `copy`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -39,6 +40,8 @@ use crate::zoom;
 
 mod appearance;
 mod area_panel;
+mod command_bar;
+mod commands;
 mod container;
 mod copy;
 mod extract_panel;
@@ -148,6 +151,8 @@ struct Settings {
     icon_set: map_icons::Choice,
     /// How large icons are on the map.
     icon_size: map_icons::IconSize,
+    /// The command bar's commands run lately, latest first, by `commands::Entry::recent_key`.
+    recent_commands: Vec<String>,
 }
 
 impl Default for Settings {
@@ -184,6 +189,7 @@ impl Default for Settings {
             folded: BTreeSet::new(),
             icon_set: map_icons::Choice::default(),
             icon_size: map_icons::IconSize::default(),
+            recent_commands: Vec::new(),
         }
     }
 }
@@ -400,12 +406,8 @@ pub struct App {
     exporting: Option<Pending<Result<PathBuf, String>>>,
     /// The feedback shown over the map: copies, exports, failures.
     toasts: toast::Toasts,
-    /// The command bar's text.
-    goto: String,
-    /// Whether the command bar's text didn't parse.
-    goto_error: bool,
-    /// Whether to put the cursor in the command bar next frame (G on the map).
-    focus_command: bool,
+    /// The command bar: what's typed, whether its list is open, and where it's aimed from.
+    bar: command_bar::Bar,
     /// Scrolling not yet turned into a zoom step.
     scrolled: f32,
     /// The block under the pointer, for the status bar.
@@ -466,6 +468,9 @@ pub struct App {
     editing: Option<String>,
     /// What the map's context menu was opened on, and whether it's done.
     menu_target: Option<(MenuTarget, bool)>,
+    /// What's under the pointer on the map, as of last frame, and whether it's done: what `D`
+    /// marks.
+    pointed: Option<(MenuTarget, bool)>,
     /// The portal the map's context menu was opened on, if any.
     menu_portal: Option<map::portal_layer::PortalRef>,
     /// Portal markers' and the save's portals' links, and the link area.
@@ -596,9 +601,7 @@ impl App {
             map_centre: Pos2::ZERO,
             exporting: None,
             toasts: toast::Toasts::default(),
-            goto: String::new(),
-            goto_error: false,
-            focus_command: false,
+            bar: command_bar::Bar::default(),
             scrolled: 0.0,
             cursor: None,
             search_parsed: None,
@@ -629,6 +632,7 @@ impl App {
             world_key: None,
             editing: None,
             menu_target: None,
+            pointed: None,
             menu_portal: None,
             portals: Default::default(),
             told_store_error: None,
@@ -1079,6 +1083,7 @@ impl eframe::App for App {
         self.poll_extract(ui.ctx());
         let ready = self.bundles.as_ref().is_ok_and(|found| !found.is_empty());
         if ready {
+            self.command_keys(ui.ctx());
             egui::Panel::top("top bar")
                 .exact_size(topbar::HEIGHT)
                 .resizable(false)
@@ -1133,6 +1138,9 @@ impl eframe::App for App {
         self.settings_window(ui.ctx());
         self.keys_window(ui.ctx());
         self.marker_editor(ui.ctx());
+        if ready {
+            self.command_list(ui.ctx());
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(style::GROUND))
             .show(ui, |ui| {

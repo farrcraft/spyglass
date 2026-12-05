@@ -58,7 +58,7 @@ impl App {
     }
 
     /// Why **Find nearest** can't run now, if it can't.
-    fn why_not_find(&self, world: &World) -> Option<String> {
+    pub(super) fn why_not_find(&self, world: &World) -> Option<String> {
         let Some(target) = &self.nearest.target else {
             return Some("Choose what to find above.".to_string());
         };
@@ -83,7 +83,7 @@ impl App {
     }
 
     /// The block a find starts from: the picked one, or the view's center at the map's height.
-    fn nearest_from(&self) -> [i32; 3] {
+    pub(super) fn nearest_from(&self) -> [i32; 3] {
         self.nearest.from.unwrap_or_else(|| {
             let [x, z] = self.settings.view.centre;
             [x.floor() as i32, self.settings.view.y, z.floor() as i32]
@@ -114,20 +114,11 @@ impl App {
         }
     }
 
-    /// The list of what can be found, in groups: structures by family, features, the Loot
-    /// item, and biomes, each with its icon. A filter narrows it. The one clicked, if any.
-    fn target_list(&mut self, ui: &mut egui::Ui, world: &'static World) -> Option<Target> {
-        ui.add(
-            style::text_box(&mut self.nearest.filter)
-                .hint_text("Filter")
-                .desired_width(240.0),
-        )
-        .request_focus();
-        let needle = self.nearest.filter.to_lowercase();
-        let fits = |name: &str, id: &str| {
-            needle.is_empty() || name.to_lowercase().contains(&needle) || id.contains(&needle)
-        };
-        let mut targets: Vec<(&str, Target)> = Vec::new();
+    /// What can be found in `world`, in groups: structures by family, features, the Loot item,
+    /// and biomes, each with its group's heading. Find › Nearest's list and the command bar's
+    /// Find nearest both list these.
+    pub(super) fn nearest_targets(&self, world: &World) -> Vec<(&'static str, Target)> {
+        let mut targets = Vec::new();
         let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for id in world
             .structures()
@@ -139,37 +130,47 @@ impl App {
                 .push(id.to_string());
         }
         for (name, ids) in families {
-            if fits(&name, &ids.join(" ")) {
-                targets.push(("Structures", Target::Structure { name, ids }));
-            }
+            targets.push(("Structures", Target::Structure { name, ids }));
         }
         for (name, placed) in icons::FEATURE_KINDS {
-            if fits(name, &placed.join(" ")) {
-                targets.push((
-                    "Features",
-                    Target::Feature {
-                        name: name.to_string(),
-                        placed: placed.iter().map(|p| p.to_string()).collect(),
-                    },
-                ));
-            }
+            targets.push((
+                "Features",
+                Target::Feature {
+                    name: name.to_string(),
+                    placed: placed.iter().map(|p| p.to_string()).collect(),
+                },
+            ));
         }
-        if let Some(item) = self
-            .selection
-            .loot
-            .as_ref()
-            .map(|q| q.argument().to_string())
-            && fits(&spyglass::display_name(&item), &item)
-        {
-            targets.push(("Loot", Target::Loot(item)));
+        if let Some(item) = self.selection.loot.as_ref() {
+            targets.push(("Loot", Target::Loot(item.argument().to_string())));
         }
         let mut biomes: Vec<&String> = world.biomes().iter().collect();
         biomes.sort_unstable_by_key(|id| spyglass::display_name(id));
         for id in biomes {
-            if fits(&spyglass::display_name(id), id) {
-                targets.push(("Biomes", Target::Biome(id.clone())));
-            }
+            targets.push(("Biomes", Target::Biome(id.clone())));
         }
+        targets
+    }
+
+    /// The list of what can be found, in groups: structures by family, features, the Loot
+    /// item, and biomes, each with its icon. A filter narrows it. The one clicked, if any.
+    fn target_list(&mut self, ui: &mut egui::Ui, world: &'static World) -> Option<Target> {
+        ui.add(
+            style::text_box(&mut self.nearest.filter)
+                .hint_text("Filter")
+                .desired_width(240.0),
+        )
+        .request_focus();
+        let needle = self.nearest.filter.to_lowercase();
+        let targets: Vec<(&str, Target)> = self
+            .nearest_targets(world)
+            .into_iter()
+            .filter(|(_, target)| {
+                needle.is_empty()
+                    || target.name().to_lowercase().contains(&needle)
+                    || target_ids(target).contains(&needle)
+            })
+            .collect();
 
         let mut picked = None;
         egui::ScrollArea::vertical()
@@ -202,7 +203,7 @@ impl App {
 
     /// `target`'s icon, 24 points: a structure's from the icon set, a feature's diamond, a
     /// biome's color, or a container's for the Loot item.
-    fn target_icon(&self, ui: &mut egui::Ui, world: &World, target: &Target) {
+    pub(super) fn target_icon(&self, ui: &mut egui::Ui, world: &World, target: &Target) {
         let side = 24.0;
         match target {
             Target::Structure { ids, .. } => {
@@ -426,8 +427,18 @@ fn hit_rows(ui: &mut egui::Ui, hits: &[locate::Hit]) -> Option<[i32; 2]> {
     go
 }
 
-/// A square of `color`, `side` points, for a biome or a container in a list.
-fn swatch(ui: &mut egui::Ui, side: f32, [r, g, b]: [u8; 3]) {
+/// `target`'s ids, space-separated, which a filter also matches: a family's structures, a
+/// feature's placed features, a biome or an item.
+pub(super) fn target_ids(target: &Target) -> String {
+    match target {
+        Target::Structure { ids, .. } => ids.join(" "),
+        Target::Feature { placed, .. } => placed.join(" "),
+        Target::Biome(id) | Target::Loot(id) => id.clone(),
+    }
+}
+
+/// A square of `[r, g, b]`, `side` points, for a biome or a container in a list.
+pub(super) fn swatch(ui: &mut egui::Ui, side: f32, [r, g, b]: [u8; 3]) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
     ui.painter().rect_filled(
         Rect::from_center_size(rect.center(), egui::vec2(12.0, 12.0)),

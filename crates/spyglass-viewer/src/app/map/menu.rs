@@ -1,10 +1,14 @@
-//! The map's context menu.
+//! The map's right-click menu (`docs/specs/viewer-design.md#map`): the block, then what can be
+//! done to what was clicked, then at the block, each item with its key from the table of
+//! commands.
 
 use super::*;
+use crate::app::commands::{self, Command};
+use crate::icons::Tool;
 
 impl App {
     /// The context menu after a right-click at the block it was on, and what it asks for, done.
-    /// `y` is the view's height, which a locate from the block starts at.
+    /// `y` is the view's height, which a find or portal from the block starts at.
     pub(super) fn context_menu(
         &mut self,
         ui: &egui::Ui,
@@ -16,29 +20,27 @@ impl App {
             return;
         };
         let menu_target = self.menu_target.clone();
-        let loot = self
-            .selection
-            .loot
-            .as_ref()
-            .map(|query| query.argument().to_string());
         let menu_portal = self.menu_portal.clone();
+        let biome = self.shown.as_ref().map(|shown| {
+            if self.settings.surface && self.terrain_allowed() {
+                shown.session.surface_biome_at([bx, bz]).biome
+            } else {
+                shown.session.biome_at([bx, y, bz]).biome
+            }
+        });
         let mut action = None;
         response.context_menu(|ui| {
             action = menu(
                 ui,
                 [bx, bz],
+                biome.as_deref(),
                 menu_target.as_ref(),
                 menu_portal.as_ref(),
                 world,
-                loot.as_deref(),
             );
         });
         match action {
-            Some(Action::Locate(target)) => {
-                self.locate(ui.ctx(), target, [bx, y, bz]);
-                self.open_panel(Panel::Find);
-                self.settings.panel.nearest = true;
-            }
+            Some(Action::FindFrom) => self.bar.summon(Some([bx, y, bz]), false),
             Some(Action::Centre) => {
                 self.settings.view.centre = [f64::from(bx) + 0.5, f64::from(bz) + 0.5];
             }
@@ -49,172 +51,145 @@ impl App {
             Some(Action::MarkerDone(id, done)) => self.change_marker(&id, |m| m.done = done),
             Some(Action::Delete(id)) => self.delete_marker(ui.ctx(), &id),
             Some(Action::Done(place, done)) => self.set_done(ui.ctx(), &place, done),
-            Some(Action::CopyView) => self.copy_view(ui.ctx()),
             Some(Action::CopyCoordinates) => self.copy_coordinates(ui.ctx(), [bx, bz]),
             None => {}
         }
     }
 }
 
-/// The context menu's contents at block `[bx, bz]`, for `target` if the right-click was on one
-/// (and whether it's done), and `portal` if it was on a portal, and what was asked for. `loot`
-/// is the Loot item, if one is chosen.
+/// The context menu's contents at block `[bx, bz]`, whose biome is `biome`, for `target` if
+/// the right-click was on one (and whether it's done), and `portal` if it was on a portal; what
+/// was asked for.
 pub(super) fn menu(
     ui: &mut egui::Ui,
     [bx, bz]: [i32; 2],
+    biome: Option<&str>,
     target: Option<&(MenuTarget, bool)>,
     portal: Option<&portal_layer::PortalRef>,
     world: &World,
-    loot: Option<&str>,
 ) -> Option<Action> {
+    ui.set_min_width(250.0);
     let mut action = None;
-    ui.label(style::mono(format!("{bx}, {bz}")).color(style::MUTED));
+    let mut pick = |ui: &mut egui::Ui, button: egui::Response, chosen: Action| {
+        if button.clicked() {
+            action = Some(chosen);
+            ui.close();
+        }
+    };
+    ui.label(style::mono(status_bar::block_position(bx, None, bz)));
+    if let Some(biome) = biome {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let [r, g, b] = spyglass::biome_colour(biome);
+            let (swatch, _) = ui.allocate_exact_size(egui::vec2(9.0, 9.0), Sense::hover());
+            ui.painter()
+                .rect_filled(swatch, 2.0, Color32::from_rgb(r, g, b));
+            ui.label(
+                egui::RichText::new(spyglass::display_name(biome))
+                    .small()
+                    .color(style::MUTED),
+            );
+        });
+    }
+    ui.separator();
+
+    // What was clicked on, first: it's what the click was most likely for.
+    let mut on_something = false;
     match target {
         Some((MenuTarget::Marker(id), done)) => {
-            if ui.button("Edit marker").clicked() {
-                action = Some(Action::Edit(id.clone()));
-                ui.close();
-            }
-            let text = if *done { "Mark not done" } else { "Mark done" };
-            if ui.button(text).clicked() {
-                action = Some(Action::MarkerDone(id.clone(), !done));
-                ui.close();
-            }
-            if ui.button("Delete marker").clicked() {
-                action = Some(Action::Delete(id.clone()));
-                ui.close();
-            }
+            let done_item = item(
+                ui,
+                Some(Tool::Check),
+                done_name(*done),
+                Some(Command::MarkDone),
+            );
+            pick(ui, done_item, Action::MarkerDone(id.clone(), !done));
+            let edit = item(ui, Some(Tool::Places), "Edit marker", None);
+            pick(ui, edit, Action::Edit(id.clone()));
+            let delete = item(ui, Some(Tool::Close), "Delete marker", None);
+            pick(ui, delete, Action::Delete(id.clone()));
+            on_something = true;
         }
         Some((MenuTarget::Place(place), done)) => {
-            let text = if *done { "Mark not done" } else { "Mark done" };
-            if ui.button(text).clicked() {
-                action = Some(Action::Done(place.clone(), !done));
-                ui.close();
-            }
+            let done_item = item(
+                ui,
+                Some(Tool::Check),
+                done_name(*done),
+                Some(Command::MarkDone),
+            );
+            pick(ui, done_item, Action::Done(place.clone(), !done));
+            on_something = true;
         }
         None => {}
     }
     if let Some(portal) = portal
         && world.dimension_kind() != Dimension::End
-        && ui
-            .button("Show its link area")
-            .on_hover_text(
-                "Where in the other dimension a new portal would link to this one, at the \
-                 view's height",
-            )
-            .clicked()
     {
-        action = Some(Action::LinkArea(portal.clone()));
-        ui.close();
+        let link = item(ui, Some(Tool::Link), "Show its link area", None).on_hover_text(
+            "Where in the other dimension a new portal would link to this one, at the view's \
+             height",
+        );
+        pick(ui, link, Action::LinkArea(portal.clone()));
+        on_something = true;
     }
-    if ui
-        .button("Add a marker here")
-        .on_hover_text("Or press M")
-        .clicked()
-    {
-        action = Some(Action::AddMarker);
-        ui.close();
+    if on_something {
+        ui.separator();
     }
-    if ui
-        .button("Add a portal here")
-        .on_hover_text("A Nether portal marker, its lowest block here at the view's height")
-        .clicked()
-    {
-        action = Some(Action::AddPortal);
-        ui.close();
-    }
+
+    let find = command_item(ui, Tool::Find, Command::FindNearestHere)
+        .on_hover_text("Opens the command bar, finding from this block");
+    pick(ui, find, Action::FindFrom);
+    let marker = command_item(ui, Tool::Places, Command::AddMarker);
+    pick(ui, marker, Action::AddMarker);
+    let portal = command_item(ui, Tool::Plus, Command::AddPortal)
+        .on_hover_text("A Nether portal marker, its lowest block here at the view's height");
+    pick(ui, portal, Action::AddPortal);
     ui.separator();
-    if let Some(locate) = nearest_menus(ui, world, loot) {
-        action = Some(Action::Locate(locate));
-    }
-    if ui.button("Centre here").clicked() {
-        action = Some(Action::Centre);
-        ui.close();
-    }
-    if ui.button("Copy coordinates").clicked() {
-        action = Some(Action::CopyCoordinates);
-        ui.close();
-    }
-    if ui
-        .button("Copy view link")
-        .on_hover_text("A line that opens this view in another spyglass")
-        .clicked()
-    {
-        action = Some(Action::CopyView);
-        ui.close();
-    }
+    let centre = command_item(ui, Tool::World, Command::CenterHere);
+    pick(ui, centre, Action::Centre);
+    let copy = command_item(ui, Tool::Copy, Command::CopyCoordinates)
+        .on_hover_text("As x ~ z, ready for /tp");
+    pick(ui, copy, Action::CopyCoordinates);
     action
 }
 
-/// The context menu's "Nearest ..." entries: a structure, a feature, the Loot item `loot` if
-/// one is chosen, or a biome. What to locate, if one was picked.
-pub(super) fn nearest_menus(
+/// "Mark done", or "Mark not done" for something done.
+fn done_name(done: bool) -> &'static str {
+    if done { "Mark not done" } else { "Mark done" }
+}
+
+/// A menu item for `command`: its icon, its name, and its keys on the right.
+fn command_item(ui: &mut egui::Ui, icon: Tool, command: Command) -> egui::Response {
+    item(
+        ui,
+        Some(icon),
+        commands::spec_of(command).name,
+        Some(command),
+    )
+}
+
+/// A menu item: `icon`, `text`, and the keys of the command `keys` on the right, if any.
+fn item(
     ui: &mut egui::Ui,
-    world: &World,
-    loot: Option<&str>,
-) -> Option<Target> {
-    let mut picked = None;
-    ui.menu_button("Nearest structure", |ui| {
-        egui::ScrollArea::vertical()
-            .max_height(320.0)
-            .show(ui, |ui| {
-                let mut ids: Vec<&str> = world
-                    .structures()
-                    .filter(|id| world.structure_generates(id))
-                    .collect();
-                ids.sort_unstable_by_key(|id| spyglass::display_name(id));
-                for id in ids {
-                    if ui.button(spyglass::display_name(id)).clicked() {
-                        picked = Some(Target::structure(id));
-                        ui.close();
-                    }
-                }
-            });
-    });
-    ui.menu_button("Nearest feature", |ui| {
-        for (name, placed) in icons::FEATURE_KINDS {
-            if ui.button(*name).clicked() {
-                picked = Some(Target::Feature {
-                    name: name.to_string(),
-                    placed: placed.iter().map(|p| p.to_string()).collect(),
-                });
-                ui.close();
-            }
-        }
-    });
-    if let Some(item) = loot {
-        let text = format!("Nearest {}", spyglass::display_name(item));
-        if ui
-            .button(text)
-            .on_hover_text("The nearest container holding the Loot item")
-            .clicked()
-        {
-            picked = Some(Target::Loot(item.to_string()));
-            ui.close();
-        }
+    icon: Option<Tool>,
+    text: &str,
+    keys: Option<Command>,
+) -> egui::Response {
+    let mut button = match icon {
+        Some(icon) => egui::Button::image_and_text(icons::tool(icon, 15.0, style::MUTED), text),
+        None => egui::Button::new(text),
+    };
+    if let Some(keys) = keys.and_then(commands::keys) {
+        button = button.shortcut_text(egui::RichText::new(keys).small().color(style::FAINT));
     }
-    ui.menu_button("Nearest biome", |ui| {
-        egui::ScrollArea::vertical()
-            .max_height(320.0)
-            .show(ui, |ui| {
-                let mut ids: Vec<&String> = world.biomes().iter().collect();
-                ids.sort_unstable_by_key(|id| spyglass::display_name(id));
-                for id in ids {
-                    if ui.button(spyglass::display_name(id)).clicked() {
-                        picked = Some(Target::Biome(id.clone()));
-                        ui.close();
-                    }
-                }
-            });
-    });
-    picked
+    ui.add(button)
 }
 
 /// What the map's context menu asked for.
 pub(in crate::app) enum Action {
-    /// Find the nearest of something from the block clicked.
-    Locate(Target),
-    /// Centre the map on the block clicked.
+    /// Open the command bar, finding from the block clicked.
+    FindFrom,
+    /// Center the map on the block clicked.
     Centre,
     /// Add a marker at the block clicked.
     AddMarker,
@@ -230,8 +205,6 @@ pub(in crate::app) enum Action {
     Delete(String),
     /// Mark a place done or not.
     Done(Place, bool),
-    /// Copy the view text.
-    CopyView,
     /// Copy the block clicked's coordinates.
     CopyCoordinates,
 }

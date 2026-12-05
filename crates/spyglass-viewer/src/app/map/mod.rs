@@ -67,11 +67,6 @@ impl App {
         if let Some(text) = &keys.pasted {
             self.open_view_text(ui.ctx(), text);
         }
-        if keys.add_marker
-            && let Some(block) = self.cursor
-        {
-            self.add_marker(block);
-        }
         self.poll_save_portals(ui.ctx());
         let (Some(shown), Some(world)) = (&self.shown, self.world) else {
             // Nothing of a world to draw yet: the controls stay, with a card saying why.
@@ -150,13 +145,12 @@ impl App {
             .hover_pos()
             .map(|hover| view.block_at(offset(hover)).map(|b| b.floor() as i32));
 
+        self.pointed = if response.hovered() {
+            pointed.target.clone()
+        } else {
+            None
+        };
         let spawn_block = spawn.map_block();
-        if keys.step != 0 {
-            self.step_opened(ui.ctx(), keys.step);
-        }
-        if keys.focus_goto {
-            self.focus_command = true;
-        }
         let column = self.map_controls(ui, rect, spawn_block);
         self.map_legend(ui, rect, world, column);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
@@ -225,7 +219,6 @@ impl App {
         let mut keys = MapKeys::default();
         if ui.memory(|m| m.focused().is_none()) {
             ui.input(|i| {
-                keys.add_marker = response.hovered() && i.key_pressed(Key::M);
                 for event in &i.events {
                     if let egui::Event::Paste(text) = event
                         && text.contains("spyglass:")
@@ -248,12 +241,6 @@ impl App {
                 }
                 if i.key_pressed(Key::Minus) {
                     view.zoom(false, [0.0, 0.0]);
-                }
-                keys.focus_goto = i.key_pressed(Key::G);
-                if i.key_pressed(Key::N) {
-                    keys.step = 1;
-                } else if i.key_pressed(Key::P) {
-                    keys.step = -1;
                 }
             });
         }
@@ -462,12 +449,6 @@ fn map_card(ui: &egui::Ui, rect: Rect, id: &str, contents: impl FnOnce(&mut egui
 /// The keys pressed on the map this frame that the map acts on after drawing.
 #[derive(Default)]
 struct MapKeys {
-    /// G: put the cursor in the command bar, to go to a position.
-    focus_goto: bool,
-    /// N and P step through the list the hit on the map is from: 1, −1, or 0.
-    step: isize,
-    /// M adds a marker under the pointer.
-    add_marker: bool,
     /// A view text pasted onto the map, which opens it.
     pasted: Option<String>,
 }

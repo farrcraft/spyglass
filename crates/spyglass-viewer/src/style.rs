@@ -33,6 +33,8 @@ pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xac, 0xb3);
 pub const FAINT: Color32 = Color32::from_rgb(0x86, 0x8a, 0x92);
 /// The one accent: the main action and what's selected, never decoration.
 pub const ACCENT: Color32 = Color32::from_rgb(0xe8, 0xa9, 0x4c);
+/// The accent, faint: the row chosen in a list.
+pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(37, 27, 12, 41);
 /// Certain: an answer that holds whatever is undecided, or something that succeeded.
 pub const GOOD: Color32 = Color32::from_rgb(0x7f, 0xd6, 0x9a);
 /// Likely: an answer that holds only in the best case.

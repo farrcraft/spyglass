@@ -5,6 +5,7 @@
 
 use std::ops::RangeInclusive;
 
+use super::commands::{self, Command};
 use super::*;
 use crate::icons::{self, Tool};
 use crate::style;
@@ -119,13 +120,8 @@ pub(super) enum Badge {
 }
 
 impl App {
-    /// The rail: each panel's item, Keys at the bottom, and `[` to fold.
+    /// The rail: each panel's item, and Keys at the bottom.
     pub(super) fn rail(&mut self, ui: &mut egui::Ui) {
-        if ui.memory(|m| m.focused().is_none())
-            && ui.input(|i| i.key_pressed(Key::OpenBracket) && i.modifiers.is_none())
-        {
-            self.settings.panel.folded = !self.settings.panel.folded;
-        }
         let panel = self.settings.panel;
         // Six items: the panels and Keys, shrunk to fit a short window.
         let items = Panel::ALL.len() as f32 + 1.0;
@@ -139,9 +135,9 @@ impl App {
                 let badge = self.badge(item);
                 let response = rail_item(ui, height, item.icon(), item.name(), badge, selected)
                     .on_hover_text(if selected {
-                        "Fold the panel  ["
+                        commands::hint(Command::FoldPanel)
                     } else {
-                        item.name()
+                        item.name().to_string()
                     });
                 if response.clicked() {
                     self.choose_panel(item);
@@ -151,7 +147,7 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
             ui.add_space(RAIL_MARGIN);
             let keys = rail_item(ui, height, Tool::Keys, "Keys", Badge::None, self.keys_open)
-                .on_hover_text("Keyboard shortcuts");
+                .on_hover_text(commands::hint(Command::ShowKeys));
             if keys.clicked() {
                 self.keys_open = !self.keys_open;
             }
@@ -233,7 +229,7 @@ impl App {
         }
     }
 
-    /// The keyboard list, from the rail's Keys: the keys that work today.
+    /// The keyboard list, from the rail's Keys or `?`: each command in the table that has keys.
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
         let mut open = self.keys_open;
         egui::Window::new("Keyboard shortcuts")
@@ -246,9 +242,14 @@ impl App {
                     .num_columns(2)
                     .spacing([16.0, 6.0])
                     .show(ui, |ui| {
-                        for (keys, does) in KEYS {
-                            style::kbd(ui, keys);
-                            ui.label(*does);
+                        for (keys, does) in keyboard_list() {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                for key in keys.split("  ") {
+                                    style::kbd(ui, key);
+                                }
+                            });
+                            ui.label(does);
                             ui.end_row();
                         }
                     });
@@ -259,18 +260,39 @@ impl App {
     }
 }
 
-/// The keyboard list: keys, and what they do.
-const KEYS: &[(&str, &str)] = &[
-    ("Ctrl K", "Focus the command bar"),
-    ("G", "Go to coordinates"),
-    ("M", "Add a marker at the pointer"),
-    ("N  P", "Next, previous result"),
-    ("Arrows", "Move the map"),
-    ("+  −", "Zoom"),
-    ("Shift-drag", "Count a rectangle"),
-    ("Ctrl V", "Open a pasted view link"),
-    ("[", "Fold or unfold the panel"),
-];
+/// The keyboard list's rows: keys, keycaps separated by two spaces, and what they do. Next and
+/// previous result share a row, as N and P.
+fn keyboard_list() -> Vec<(String, &'static str)> {
+    let mut rows = Vec::new();
+    for spec in commands::TABLE.iter().filter(|s| !s.keys.is_empty()) {
+        match spec.command {
+            Command::NextResult => rows.push((
+                format!(
+                    "{}  {}",
+                    spec.keys,
+                    commands::spec_of(Command::PreviousResult).keys
+                ),
+                "Next, previous result",
+            )),
+            Command::PreviousResult => {}
+            _ => rows.push((spec.keys.to_string(), list_name(spec.command, spec.name))),
+        }
+    }
+    rows
+}
+
+/// What the keyboard list calls a command, where its name elsewhere doesn't say it's at the
+/// pointer.
+fn list_name(command: Command, name: &'static str) -> &'static str {
+    match command {
+        Command::AddMarker => "Add a marker at the pointer",
+        Command::FindNearestHere => "Find nearest from the pointer",
+        Command::MarkDone => "Mark what's under the pointer done",
+        Command::CopyCoordinates => "Copy the pointer's coordinates",
+        Command::ShowKeys => "Show this list",
+        _ => name,
+    }
+}
 
 /// One rail item, `height` high: its icon over its name, the chosen one raised with the accent
 /// bar on the rail's left edge, and `badge` on the icon's corner.

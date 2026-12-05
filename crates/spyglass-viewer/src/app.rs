@@ -46,6 +46,7 @@ mod layers_panel;
 mod map;
 mod markers_panel;
 mod nearest_panel;
+mod query_editor;
 mod rail;
 mod saves;
 mod search_panel;
@@ -57,6 +58,7 @@ mod world_panel;
 mod world_switcher;
 
 use markers_panel::MenuTarget;
+use query_editor::{Completer, QueryError};
 use rail::Panel;
 use search_panel::Opened;
 
@@ -407,9 +409,11 @@ pub struct App {
     /// The block under the pointer, for the status bar.
     cursor: Option<[i32; 2]>,
     /// The search query's text and what it parsed to, against the world shown.
-    search_parsed: Option<(String, Result<SearchQuery, String>)>,
+    search_parsed: Option<(String, Result<SearchQuery, QueryError>)>,
     /// A query being parsed on its own thread: resolving it can load a dimension.
-    search_parsing: Option<(String, Pending<Result<SearchQuery, String>>)>,
+    search_parsing: Option<(String, Pending<Result<SearchQuery, QueryError>>)>,
+    /// The query editors' completion.
+    completer: Completer,
     /// The search running or last run.
     search_run: Option<SearchRun>,
     /// The `find` running or last run in the seed shown.
@@ -594,6 +598,7 @@ impl App {
             cursor: None,
             search_parsed: None,
             search_parsing: None,
+            completer: Completer::default(),
             search_run: None,
             find_run: None,
             opening: None,

@@ -571,6 +571,14 @@ pub fn enabled_or(
     }
 }
 
+/// Why the control above is off, as a small line under it, so it's seen without hovering
+/// (the viewer design's feedback). Nothing when it's on.
+pub fn reason(ui: &mut egui::Ui, why: Option<&str>) {
+    if let Some(why) = why {
+        ui.add(egui::Label::new(RichText::new(why).small().color(MUTED)).wrap());
+    }
+}
+
 /// Adds `widget`, turned off with `why` on hover when there's a reason: [`enabled_or`] for one
 /// widget.
 pub fn add_or(ui: &mut egui::Ui, why: Option<&str>, widget: impl egui::Widget) -> egui::Response {

@@ -54,11 +54,17 @@ impl App {
         ctx: &egui::Context,
         game: &'static Game,
         text: &str,
-    ) -> Option<Result<SearchQuery, String>> {
+    ) -> Option<Result<SearchQuery, QueryError>> {
         if let Some((done, pending)) = &self.search_parsing
             && let Some(result) = pending.poll()
         {
-            let parsed = result.unwrap_or_else(|()| Err("the query check failed".to_string()));
+            let parsed = result.unwrap_or_else(|()| {
+                Err(QueryError {
+                    line: None,
+                    column: None,
+                    message: "the query check failed".to_string(),
+                })
+            });
             self.search_parsed = Some((done.clone(), parsed));
             self.search_parsing = None;
         }
@@ -69,7 +75,7 @@ impl App {
             let owned = text.to_string();
             let pending = Pending::spawn(ctx, {
                 let owned = owned.clone();
-                move || game.search_query(&owned).map_err(|e| e.to_string())
+                move || game.search_query(&owned).map_err(QueryError::of)
             });
             self.search_parsing = Some((owned, pending));
         }
@@ -100,10 +106,14 @@ impl App {
         let map_terrain = self.settings.confirm;
 
         style::heading(ui, "Query");
-        query_editor(
+        query_editor::query_editor(
             ui,
+            &mut self.completer,
+            game,
+            "find.seeds.query",
             &mut self.settings.search.query,
             "require 2 minecraft:swamp_hut within 600 of spawn",
+            parsed.as_ref().and_then(|p| p.as_ref().err()),
         );
         // The text being typed is checked on the next frame.
         let parsed = parsed.filter(|_| self.settings.search.query == text);
@@ -130,7 +140,7 @@ impl App {
         } else {
             match (parsed.as_ref(), &options) {
                 (None, _) => Some("Checking the query…".to_string()),
-                (Some(Err(e)), _) => Some(format!("The query isn't valid: {e}")),
+                (Some(Err(e)), _) => Some(e.to_string()),
                 (Some(Ok(q)), _) if q.find_dimension().is_some() => {
                     Some("A find query looks in the seed shown: use In this seed.".to_string())
                 }
@@ -152,6 +162,7 @@ impl App {
         {
             start = Some((query.clone(), text.clone(), options.clone()));
         }
+        style::reason(ui, why.as_deref());
 
         let (mut open, mut stop, mut continue_from) = (None, false, None);
         match &self.search_run {
@@ -466,10 +477,14 @@ impl App {
                 .on_hover_text("Ready-made queries to start from");
             });
         });
-        query_editor(
+        query_editor::query_editor(
             ui,
+            &mut self.completer,
+            game,
+            "find.this_seed.query",
             &mut self.settings.search.find,
             "find minecraft:swamp_hut within 4096",
+            parsed.as_ref().and_then(|p| p.as_ref().err()),
         );
         let parsed = parsed.filter(|_| self.settings.search.find == text);
         query_status(ui, parsed.as_ref(), Mode::ThisSeed);
@@ -508,6 +523,7 @@ impl App {
         {
             self.start_find(ui.ctx(), game, query, text.clone(), seed, shown_in);
         }
+        style::reason(ui, why);
 
         let (mut open, mut stop) = (None, false);
         match &self.find_run {
@@ -758,27 +774,10 @@ fn terrain_override(ui: &mut egui::Ui, settings: &mut SearchSettings, map_terrai
 const SEED_OPTIONS: &str = "find.seeds.options";
 const FIND_OPTIONS: &str = "find.this_seed.options";
 
-/// The query editor: `text`, colored by kind of word, with `hint` while it's empty.
-fn query_editor(ui: &mut egui::Ui, text: &mut String, hint: &str) {
-    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap: f32| {
-        let mut job = highlight(ui.ctx(), text.as_str());
-        job.wrap.max_width = wrap;
-        ui.fonts_mut(|f| f.layout_job(job))
-    };
-    ui.add(
-        egui::TextEdit::multiline(text)
-            .code_editor()
-            .desired_rows(4)
-            .desired_width(f32::INFINITY)
-            .hint_text(hint)
-            .layouter(&mut layouter),
-    );
-}
-
 /// The line under the query: that it's being checked, what's wrong with it, or how many
 /// lines it requires and prefers. `mode` is the Find mode it's for, which wants a `find` line
 /// (In this seed) or doesn't (Seeds).
-fn query_status(ui: &mut egui::Ui, parsed: Option<&Result<SearchQuery, String>>, mode: Mode) {
+fn query_status(ui: &mut egui::Ui, parsed: Option<&Result<SearchQuery, QueryError>>, mode: Mode) {
     let wrong = |ui: &mut egui::Ui, text: &str| {
         ui.add(egui::Label::new(egui::RichText::new(text).small().color(style::ERROR)).wrap());
     };
@@ -793,7 +792,7 @@ fn query_status(ui: &mut egui::Ui, parsed: Option<&Result<SearchQuery, String>>,
                 );
             });
         }
-        Some(Err(e)) => wrong(ui, e),
+        Some(Err(e)) => wrong(ui, &e.to_string()),
         Some(Ok(query)) => match (mode, query.find_dimension().is_some()) {
             (Mode::Seeds, true) => wrong(
                 ui,

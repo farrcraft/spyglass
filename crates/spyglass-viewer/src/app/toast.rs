@@ -220,8 +220,16 @@ impl Toasts {
                         ui.add(icons::tool(mark, 16.0, color));
                         ui.add(egui::Label::new(&shown.toast.text).wrap());
                         if shown.toast.undo.is_some() {
+                            // Amber text, as the toast's one way back.
                             undo = ui
-                                .add(style::small_button("Undo", style::ButtonKind::Secondary))
+                                .scope(|ui| {
+                                    ui.visuals_mut().override_text_color = Some(style::ACCENT);
+                                    ui.add(style::small_button(
+                                        "Undo",
+                                        style::ButtonKind::Secondary,
+                                    ))
+                                })
+                                .inner
                                 .clicked();
                         }
                         if shown.toast.show.is_some() {

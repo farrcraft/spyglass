@@ -926,12 +926,8 @@ impl App {
 /// there's one, else how many.
 fn data_problems_line(problems: &[String]) -> String {
     match problems {
-        [one] => {
-            let mut chars = one.chars();
-            chars.next().map_or_else(String::new, |first| {
-                first.to_uppercase().chain(chars).collect()
-            })
-        }
+        // A problem alone ("format is missing") doesn't say what it's about.
+        [one] => format!("Reading your markers and worlds: {one}"),
         many => format!(
             "{} problems reading your markers and worlds; the file was backed up first",
             many.len()

@@ -81,12 +81,35 @@ impl App {
             (hovered, self.nearest.selected),
             (size, icon_size),
         );
-        if let Some(i) = hovered {
+        // A marker being edited has its editor beside it: no card over that.
+        let editing = |what: &Picked<'_>| matches!(what, Picked::Marker(m) if self.editing.as_ref() == Some(&m.id));
+        if let Some(i) = hovered.filter(|&i| !editing(&placed[i].2)) {
             let what = &placed[i].2;
-            canvas
-                .response
-                .clone()
-                .on_hover_ui_at_pointer(|ui| describe(ui, &icons, what, faded[i]));
+            let view_centre = self.settings.view.centre;
+            canvas.response.clone().on_hover_ui_at_pointer(|ui| {
+                describe(ui, &icons, what, faded[i]);
+                // A place: how far it is, and what right-clicking it does.
+                if let Some(place) = what.place() {
+                    let [x, z] = place.at.map(f64::from);
+                    let [dx, dz] = [x - view_centre[0], z - view_centre[1]];
+                    // sqrt is exact in IEEE arithmetic, where hypot isn't the same everywhere.
+                    let away = (dx * dx + dz * dz).sqrt();
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} blocks from the view's center",
+                            style::thousands(away.round() as u64)
+                        ))
+                        .small()
+                        .color(style::MUTED),
+                    );
+                    ui.label(
+                        egui::RichText::new("Right-click to mark it done, add a marker or copy it")
+                            .small()
+                            .color(style::FAINT),
+                    );
+                }
+            });
         }
         // What a click or right-click is on, if anything.
         let target = hovered.and_then(|i| match &placed[i].2 {

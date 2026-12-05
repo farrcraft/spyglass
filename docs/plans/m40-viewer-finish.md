@@ -97,7 +97,7 @@ Line numbers are as of 83b9db5.
 - [x] P14: first run's "Saved next to spyglass".
 - [x] B1: the Keyboard sheet closes when anything else opens, and on Esc.
 - [x] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
-- [ ] M4: screenshot the states not yet captured, compare, add findings, fix.
+- [x] M4: screenshot the states not yet captured, compare, add findings, fix.
 - [ ] Retake the comparison screenshots on the canvas and the close-ups; record what's left as decisions.
 - [ ] The guide's screenshots retaken where the viewer's look changed.
 - [ ] The milestone's exit criteria ticked; milestone and plan moved to `completed/`.
@@ -111,11 +111,12 @@ Line numbers are as of 83b9db5.
 
 ## Durable outputs
 
-- [ ] [viewer-design.md](../specs/viewer-design.md): the map column's sizes in Map; the keycap and button padding in the visual system; the decisions from S3, M2 and M3; Keyboard notes that Ctrl is ⌘ on macOS.
-- [ ] The user guide's keyboard page: ⌘ on macOS.
+- [x] [viewer-design.md](../specs/viewer-design.md): the map column's sizes in Map; the keycap and button padding in the visual system; the decisions from S3, M2 and M3; Keyboard notes that Ctrl is ⌘ on macOS.
+- [x] The user guide's keyboard page: ⌘ on macOS.
 
 ## Notes
 
+- 2026-12-05: M4 done. Captured the hover card, the marker editor, the Undo toast, the error toast with Details, and the search hit card; only the toasts have mockups, so the rest were checked against the spec and the design system. Fixed: a marker's hover card drew over its own open editor; the hover card lacked the spec's distance from the view's center and right-click hint, and a chip over the hovered icon repeated its name; the toast's Undo wasn't amber as the mockup's; a lone user-data problem read "Format is missing", with no subject, and now says what was being read. Not captured: the loading card (tiles draw within a second, so it went by), and first run while getting a version, which needs a real download from Mojang; both were checked in code only.
 - 2026-12-05: P9 done. The pinned card had Unpin and Forget… stacked at the right and its seed line in the small proportional font (`.small()` replaces mono); both buttons now sit on the name's row, the seed line is mono, and the mockup's help line is under it.
 - 2026-12-05: P1 to P4 and M3 done. The picker is a painted field (`style::paint_field`) with the icon inside, opening `Popup::menu` at its width; From is a field with the `center` crosshair, its coordinates alone when the words don't fit. Rows are painted in four columns; the chosen row is kept by its block, so a new find never inherits it, and tints `ACCENT_SOFT`. Pins are dark numbered circles on a stem, amber when chosen; with amber taken by the choice, certainty is the outline, solid or dashed as in the legend's key. The /locate answer is a card with the `command` icon, both icons already drawn and unused.
 - 2026-12-05: P5, P6 done. Each seed row is painted: rank, seed and score in one font on one centered line, the seed left-aligned. The zeros are real: a live hit is scored, and 0 is a seed meeting every required line and no preferred one (search spec, Scoring). They show as a dash, said on hover; with no score above 0 the score column and bars go.

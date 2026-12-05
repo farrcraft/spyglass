@@ -161,7 +161,7 @@ pub fn container(painter: &Painter, centre: Pos2, mark: &LootMark, hovered: bool
 
 /// A structure start's icon from the chosen set, with what it means drawn over it: a dashed
 /// ring if it's likely, a blue corner if the user's world has it. The hovered one is drawn
-/// larger, with a halo and its name. A done one is faded: `painter` should be.
+/// larger, with a halo; the hover card names it. A done one is faded: `painter` should be.
 pub fn structure(
     painter: &Painter,
     icons: &Chosen<'_>,
@@ -193,16 +193,7 @@ pub fn structure(
     };
     let multiple = size.multiple(icon_size, hovered).max(1);
     let look = icons.structure(id, &start.set);
-    let rect = map_icons::paint(painter, look, &start.set, centre, multiple, marks);
-    if hovered {
-        let name = start
-            .structures
-            .iter()
-            .map(|s| spyglass::display_name(s))
-            .collect::<Vec<_>>()
-            .join(" or ");
-        label(painter, Pos2::new(rect.right() + 10.0, centre.y), &name);
-    }
+    map_icons::paint(painter, look, &start.set, centre, multiple, marks);
 }
 
 /// `text` on a dark chip, starting at `left` and centred on its height.

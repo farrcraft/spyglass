@@ -45,14 +45,14 @@ This lists every portal your world has, in each dimension, with where it leads, 
 
 spyglass reads the portals from the files where the game keeps track of them (its "points of interest" files, in the save's `poi` folders). Parts of a world last played before 1.16 may have portals those files don't list yet, and spyglass says so.
 
-In the viewer, open the save: its portals are drawn in both dimensions, in purple, and flagged ones in orange. Hover one for where it leads and what's wrong.
+In the viewer, open the save: its portals are drawn in both dimensions, in purple, and flagged ones in orange. Hover one for where it leads and what's wrong. Portals you mark yourself are listed in **Places › Portals**, each saying whether it links ([the viewer](viewer.md#your-places)).
 
 ## Moving a portal without breaking its link
 
 Say your base's Nether portal links to a hub portal in the Nether, and you want to move it.
 
-1. In the viewer, add a **portal marker** where the hub portal is: right-click the map in the Nether and **Add a portal here**, then set its height, direction and size in the marker's window. Or open your save, whose portals are already there.
-2. Right-click the hub portal and **Show its link area**. The map switches to the Overworld and shades it: green where a portal you build links to the hub, red where it would find none and build a new one, dark where it links to another portal, and yellow where it depends where you stand in it or ties.
+1. In the viewer, add a **portal marker** where the hub portal is: right-click the map in the Nether and **Add a portal here**, then set its height, direction and size in the editor that opens beside it. Or open your save, whose portals are already there.
+2. Press **Show its link area** in the portal's editor, or right-click the hub portal and choose it. The map switches to the Overworld and shades it: green where a portal you build links to the hub, red where it would find none and build a new one, dark where it links to another portal, and yellow where it depends where you stand in it or ties.
 3. Build anywhere inside the green, at the height shown, and the link holds. The shading is for the view's height, since the search counts height too: change the height to check another.
 
 The other direction matters too: the hub's own trips must land at your new portal. Add a marker for the new portal and switch to the Nether: the hub's search square, and a line to the portal it lands at, show whether it comes back.

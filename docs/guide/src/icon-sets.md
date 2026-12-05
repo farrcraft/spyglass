@@ -9,7 +9,7 @@ You can make your own: a folder with pictures and one small file naming them. A 
 
 ## Where sets go
 
-Each set is a folder inside `icon-sets`, next to `spyglass-data.json` (see [where the viewer keeps your data](viewer.md#markers-and-done-places)). **Open icon sets folder** in **Settings › Appearance** opens it, and makes it if it isn't there yet.
+Each set is a folder inside `icon-sets`, next to `spyglass-data.json` (see [where the viewer keeps your data](viewer.md#your-places)). **Open icon sets folder** in **Settings › Appearance** opens it, and makes it if it isn't there yet.
 
 ```text
 icon-sets/

@@ -67,7 +67,7 @@ Typed text uses ids because the user types what they'd type in a game command. Q
 
 At 640 × 400, the smallest window, the command bar shrinks to an icon and the panel starts folded. Below 800 wide the status bar drops the chunk and shortens its labels ("Terrain on", "?"), and its right side always wins over the left.
 
-Built: the top bar, with the notes chip; the rail, with its counts, a spinner for work running, and Keys opening the keyboard list; the panel, which folds and keeps its width while it's within 280 to 460, and starts folded in a window narrower than 900; the map's edges ([Map](#map)); and the status bar. Terrain checking there opens Layers, and **? Shortcuts** opens the keyboard list. An unchecked version and "Too many structures here; zoom in" are on its right too. A window over the map, such as a container's contents or a marker's, first opens inside the map's top left, clear of the top bar and the panel. Still to come: each panel's header actions, with its redesign.
+Built: the top bar, with the notes chip; the rail, with its counts, a spinner for work running, and Keys opening the keyboard list; the panel, which folds and keeps its width while it's within 280 to 460, and starts folded in a window narrower than 900; the map's edges ([Map](#map)); and the status bar. Terrain checking there opens Layers, and **? Shortcuts** opens the keyboard list. An unchecked version and "Too many structures here; zoom in" are on its right too. A window over the map, such as a container's contents, first opens inside the map's top left, clear of the top bar and the panel. Each panel's header holds its actions: **+ Marker** in Places, **Command** in Area, **Close world** in World.
 
 ## Top bar
 
@@ -148,6 +148,8 @@ Search options **Check with terrain** follows the map's setting unless the user 
 
 The **marker editor** opens beside the marker: name, eight colors (named on hover), Pin or Nether portal (with its height, axis and size), Done, **Delete**, **Copy /tp**. Deleting answers with a toast and **Undo**.
 
+Built: all of it. At the top, the world shown as a card: unpinned, **Pin** and a name box whose hint is the name Pin gives when it's left blank ("Seed 12345", or a Minecraft world's folder name); pinned, its name, changed in place, with **Unpin** and **Forget…**, which asks first when markers or done places would go with it, and has no Undo. Rows are whole-row buttons: a click goes there and, for a marker, opens its editor. Each portal's pill says **Links**, **New portal**, **Depends** or **Too low**, with why on hover. A Done row's × marks it not done. Each list has an empty state with the way to begin. The editor stays inside the map and follows its marker as the map moves; Done, Enter in the name, Esc or a click elsewhere on the map closes it, and it has **Show its link area** for a portal. Deleting a marker, marking a place not done and unpinning each answer with **Undo**, which puts back exactly what went, even after the world shown changes.
+
 Empty states invite the next step: "No markers in this seed yet", **Add at the center**, "or press M over the map".
 
 ### Area
@@ -188,7 +190,7 @@ Built: the right edge's column (zoom, the height slider with **Surface**, spawn 
 
 ## Feedback
 
-Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed and closing a Minecraft world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Undo** for the other removals, **Show** in toasts, **Stop** for the other jobs, and confirmations.
+Built: toasts for copies, exports and imports; **Undo** in toasts, for removing a recent seed, closing a Minecraft world, deleting a marker, marking a place not done and unpinning; a confirmation for forgetting a pinned world; a reason on every control that's off; the one progress look for each long job, with **Stop** on area counts; the map's error and loading cards. Still to come: **Show** in toasts, **Stop** for the other jobs, and Settings' confirmations.
 
 - **Toasts**: copies ("Copied seed 12345"), exports ("Saved map.png", with **Show**), deletions (with **Undo** for 8 seconds), and failures (with **Details**). Errors that block the map (a load or seed error) stay on the map in a card until fixed, not in a toast.
 - **Off controls say why**, beside or on hover, every time.

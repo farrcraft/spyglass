@@ -66,3 +66,7 @@ The **Area** panel counts at the height the map draws.
 - **Detail**: how far apart the points counted are. **Automatic** chooses as `spyglass stats` does: every 16 blocks, coarser for a large area. Finer is slower.
 
 Press **Count**. A large area takes a while: **Stop** under it ends the count. For the seed shown, the panel lists the biomes as bars in their map colors, the largest ten first (**Show all** lists the rest), then the structures with their counts and how many are certain, and each patch: click a structure to go to its first start, or a patch to go to its center. **Command**, in the panel's header, copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.
+
+Seed 12345 in 26.3 at 1:4, centered on 528, 268, with villages, pillager outposts and swamp huts on the map: a rectangle from -828, -748 to 1332, 1340 drawn with Shift held, then counted with **Slime chunks** on and **Detail** Automatic:
+
+![Area counting a rectangle drawn on the map: Count in Rectangle with its corners and size, For This seed, What to count with Biomes, Structures on the map and Slime chunks on, and the biomes as bars in their map colors, Forest first at 11.2%](images/viewer-area.png)

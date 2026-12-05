@@ -54,7 +54,7 @@ Each panel is divided into sections. Click a section's title to fold it away. A 
 - **Terrain and caves:** **Relief shading**, which shades the map by terrain height; **Ore veins** (copper orange, iron blue), **Noise caves** (darkened), and **Carved caves and ravines** (caves yellow, ravines magenta), all at the slider's height; and **Biomes at the surface**, which draws each column's biome at its own ground level instead.
 - **Features and loot:** **Dungeons**, **Amethyst geodes**, **Desert wells**, **Fossils** and **Lava lakes**, as diamonds: filled when certain, outlined when only likely. An [icon set](icon-sets.md) can give them pictures instead. Then chests and other containers: see [loot](#loot).
 - **Flowers:** **Bone meal flowers** shows which flower bone meal grows on grass at each block. See [flower farms](flower-farms.md#in-the-viewer).
-- **Overlays:** **World spawn**, **Slime chunks**, and **Done** (see [markers](#markers-and-done-places)). With a Minecraft world open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
+- **Overlays:** **World spawn**, **Slime chunks**, and **Done** (see [your places](#your-places)). With a Minecraft world open, **Generated chunks** shows the chunks your world has already generated: magenta, fainter where only partly generated, and amber where an older game version generated them. **By time played** shades them by how long players spent nearby instead.
 
 **Biomes at the surface** and **Relief shading** need every column's terrain height, so they're slow, and slower the further out you zoom: a screen takes a few seconds at 1:4, and up to a minute or so from 1:32 out. The quicker biomes at the slider's height show until they're ready.
 
@@ -123,12 +123,16 @@ Structures are drawn from an icon set: **Pixel**, pixel art in each structure's 
 
 **Icon size on the map**, also in **Settings › Appearance**, makes icons one size larger. Lists, the legend and hover cards use the same icons.
 
-## Markers and done places
+## Your places
 
-- **Markers:** right-click the map and choose **Add a marker here**, or press M with the pointer over the map. Give it a name and a color. Click a marker to edit it. **Places** lists the markers in the dimension you're viewing, and **Add at centre** adds one in the middle of the view.
-- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted. Done things are drawn dimmed. To hide them, turn off **Done** in Layers › Overlays. A structure stays done when you switch game versions.
-- **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height. In its window, set its height, direction and size. In the other dimension, the viewer then draws where the portal leads and which portal it lands at, or _new portal_ if it would build one. Right-click a portal and choose **Show its link area** to see where a portal on the other side would link to it. See [Nether portals](portals.md).
-- **Worlds:** every seed and save you open is remembered, with its markers and where you left the map. Name one in **Places** to pin it, and open any of them from the world switcher. **Forget this world** removes one.
+**Places** keeps what you mark in the seed or Minecraft world shown, in the dimension you're viewing.
+
+- **Pin:** at the top of the panel, **Pin** keeps the world in the world switcher, under the name you type, or "Seed 12345" (or a Minecraft world's folder name) if you leave it blank. Once it's pinned, click its name to change it. **Unpin** moves it back to recent and keeps its markers. **Forget…** removes it with its markers and done places, after asking. Every seed and world you open is remembered in the switcher's recent list, with its markers and where you left the map, until you remove it there.
+- **Markers:** press M with the pointer over the map, right-click the map and choose **Add a marker here**, or press **+ Marker** in the panel's header to add one at the map's center. Its editor opens beside it: a name, a color (hover a swatch for its name), **Delete**, **Copy /tp** (the `/tp` command to go there) and **Done**. Esc, Enter in the name, or a click elsewhere on the map closes it too. Click a marker on the map, or its row in **Places**, to edit it again.
+- **Portals:** right-click the map and choose **Add a portal here** to mark a Nether portal, with its lowest block at the map's height; or switch a marker's editor from **Pin** to **Nether portal**. Set its height, direction and size in the editor. **Places › Portals** says whether each one links: **Links** (every trip lands at the same portal), **New portal** (the game would build one), **Depends** (where you stand in it decides; hover for which) or **Too low** (no one can stand in it). In the other dimension, the viewer draws where the portal leads and which portal it lands at. **Show its link area**, in the editor or the right-click menu, shows where a portal on the other side would link to it. See [Nether portals](portals.md).
+- **Done:** right-click a structure, a locate pin or a search result and choose **Mark done**, for places you've visited or looted, or switch on **Done** in a marker's editor. Done things are drawn dimmed, and listed under **Done**; the × on a row marks it not done. To hide them on the map, turn off **Done** in Layers › Overlays. A structure stays done when you switch game versions.
+
+Deleting a marker, marking a place not done, unpinning and removing a world from recent each say so in a message with **Undo**, which puts back exactly what went.
 
 The viewer keeps markers, done places and worlds in `spyglass-data.json`, next to its settings:
 
@@ -140,9 +144,9 @@ The viewer keeps markers, done places and worlds in `spyglass-data.json`, next t
 
 **Settings** shows the file's location. **Export all…** and **Export this world…** save them to a file, and **Import…** adds a file exported from another copy of spyglass. The format is [documented](https://github.com/farrcraft/spyglass/blob/main/docs/specs/user-data.md), so scripts can read it too.
 
-Seed 12345 in 26.3 at 1:4, centered on 200, -250, with villages, pillager outposts and swamp huts marked, two markers added (Base at 528, 268 and Trading hall at -32, -772), and the village at -144, -832 marked done:
+Seed 12345 in 26.3 at 1:4, with villages, pillager outposts and swamp huts marked, pinned as "Survival seed", with two markers (Base at 528, 268 and Trading hall at -32, -772), a portal marker (Base portal at 440 68 180) and the village at -144, -832 marked done. Base's row was clicked, which centered the map on it and opened its editor:
 
-![Places listing two markers, Base and Trading hall, and under Done a village; on the map, the two markers as pins and the done village dimmed](images/viewer-markers.png)
+![Places with the pinned Survival seed, its markers Base and Trading hall, Base portal under Portals saying New portal, and a done village; on the map, Base's editor beside its pin with its name, eight colors, Pin or Nether portal, Done, Delete, Copy /tp and Done](images/viewer-markers.png)
 
 ## Your worlds
 

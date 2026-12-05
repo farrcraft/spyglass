@@ -127,6 +127,27 @@ impl App {
             )
             .on_hover_text(unchecked);
         }
+        if let Some(running) = &self.extracting {
+            // Right to left: Stop, then what's happening.
+            if !running.stopping()
+                && ui
+                    .add(style::button("Stop", style::ButtonKind::Ghost).small())
+                    .on_hover_text("Stop getting this version; nothing of it is kept")
+                    .clicked()
+            {
+                running.stop();
+            }
+            let what = if running.stopping() {
+                format!("Stopping getting {}…", running.version)
+            } else {
+                format!("Getting {}: {}", running.version, running.step())
+            };
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spinner();
+                ui.label(egui::RichText::new(what).color(style::MUTED));
+            });
+        }
         let work = self.work_in_progress();
         if !work.is_empty() {
             ui.horizontal(|ui| {

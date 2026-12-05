@@ -45,6 +45,7 @@ mod commands;
 mod container;
 mod copy;
 mod extract_panel;
+mod first_run;
 mod layers_panel;
 mod map;
 mod nearest_panel;
@@ -440,6 +441,8 @@ pub struct App {
     extract_note: Option<Result<String, String>>,
     /// Whether the bundles folder couldn't be created, so the per-user one is offered.
     offer_user_folder: bool,
+    /// The welcome card's state, before there's a game version.
+    first_run: first_run::FirstRun,
     /// Whether the keyboard list is open.
     keys_open: bool,
     /// Whether a frame has looked at the window's width yet, to fold the panel in a narrow one.
@@ -616,6 +619,7 @@ impl App {
             offering: None,
             extract_version: None,
             extracting: None,
+            first_run: first_run::FirstRun::default(),
             extract_note: None,
             offer_user_folder: false,
             keys_open: false,
@@ -1067,6 +1071,11 @@ impl App {
         }
     }
 
+    /// Whether there's a game version to show.
+    fn has_bundles(&self) -> bool {
+        self.bundles.as_ref().is_ok_and(|found| !found.is_empty())
+    }
+
     /// The bundles folder, made absolute so it's clear where it is.
     fn bundles_dir(&self) -> PathBuf {
         std::path::absolute(&self.settings.bundles)
@@ -1081,7 +1090,7 @@ impl eframe::App for App {
         self.store.flush(false);
         self.tell_store_error(ui.ctx());
         self.poll_extract(ui.ctx());
-        let ready = self.bundles.as_ref().is_ok_and(|found| !found.is_empty());
+        let ready = self.has_bundles();
         if ready {
             self.command_keys(ui.ctx());
             egui::Panel::top("top bar")
@@ -1147,7 +1156,7 @@ impl eframe::App for App {
                 if ready {
                     self.map(ui);
                 } else {
-                    self.no_bundle(ui);
+                    self.welcome(ui);
                 }
                 let over = ui.max_rect();
                 if let Some(undo) = self.toasts.show(ui.ctx(), over) {

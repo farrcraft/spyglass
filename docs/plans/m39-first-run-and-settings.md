@@ -23,7 +23,7 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 ## Tasks
 
 - [x] `spyglass-extract`: the Java lookup as a public function (`extract::readiness`); a stop signal for an extraction, with cleanup; download progress; Java found before the download.
-- [ ] The welcome card and its running state; villages on and a toast after.
+- [x] The welcome card and its running state; villages on and a toast after.
 - [ ] The Settings dialog and its sections; removing a version; Stop.
 - [ ] "Get another version…" from the world switcher.
 - [ ] The first-time walkthrough, from no game data to a marked village near spawn, with screenshots, in this plan's notes.
@@ -43,3 +43,6 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 ## Notes
 
 - The extraction now finds Java before it downloads the jar, so the running card's steps go Java, download, data generator, saving.
+- Cancel pressed while saving was at first ignored (writing didn't check the signal) and the version was kept; writing now checks it before each file and once more before the rename.
+- Settings is no longer held open while a version is fetched (F5): the status bar shows the step with Stop, and Settings shows it with Stop when opened.
+- The run-viewer skill's script takes `-Bundles <folder>`, so an empty folder shows the welcome card.

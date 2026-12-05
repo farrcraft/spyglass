@@ -12,6 +12,8 @@ use spyglass_data::pack::PackFormat;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use crate::stop::{self, Stop};
+
 /// Directories of the game jar copied into a bundle, with their paths kept.
 pub const JAR_DIRS: &[&str] = &[
     "data/minecraft/worldgen/",
@@ -74,6 +76,9 @@ pub enum WriteError {
     /// The destination already holds a bundle and replacing it wasn't asked for.
     #[error("{0} already exists")]
     Exists(PathBuf),
+    /// The stop signal was given; the staging directory is removed and `dest` untouched.
+    #[error("stopped")]
+    Stopped,
 }
 
 /// An I/O error at `path`, for `map_err`.
@@ -99,6 +104,8 @@ pub struct Sources<'a> {
     pub jar_sha1: &'a str,
     /// `JAVA_VERSION` of the runtime that ran the data generator.
     pub java_version: &'a str,
+    /// A signal that stops the writing, leaving `dest` untouched, if it may be stopped.
+    pub stop: Option<&'a Stop>,
 }
 
 /// The parts of the game jar's `version.json` that a bundle records.
@@ -188,7 +195,13 @@ pub fn write(dest: &Path, sources: &Sources<'_>, replace: bool) -> Result<Manife
         put(staging.path(), report, &bytes, &mut files)?;
     }
     for dir in REPORT_DIRS {
-        copy_report_dir(sources.reports_dir, dir, staging.path(), &mut files)?;
+        copy_report_dir(
+            sources.reports_dir,
+            dir,
+            staging.path(),
+            &mut files,
+            sources.stop,
+        )?;
     }
 
     let manifest = Manifest {
@@ -209,6 +222,9 @@ pub fn write(dest: &Path, sources: &Sources<'_>, replace: bool) -> Result<Manife
     json.push('\n');
     let path = staging.path().join(MANIFEST);
     fs::write(&path, json).map_err(io_err(&path))?;
+
+    // The last check: once the old bundle is moved aside, the write is finished.
+    stopped(sources.stop)?;
 
     // Move an old bundle aside rather than deleting it, so a failed rename can put it back. It's
     // deleted when `old` drops.
@@ -253,6 +269,7 @@ fn copy_jar(
     }
 
     for i in 0..jar.len() {
+        stopped(sources.stop)?;
         let mut entry = jar.by_index(i)?;
         let name = entry.name()?.into_owned();
         if entry.is_dir() || !kept(&name) {
@@ -285,6 +302,7 @@ fn copy_report_dir(
     dir: &str,
     root: &Path,
     files: &mut BTreeMap<String, String>,
+    stop: Option<&Stop>,
 ) -> Result<(), WriteError> {
     let missing = || {
         WriteError::Layout(format!(
@@ -302,6 +320,7 @@ fn copy_report_dir(
             Err(err) => return Err(io_err(&from)(err)),
         };
         for entry in entries {
+            stopped(stop)?;
             let entry = entry.map_err(io_err(&from))?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else {
@@ -324,6 +343,15 @@ fn copy_report_dir(
         return Err(missing());
     }
     Ok(())
+}
+
+/// [`WriteError::Stopped`] if `stop` has been given.
+fn stopped(stop: Option<&Stop>) -> Result<(), WriteError> {
+    if stop::given(stop) {
+        Err(WriteError::Stopped)
+    } else {
+        Ok(())
+    }
 }
 
 /// Writes `bytes` to `root/<path>` and records its hash.
@@ -437,7 +465,28 @@ mod tests {
             kind: Kind::Release,
             jar_sha1: "ABCDEF",
             java_version: "25.0.3",
+            stop: None,
         }
+    }
+
+    #[test]
+    fn a_stopped_write_leaves_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (game, reports) = (game_jar(tmp.path()), reports(tmp.path()));
+        let bundles = tmp.path().join("bundles");
+        let stop = Stop::new();
+        stop.stop();
+        let sources = Sources {
+            stop: Some(&stop),
+            ..sources(&game, &reports)
+        };
+        let err = write(&bundles.join("26.3"), &sources, false).unwrap_err();
+        assert!(matches!(err, WriteError::Stopped), "{err}");
+        let left: Vec<_> = fs::read_dir(&bundles)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]

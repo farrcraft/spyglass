@@ -173,7 +173,9 @@ impl App {
 
     /// Where game data is kept, and adding game versions.
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.settings_open || self.extracting.is_some();
+        // Not held open while a version is fetched: its progress stays in Settings and the
+        // status bar, and Stop is in both.
+        let mut open = self.settings_open;
         egui::Window::new("Settings")
             .open(&mut open)
             .collapsible(false)
@@ -205,20 +207,29 @@ impl App {
     }
 }
 
+/// The app's mark, a spyglass's lens on amber, `side` points square: the top bar's is 22.
+pub(super) fn brand_mark(ui: &mut egui::Ui, side: f32) {
+    let scale = side / 22.0;
+    let (mark, _) = ui.allocate_exact_size(egui::vec2(side, side), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(mark, 6.0 * scale, style::ACCENT);
+    let ink = egui::Stroke::new(2.0 * scale, style::GROUND);
+    let lens = mark.center() - egui::vec2(1.5, 1.5) * scale;
+    painter.circle_stroke(lens, 4.5 * scale, ink);
+    painter.line_segment(
+        [
+            lens + egui::vec2(3.5, 3.5) * scale,
+            lens + egui::vec2(7.0, 7.0) * scale,
+        ],
+        ink,
+    );
+}
+
 /// The app's mark, a spyglass's lens on amber, and its name when `named`. Its version on hover.
 fn brand(ui: &mut egui::Ui, named: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let (mark, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(mark, 6.0, style::ACCENT);
-        let ink = egui::Stroke::new(2.0, style::GROUND);
-        let lens = mark.center() - egui::vec2(1.5, 1.5);
-        painter.circle_stroke(lens, 4.5, ink);
-        painter.line_segment(
-            [lens + egui::vec2(3.5, 3.5), lens + egui::vec2(7.0, 7.0)],
-            ink,
-        );
+        brand_mark(ui, 22.0);
         if named {
             ui.label(egui::RichText::new("spyglass").heading().color(style::TEXT));
         }

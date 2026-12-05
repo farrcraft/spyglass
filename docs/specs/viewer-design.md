@@ -223,7 +223,7 @@ Built: all of it, from the table of commands, so the list shows each key once an
 
 ## First run and Settings
 
-**First run**, before any game version: a welcome card over a blurred map. "Welcome to spyglass", one line on what it does, and step 1, **Get a game version**: what happens (Minecraft's server from Mojang, about 60 MB, read on this computer with Java, about a minute), the version (latest release first), **Get 26.3**, whether Java was found, where it's saved (**Change**), and "Already have game data? Choose its folder". While it runs: a progress bar, each step with a check as it finishes, **Cancel**, and three things to try when it's ready.
+**First run**, before any game version: a welcome card over a blurred map. "Welcome to spyglass", one line on what it does, and step 1, **Get a game version**: what happens (Minecraft's server from Mojang, about 60 MB, read on this computer with Java, about a minute), the version (latest release first), **Get 26.3**, whether Java was found, where it's saved (**Change**), and "Already have game data? Choose its folder". While it runs: a progress bar, each step with a check as it finishes (Java, the download, the data generator, saving), **Cancel**, and three things to try when it's ready. Cancel stops it wherever it is and keeps nothing ([data-sources.md](data-sources.md#an-extractions-order-and-stopping-it)). When the first version arrives, the map opens with villages marked and a toast says where structures are chosen. Built, over a quiet grid of dots rather than a blurred map: with no game data there's no map to draw, and spyglass ships no image made from the game.
 
 **Settings** is a dialog with sections down the left:
 

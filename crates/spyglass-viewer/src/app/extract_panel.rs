@@ -67,12 +67,18 @@ impl App {
             self.offering = Some(Pending::spawn(ui.ctx(), extract::fetch_offers));
         }
         if let Some(running) = &self.extracting {
-            let what = format!(
-                "{}: {}. This takes a minute or two.",
-                running.version,
-                running.step()
-            );
-            style::progress(ui, None, &what, false);
+            let progress = running.progress();
+            let what = if running.stopping() {
+                format!("Stopping getting {}…", running.version)
+            } else {
+                format!("Getting {}: {}", running.version, progress.step())
+            };
+            let done = progress.fraction(std::time::Instant::now());
+            if style::progress(ui, Some(done), &what, !running.stopping()) {
+                running.stop();
+            }
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
             return;
         }
         match &self.offers {
@@ -150,7 +156,7 @@ impl App {
                 Some(_) => None,
             };
             if style::enabled_or(ui, why, |ui| {
-                ui.add(style::button("Extract", style::ButtonKind::Primary))
+                ui.add(style::button("Get", style::ButtonKind::Primary))
             })
             .clicked()
                 && let Some(offer) = chosen
@@ -170,11 +176,11 @@ impl App {
                 ),
             );
         }
-        ui.weak("Downloads the version's server from Mojang, then runs it with Java.");
+        ui.weak("Downloads the version's server from Mojang, then reads it with Java.");
     }
 
     /// Extracts `version` into the bundles folder, creating it first.
-    fn start_extract(&mut self, ctx: &egui::Context, version: String) {
+    pub(super) fn start_extract(&mut self, ctx: &egui::Context, version: String) {
         let out = self.bundles_dir();
         self.extract_note = None;
         self.offer_user_folder = false;
@@ -201,18 +207,30 @@ impl App {
         let Some(running) = &self.extracting else {
             return;
         };
-        let Some(result) = running.poll() else {
+        let Some(ended) = running.poll() else {
             return;
         };
         let version = running.version.clone();
         self.extracting = None;
-        match result {
-            Ok(()) => {
-                self.extract_note = Some(Ok(format!("Extracted {version}.")));
-                self.settings.version = Some(version);
+        match ended {
+            extract::Ended::Done => {
+                let first = !self.has_bundles();
+                self.extract_note = Some(Ok(format!("Got {version}.")));
+                self.settings.version = Some(version.clone());
                 self.scan(ctx);
+                if first {
+                    self.after_first_version(ctx);
+                } else {
+                    self.toast(ctx, toast::Toast::done(format!("Got {version}")));
+                }
             }
-            Err(e) => self.extract_note = Some(Err(e)),
+            extract::Ended::Stopped => {
+                self.toast(
+                    ctx,
+                    toast::Toast::info(format!("Stopped getting {version}")),
+                );
+            }
+            extract::Ended::Failed(e) => self.extract_note = Some(Err(e)),
         }
     }
 }

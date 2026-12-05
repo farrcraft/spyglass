@@ -23,7 +23,7 @@ description: Launch and drive the spyglass viewer on Windows to see a change wor
    & $V start -Out <scratchpad>\viewer -Seed 12345 -Version 26.3 -Structures minecraft:ancient_city,minecraft:igloo
    ```
 
-   Options: `-Dimension overworld|the_nether|the_end`, `-CentreX`/`-CentreZ` (blocks), `-Scale` (blocks per pixel), `-Surface`, `-Relief`, `-Unconfirmed`, `-Width`/`-Height` (the window's inner size in points, default 1400 × 900; the smallest is 640 × 400), and `-Wait` (seconds before returning, default 6). Pass structures as ids. Tags work too, and the viewer turns them into their members. `-Features` takes placed feature ids (`minecraft:monster_room,minecraft:monster_room_deep`), drawn at scales up to 2. `-Containers` marks every loot container and `-Loot` rings those holding an item (`minecraft:diamond`), both at scales up to 2; click a container for its contents.
+   Options: `-Bundles <folder>` (game data from another folder; an empty one shows the welcome card), `-Dimension overworld|the_nether|the_end`, `-CentreX`/`-CentreZ` (blocks), `-Scale` (blocks per pixel), `-Surface`, `-Relief`, `-Unconfirmed`, `-Width`/`-Height` (the window's inner size in points, default 1400 × 900; the smallest is 640 × 400), and `-Wait` (seconds before returning, default 6). Pass structures as ids. Tags work too, and the viewer turns them into their members. `-Features` takes placed feature ids (`minecraft:monster_room,minecraft:monster_room_deep`), drawn at scales up to 2. `-Containers` marks every loot container and `-Loot` rings those holding an item (`minecraft:diamond`), both at scales up to 2; click a container for its contents.
 
 3. **Look** at it: `& $V shot -Out <scratchpad>\viewer\name.png`, then Read the PNG. A blank or grey frame means it didn't draw: wait longer, or check that a bundle for `-Version` is in `bundles/`.
 
@@ -60,5 +60,5 @@ These are positions in the screenshot, as of the redesigned viewer. Take a shot 
 
 - Run one viewer at a time: `start` stops any running one, and `shot` captures the first it finds.
 - The screen must be unlocked. Capture copies the screen, and input goes to whatever is under the pointer, so every action first brings the viewer to the front and stops with an error if it can't; nothing is captured or sent then. Ask the user to leave the screen alone while you drive it.
-- If the viewer opens without game data, its first-run panel asks to extract some. Point `-Version` at a bundle that's already in `bundles/`.
+- If the viewer opens without game data, it shows the welcome card. Point `-Version` at a bundle that's already in `bundles/`, or `-Bundles` at an empty folder to see the card on purpose.
 - Report what the screenshots showed, and say when a check was by eye only.

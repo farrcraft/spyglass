@@ -6,11 +6,14 @@ You need one bundle for each game version you want to explore.
 
 ## From the viewer
 
-Start `spyglass-viewer`. If you have no bundles yet, it offers to make one:
+Start `spyglass-viewer`. If you have no bundles yet, it welcomes you with one step, **Get a game version**:
 
-1. Pick where the data goes: next to spyglass, in your user folder, or somewhere else.
-2. Pick a game version.
-3. Press **Extract**.
+1. The newest release is picked; pick another from the list if you like. The card says how big the download is, whether the Java it needs was found, and where the data will be saved (**Change** picks another place: next to spyglass, in your user folder, or somewhere else).
+2. Press **Get 26.3** (or whichever version you picked).
+
+The card then lists each step as it finishes: finding Java, downloading the server, running the game's data generator and saving. **Cancel** stops at any point and keeps nothing. When it's done, the map opens with villages marked.
+
+If Java wasn't found, **Get** stays off and the card says where to get the right version; press **Look again** once it's installed. If you already have bundles from `spyglass-extract`, press **Choose its folder** instead.
 
 To add another version later, open **Settings** (the gear in the top bar) and choose **Add a game version**.
 

@@ -94,46 +94,6 @@ World says what spyglass read from it.",
             self.set_bundles(ctx, dir);
         }
     }
-
-    /// The screen shown until there's a bundle to read.
-    pub(super) fn no_bundle(&mut self, ui: &mut egui::Ui) {
-        let width = ui.available_width().min(560.0);
-        let margin = (ui.available_width() - width) / 2.0;
-        ui.add_space(ui.available_height() / 5.0);
-        ui.horizontal(|ui| {
-            ui.add_space(margin);
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                self.no_bundle_text(ui);
-            });
-        });
-    }
-
-    pub(super) fn no_bundle_text(&mut self, ui: &mut egui::Ui) {
-        ui.heading("No game data yet");
-        ui.add_space(8.0);
-        ui.label(
-            "spyglass reads world generation data from your own copy of the game's server, one \
-             folder (a bundle) per game version. It can download the server from Mojang and \
-             extract a bundle for you. That needs Java.",
-        );
-        ui.add_space(12.0);
-        ui.label(style::strong("Where to keep game data"));
-        self.bundles_folder_choice(ui);
-        if let Err(e) = &self.bundles {
-            ui.colored_label(ui.visuals().error_fg_color, e);
-        }
-        ui.add_space(12.0);
-        ui.label(style::strong("Game version"));
-        self.extract_section(ui);
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            ui.weak("Or extract with the spyglass-extract command, then");
-            if ui.small_button("Look again").clicked() {
-                self.scan(ui.ctx());
-            }
-        });
-    }
 }
 
 /// A Minecraft world in a launcher's folder, as the world switcher lists it.

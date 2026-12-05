@@ -36,7 +36,7 @@ pub enum ExtractError {
     Datagen(DatagenError),
     /// Writing the bundle.
     #[error(transparent)]
-    Write(#[from] WriteError),
+    Write(WriteError),
     /// Creating the scratch directory.
     #[error("couldn't create a scratch directory: {0}")]
     Scratch(std::io::Error),
@@ -51,6 +51,15 @@ impl From<CacheError> for ExtractError {
         match err {
             CacheError::Stopped => ExtractError::Stopped,
             err => ExtractError::Cache(err),
+        }
+    }
+}
+
+impl From<WriteError> for ExtractError {
+    fn from(err: WriteError) -> Self {
+        match err {
+            WriteError::Stopped => ExtractError::Stopped,
+            err => ExtractError::Write(err),
         }
     }
 }
@@ -222,7 +231,6 @@ pub fn extract(
         &reports_dir,
         options.stop,
     )?;
-    // The last check: writing is quick, and its staging folder is removed if it fails.
     stopped()?;
 
     let dir = options.out.join(&server.version);
@@ -236,6 +244,7 @@ pub fn extract(
             kind: server.kind,
             jar_sha1: &server.download.sha1,
             java_version: &java.version,
+            stop: options.stop,
         },
         options.replace,
     )?;

@@ -435,11 +435,11 @@ impl App {
                             .color(style::FAINT),
                     );
                 });
-                style::hint(ui, "Shift-drag on the map to redraw it.");
+                style::help(ui, "Shift-drag on the map to redraw it.");
             }
-            (CountIn::Rectangle, _) => style::hint(ui, "Shift-drag on the map to draw it."),
+            (CountIn::Rectangle, _) => style::help(ui, "Shift-drag on the map to draw it."),
             (CountIn::VisibleMap, _) => {
-                style::hint(
+                style::help(
                     ui,
                     "What the map shows now. Shift-drag to count a rectangle.",
                 );
@@ -519,36 +519,49 @@ impl App {
             ui.checkbox(&mut self.area.slime, "Slime chunks");
         }
         ui.checkbox(&mut self.area.patches_on, "Largest patches of");
-        if self.area.patches_on {
-            ui.indent("area.patches", |ui| self.patch_chips(ui));
+        // The chosen biomes and + Biome show whether or not it's ticked: choosing one ticks it.
+        let chosen = self.area.patches.len();
+        ui.horizontal(|ui| {
+            ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+            ui.vertical(|ui| self.patch_chips(ui));
+        });
+        if self.area.patches.len() > chosen {
+            self.area.patches_on = true;
         }
 
-        ui.horizontal(|ui| {
-            ui.label("Detail");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                style::combo_box(
-                    ui,
-                    egui::ComboBox::from_id_salt("area.detail")
-                        .width(180.0)
-                        .selected_text(detail_text(self.area.step)),
-                    |ui| {
-                        ui.selectable_value(&mut self.area.step, None, "Automatic")
-                            .on_hover_text(
-                                "Every 16 blocks, or coarser until the area fits the limit",
-                            );
-                        for (step, _) in DETAILS {
-                            ui.selectable_value(
-                                &mut self.area.step,
-                                Some(step),
-                                detail_text(Some(step)),
-                            );
-                        }
-                    },
-                )
-                .response
-                .on_hover_text("How far apart the samples are: finer is slower");
-            });
-        });
+        ui.add_space(2.0);
+        // One row as tall as its select, the label centered on it.
+        let row = egui::vec2(ui.available_width(), style::COMPACT_HEIGHT);
+        ui.allocate_ui_with_layout(
+            row,
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label("Detail");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    style::compact_combo_box(
+                        ui,
+                        egui::ComboBox::from_id_salt("area.detail")
+                            .width(180.0)
+                            .selected_text(detail_text(self.area.step)),
+                        |ui| {
+                            ui.selectable_value(&mut self.area.step, None, "Automatic")
+                                .on_hover_text(
+                                    "Every 16 blocks, or coarser until the area fits the limit",
+                                );
+                            for (step, _) in DETAILS {
+                                ui.selectable_value(
+                                    &mut self.area.step,
+                                    Some(step),
+                                    detail_text(Some(step)),
+                                );
+                            }
+                        },
+                    )
+                    .response
+                    .on_hover_text("How far apart the samples are: finer is slower");
+                });
+            },
+        );
     }
 
     /// The icons of the first few structure families in `ids`, as the map draws them.

@@ -83,6 +83,8 @@ pub const QUERY_NUMBER: Color32 = Color32::from_rgb(0x7f, 0xd4, 0xc8);
 pub const CONTROL_HEIGHT: f32 = 32.0;
 /// A small control's height: a button in a row or a toast, a checkbox's row, a list row.
 pub const SMALL_HEIGHT: f32 = 26.0;
+/// A compact select's height, beside its label in a row.
+pub const COMPACT_HEIGHT: f32 = 28.0;
 /// A control's corners: buttons, text boxes, the command bar.
 pub const CONTROL_CORNER: CornerRadius = CornerRadius::same(8);
 /// A card's corners: floating over the map, or set in a panel or dialog.
@@ -495,8 +497,13 @@ pub fn heading(ui: &mut egui::Ui, text: &str) {
 pub fn hint(ui: &mut egui::Ui, text: &str) {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
-        ui.add(egui::Label::new(RichText::new(text).small().color(FAINT)).wrap());
+        help(ui, text);
     });
+}
+
+/// A line of help under a control that isn't a checkbox, on the control's own left edge.
+pub fn help(ui: &mut egui::Ui, text: &str) {
+    ui.add(egui::Label::new(RichText::new(text).small().color(FAINT)).wrap());
 }
 
 /// A single-line text box, padded as it is in a panel wherever it is. egui takes a text box's
@@ -717,6 +724,19 @@ fn styled_button(
         ButtonKind::Ghost => button.frame_when_inactive(false),
         ButtonKind::Secondary | ButtonKind::Danger => button,
     }
+}
+
+/// A select as tall as a compact row's (`COMPACT_HEIGHT`), for a setting beside its label.
+pub fn compact_combo_box<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    menu: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = COMPACT_HEIGHT;
+        combo.show_ui(ui, menu)
+    })
+    .inner
 }
 
 /// Shows `combo` a control's height, with `menu` in its list. egui sizes a combo box by its

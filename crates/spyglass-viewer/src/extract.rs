@@ -124,12 +124,18 @@ fn run(version: &str, out: PathBuf, mut step: impl FnMut(String)) -> Result<(), 
         java: None,
         out: &out,
         replace: false,
+        stop: None,
     };
     extract::extract(&options, |s| {
         step(match s {
             Step::Resolving(v) => format!("Looking up {v}"),
-            Step::Jar(v) => format!("Downloading the {v} server"),
             Step::Java(j) => format!("Found Java {}", j.version),
+            Step::Jar(server) => format!("Downloading the {} server", server.version),
+            Step::Downloading { received, size } => format!(
+                "Downloading the server: {} of {} MB",
+                received / 1_000_000,
+                size / 1_000_000
+            ),
             Step::Datagen => "Running the game's data generator (a minute or two)".to_string(),
             Step::Writing(_) => "Writing the bundle".to_string(),
         });

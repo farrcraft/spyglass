@@ -199,6 +199,7 @@ fn extract_bundle(version: &str) -> Result<String> {
         java: None,
         out: &out,
         replace: true,
+        stop: None,
     };
     let done = extract::extract(&options, |step| {
         if let Step::Writing(dir) = step {

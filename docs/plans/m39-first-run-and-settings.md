@@ -1,8 +1,8 @@
 # m39. First run and Settings
 
-- Status: Draft
+- Status: In progress
 - Milestone: [39. Viewer experience](../roadmap/39-viewer-experience.md)
-- Started: —
+- Started: 2026-12-04
 - Completed: —
 
 ## Goal
@@ -22,7 +22,7 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 
 ## Tasks
 
-- [ ] `spyglass-extract`: the Java lookup as a public function; a stop signal for an extraction, with cleanup.
+- [x] `spyglass-extract`: the Java lookup as a public function (`extract::readiness`); a stop signal for an extraction, with cleanup; download progress; Java found before the download.
 - [ ] The welcome card and its running state; villages on and a toast after.
 - [ ] The Settings dialog and its sections; removing a version; Stop.
 - [ ] "Get another version…" from the world switcher.
@@ -37,7 +37,9 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 
 ## Durable outputs
 
-- [ ] [data-sources.md](../specs/data-sources.md): extraction can be cancelled, and what it cleans up.
+- [x] [data-sources.md](../specs/data-sources.md): extraction can be cancelled, and what it cleans up.
 - [ ] [viewer-design.md](../specs/viewer-design.md): first run and Settings marked as built, and the spec Stable once every part is.
 
 ## Notes
+
+- The extraction now finds Java before it downloads the jar, so the running card's steps go Java, download, data generator, saving.

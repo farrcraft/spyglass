@@ -116,6 +116,17 @@ Only the flags that are true are written: `air` (`isAir`), `liquid`, `solid` (`i
 
 `cargo xtask java-report` rebuilds the class with a JDK 25's `javac --release 21`; `--check`, a commit hook, fails when the committed class isn't what the source compiles to, and skips on machines without a JDK 25.
 
+## An extraction's order, and stopping it
+
+`spyglass_extract::extract` resolves the version, finds its [Java runtime](#java-runtime), fetches the [server jar](#jar-cache) (reporting bytes as they arrive), unpacks it into a scratch directory, runs the [data generator](#data-generator) and the [block report](#block-report), and writes the bundle. Java is found before the jar is fetched, so a missing runtime costs no download. `extract::readiness` asks the same of a version without fetching the jar: its server download (with its size) and the runtime that would be used, or where one was looked for, so a front end can say what getting a version takes before it starts.
+
+An extraction may be given a stop signal (`spyglass_extract::stop::Stop`). It's checked between steps, after each 64 KiB of the download, and every 100 ms while Java runs, whose output goes to a file in its working directory rather than a pipe. When it's given, the extraction ends with `ExtractError::Stopped` and leaves nothing behind:
+
+- a download in progress is ended and its `.part` file removed;
+- a running Java process is killed and waited for;
+- the scratch directory is removed;
+- no version folder is written: the bundle is staged beside it and renamed into place only when complete ([bundle-format.md](bundle-format.md)), and the signal isn't checked after that.
+
 ## Licensing
 
 Mojang's data and code are never committed or redistributed. The extractor runs locally against a jar the user downloads themselves, the same approach Amidst used. Generated bundles go in `/bundles`, which is gitignored.

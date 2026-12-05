@@ -138,7 +138,8 @@ impl App {
                 }
                 _ => {
                     let toast = toast::Toast::failure(format!(
-                        "The save {name} isn't where it was; open it with Open save…."
+                        "The Minecraft world {name} isn't where it was; open it again from the world \
+                         switcher"
                     ));
                     let toast = match world.save_dir.as_deref() {
                         Some(dir) => toast.with_details(format!("It was at {dir}.")),
@@ -858,7 +859,9 @@ impl App {
                 self.export_data(ui.ctx(), &path, None);
             }
             let key = self.world_key.clone();
-            let why = key.is_none().then_some("Open a seed or a save first");
+            let why = key
+                .is_none()
+                .then_some("Open a seed or a Minecraft world first");
             if style::add_or(ui, why, egui::Button::new("Export this world…")).clicked()
                 && let Some(key) = key
                 && let Some(path) = rfd::FileDialog::new()

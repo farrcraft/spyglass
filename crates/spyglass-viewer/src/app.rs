@@ -856,7 +856,8 @@ impl App {
         }
         if let Some(result) = self.inspecting.as_ref().and_then(Pending::poll) {
             self.inspecting = None;
-            match result.unwrap_or_else(|()| Err("reading the save failed".to_string())) {
+            match result.unwrap_or_else(|()| Err("reading the Minecraft world failed".to_string()))
+            {
                 Ok((report, details)) => self.show_save(ctx, report, details),
                 Err(e) => {
                     let toast =

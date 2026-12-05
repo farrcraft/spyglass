@@ -241,7 +241,7 @@ impl Toasts {
                                 egui::Button::image(icons::tool(Tool::Close, 12.0, style::MUTED))
                                     .frame(false),
                             )
-                            .on_hover_text("Dismiss")
+                            .on_hover_text("Close")
                             .clicked();
                     });
                     if shown.open

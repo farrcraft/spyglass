@@ -853,7 +853,8 @@ fn biome_bars(ui: &mut egui::Ui, stats: &AreaStatistics, all: &mut bool) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(style::mono(share).color(style::MUTED))
                     .on_hover_text(format!(
-                        "{} samples, {tied} tied; one of the candidates in {}",
+                        "{} samples, {tied} of them tied with another biome; {} counting every \
+                         tie it's in",
                         style::thousands(b.samples),
                         style::thousands(b.possible)
                     ));

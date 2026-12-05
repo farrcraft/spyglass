@@ -232,6 +232,13 @@ impl App {
     /// The keyboard list, from the rail's Keys or `?`: each command in the table that has keys.
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
         let mut open = self.keys_open;
+        // Esc closes it, as it does Settings and the command bar, unless a text field has it.
+        if open
+            && ctx.memory(|m| m.focused().is_none())
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            open = false;
+        }
         egui::Window::new("Keyboard shortcuts")
             .open(&mut open)
             .collapsible(false)

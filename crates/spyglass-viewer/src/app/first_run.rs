@@ -199,10 +199,8 @@ impl App {
         let describe = |o: &Offer| {
             let kind = if Some(&o.id) == newest_release.as_ref() {
                 "latest release"
-            } else if o.release {
-                "release"
             } else {
-                "snapshot"
+                settings::kind_word(&o.id, o.release)
             };
             if o.checked {
                 format!("{} · {kind}", o.id)

@@ -100,7 +100,7 @@ impl App {
             .map(|found| found.iter().map(|b| b.version.clone()).collect())
             .unwrap_or_default();
         let label = |o: &Offer| {
-            let kind = if o.release { "release" } else { "snapshot" };
+            let kind = settings::kind_word(&o.id, o.release);
             if have.contains(&o.id) {
                 format!("{} · on this computer", o.id)
             } else if o.checked {

@@ -14,8 +14,9 @@ impl App {
         let [x, y, z] = c.position;
         let mut open = true;
         egui::Window::new(format!(
-            "{} at {x} {y} {z}",
-            spyglass::display_name(&c.holder)
+            "{} at {}",
+            spyglass::display_name(&c.holder),
+            status_bar::block_position(x, Some(y), z)
         ))
         .open(&mut open)
         .default_pos(self.window_spot())

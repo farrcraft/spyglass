@@ -67,14 +67,26 @@ impl Section {
     }
 }
 
-/// What a version's row calls its kind: Release, Pre-release or Snapshot. Bundles record only
-/// release or not; a pre-release or release candidate says so in its id (`26.4-pre-2`,
-/// `26.4-rc-1`).
+/// What a version's row calls its kind: Release, Pre-release or Snapshot.
 fn kind_name(version: &str, kind: spyglass::Kind) -> &'static str {
-    match kind {
-        spyglass::Kind::Release => "Release",
-        _ if version.contains("-pre") || version.contains("-rc") => "Pre-release",
+    match kind_word(version, kind == spyglass::Kind::Release) {
+        "release" => "Release",
+        "pre-release" => "Pre-release",
         _ => "Snapshot",
+    }
+}
+
+/// A version's kind in a sentence or a list of versions to get: release, pre-release or
+/// snapshot. Bundles and Mojang's list say only release or not (the list calls a pre-release a
+/// snapshot); a pre-release or release candidate says so in its id (`26.4-pre-2`,
+/// `26.4-rc-1`).
+pub(super) fn kind_word(version: &str, release: bool) -> &'static str {
+    if release {
+        "release"
+    } else if version.contains("-pre") || version.contains("-rc") {
+        "pre-release"
+    } else {
+        "snapshot"
     }
 }
 
@@ -551,5 +563,13 @@ mod tests {
             kind_name("26.4-snapshot-8", spyglass::Kind::Snapshot),
             "Snapshot"
         );
+    }
+
+    #[test]
+    fn versions_to_get_call_a_release_candidate_a_pre_release() {
+        assert_eq!(kind_word("26.4", true), "release");
+        assert_eq!(kind_word("26.4-rc-1", false), "pre-release");
+        assert_eq!(kind_word("26.4-pre-2", false), "pre-release");
+        assert_eq!(kind_word("26.4-snapshot-9", false), "snapshot");
     }
 }

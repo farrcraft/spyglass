@@ -242,7 +242,7 @@ impl App {
             save.reading = None;
             save.read = Some(
                 result
-                    .unwrap_or_else(|()| Err("reading the save's portals failed".into()))
+                    .unwrap_or_else(|()| Err("reading the world's portals failed".into()))
                     .map(Arc::new),
             );
             self.portals.links = None;
@@ -267,7 +267,10 @@ impl App {
                 };
                 let [r, g, b] = marker.colour;
                 let name = if marker.name.is_empty() {
-                    format!("the portal marker at {} {}", marker.x, marker.z)
+                    format!(
+                        "the portal marker at {}",
+                        status_bar::block_position(marker.x, None, marker.z)
+                    )
                 } else {
                     marker.name.clone()
                 };
@@ -303,7 +306,11 @@ impl App {
                 let [x, y, z] = portal.corner();
                 groups.push(Group {
                     what: PortalRef::Save(i),
-                    name: format!("save portal #{} at {x} {y} {z}", i + 1),
+                    name: format!(
+                        "portal #{} in your world at {}",
+                        i + 1,
+                        status_bar::block_position(x, Some(y), z)
+                    ),
                     dimension: portal.dimension,
                     pieces: portal.pieces.clone(),
                     colour: if flags.is_empty() {
@@ -668,9 +675,17 @@ impl App {
                 ui.set_width(360.0);
                 ui.horizontal(|ui| {
                     ui.label(style::strong(format!("Link area for {}", group.name)));
-                    if ui.small_button("Hide").clicked() {
-                        clear = true;
-                    }
+                    clear = ui
+                        .add(
+                            egui::Button::image(icons::tool(
+                                icons::Tool::Close,
+                                12.0,
+                                style::MUTED,
+                            ))
+                            .frame_when_inactive(false),
+                        )
+                        .on_hover_text("Close the card and its link area on the map")
+                        .clicked();
                 });
                 if !leads_here {
                     ui.label(format!(

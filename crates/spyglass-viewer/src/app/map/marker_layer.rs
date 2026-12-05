@@ -446,7 +446,9 @@ pub(in crate::app) fn describe(
         }
         Picked::Match(m) => {
             ui.label(style::strong(&m.what));
-            ui.label(style::mono(format!("{}, {}", m.at[0], m.at[1])));
+            ui.label(style::mono(status_bar::block_position(
+                m.at[0], None, m.at[1],
+            )));
             ui.label(egui::RichText::new(&m.constraint).color(style::MUTED));
             Certainty::of(m.certain).show(ui);
         }
@@ -456,7 +458,7 @@ pub(in crate::app) fn describe(
             } else {
                 ui.label(style::strong(&m.name));
             }
-            ui.label(style::mono(format!("{}, {}", m.x, m.z)));
+            ui.label(style::mono(status_bar::block_position(m.x, None, m.z)));
             ui.label(egui::RichText::new("Click to edit").color(style::MUTED));
         }
     }
@@ -478,8 +480,10 @@ pub(super) fn describe_structure(ui: &mut egui::Ui, icons: &Chosen<'_>, start: &
         ui.label(style::strong(names.join(" or ")));
     });
     ui.label(style::mono(format!(
-        "{x}, {z} · chunk {}, {}",
-        start.chunk[0], start.chunk[1]
+        "{} · chunk {}, {}",
+        status_bar::block_position(x, None, z),
+        start.chunk[0],
+        start.chunk[1]
     )));
     ui.label(egui::RichText::new(&start.set).color(style::MUTED));
     let certainty = Certainty::found(start.from_save, start.certain);
@@ -487,7 +491,7 @@ pub(super) fn describe_structure(ui: &mut egui::Ui, icons: &Chosen<'_>, start: &
     if certainty == Certainty::Likely {
         ui.label(
             egui::RichText::new(
-                "Whether it generates depends on terrain (unless confirmed), a tied biome or a \
+                "Whether it generates depends on terrain (unless checked with terrain), a tied biome or a \
                  platform-dependent ring position.",
             )
             .color(style::MUTED),
@@ -504,7 +508,10 @@ pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
          chunks around it, decided by generated blocks."
     ));
     if let Some([x, _, z]) = origin.position {
-        ui.label(format!("Best climate at {x}, {z}."));
+        ui.label(format!(
+            "Best climate at {}.",
+            status_bar::block_position(x, None, z)
+        ));
     }
     if origin.platform_dependent {
         ui.label("This answer can differ between platforms the game runs on.");
@@ -536,7 +543,7 @@ pub(super) fn describe_feature(ui: &mut egui::Ui, icons: &Chosen<'_>, f: &FoundF
         ui.label(egui::RichText::new(reason).color(style::MUTED));
     }
     ui.label(
-        egui::RichText::new("For the chunk decorated before its neighbours.").color(style::MUTED),
+        egui::RichText::new("For the chunk decorated before its neighbors.").color(style::MUTED),
     );
 }
 

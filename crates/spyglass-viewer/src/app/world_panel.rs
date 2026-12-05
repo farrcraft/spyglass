@@ -378,7 +378,7 @@ impl App {
             style::hint(
                 ui,
                 &format!(
-                    "What the map has taken from the save in {}:",
+                    "What the map has taken from the world in {}:",
                     dimension.name()
                 ),
             );
@@ -386,11 +386,11 @@ impl App {
                 (usage.chunks_read, "chunks read"),
                 (
                     usage.starts_from_save,
-                    "structure starts answered from the save",
+                    "structure starts answered from the world",
                 ),
                 (
                     usage.chunks_without_starts,
-                    "chunks the save says have no start",
+                    "chunks the world says have no start",
                 ),
                 (usage.unopened, "containers unopened"),
                 (usage.opened, "containers opened"),
@@ -798,7 +798,7 @@ fn holdings_lines(ui: &mut egui::Ui, holdings: &SaveHoldings) {
         names.join(", ")
     };
     for (list, what) in [
-        (&holdings.starts, "structure starts from the save"),
+        (&holdings.starts, "structure starts from the world"),
         (
             &holdings.dropped_starts,
             "starts dropped, naming no structure the game data has",

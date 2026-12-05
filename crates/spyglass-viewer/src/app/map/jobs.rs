@@ -195,6 +195,7 @@ impl App {
         let style = self.style();
         let mut made = 0;
         let (mut covered, mut detailed) = (0, 0);
+        self.centre_tile = None;
         for &tile in tiles {
             let at = view.tile_offset(tile);
             let tile_rect =
@@ -202,6 +203,9 @@ impl App {
             if let Some(texture) = self.texture(ui.ctx(), world, frame.key(tile), &style, &mut made)
             {
                 painter.image(texture, tile_rect, full_uv(), Color32::WHITE);
+                if tile_rect.contains(centre) {
+                    self.centre_tile = Some(texture);
+                }
                 covered += 1;
                 detailed += 1;
                 continue;

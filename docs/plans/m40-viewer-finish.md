@@ -93,7 +93,7 @@ Line numbers are as of 83b9db5.
 - [ ] P10: Area's hint, Detail row and biome chips.
 - [ ] P11: World's header line, the height card in the End, the player marker and Generated legend.
 - [x] P12: Game versions' warning made calm.
-- [ ] P13: Appearance's radio, strips over a drawn map tile, headings and link.
+- [x] P13: Appearance's radio, strips over a drawn map tile, headings and link.
 - [x] P14: first run's "Saved next to spyglass".
 - [x] B1: the Keyboard sheet closes when anything else opens, and on Esc.
 - [x] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: P13 done. The strips use the tile at the view's center as last drawn at its own scale, a band from its middle so it isn't stretched; with none drawn yet they keep the dark bar.
 - 2026-12-05: M1, P7, P8, P12 done; P9's keycap done (the pinned card still to compare). P14 needed no change: the code already says "next to spyglass" for the default folder and "in your user folder" for that one, with the path on hover; the capture's "in empty" was a test folder named `empty`. Buttons can carry a keycap (`StyledButton::keycap`, a custom atom painted with the keycap's painter). The running badge is a disc where a count's pill goes, the spinner inside it. The unchecked-version note in Settings is an "i" beside Get it; first run keeps its short line.
 - 2026-12-05: B1 done. The sheet notes what was open around it when it opened (the panel, Settings, the switcher, the command bar, any menu or popover, the world) and closes when any of that changes; Esc already closed it. Seen closing when the switcher opened.
 - 2026-12-05: B2 done. The table's rows hold the key ("K") and whether it's pressed with the command modifier; `Spec::keys` names it with egui's `ModifierNames` for the platform (`cfg!(target_os = "macos")`), so the bar, the list, the right-click menu, the Keyboard sheet, tooltips and first run all say ⌘K on macOS. The query editor's Ctrl+Space turned out to be `Modifiers::COMMAND` too, so it's Cmd+Space on a Mac, not Ctrl as the plan guessed; the guide says so. Not checked on a Mac: none here; the label test covers both platforms.

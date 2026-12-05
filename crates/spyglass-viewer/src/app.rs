@@ -357,6 +357,9 @@ pub struct App {
     pool: Pool,
     /// Biome tiles and their textures.
     cache: Cache<TileKey, Entry>,
+    /// The texture of the tile at the view's center, drawn at its own scale, last frame: the
+    /// map behind Appearance's icon strips.
+    centre_tile: Option<egui::TextureId>,
     /// Each tile's structure starts.
     markers: Cache<MarkerKey, Result<Vec<StructureStart>, String>>,
     /// Each tile's features, up close.
@@ -589,6 +592,7 @@ impl App {
             next_id: 0,
             pool: Pool::new(move || repaint.request_repaint()),
             cache: Cache::new(CACHE_TILES),
+            centre_tile: None,
             markers: Cache::new(CACHE_MARKERS),
             feature_markers: Cache::new(CACHE_MARKERS),
             loot_markers: Cache::new(CACHE_MARKERS),

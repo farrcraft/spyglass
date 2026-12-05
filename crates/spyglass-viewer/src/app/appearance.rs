@@ -8,14 +8,28 @@ use crate::map_icons::{self, Choice, Chosen, IconSize, Marks};
 impl App {
     /// The Appearance section of Settings.
     pub(super) fn appearance_section(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            egui::RichText::new(
-                "How structures look on the map, in lists and in the legend. Images you export \
-                 keep their own markers.",
+        ui.horizontal(|ui| {
+            ui.label(style::label("Map icons"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.hyperlink_to(
+                    egui::RichText::new("Make your own icon set").small(),
+                    ICON_SETS_GUIDE,
+                );
+            });
+        });
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    "How structures look on the map, in lists and in the legend. Images you \
+                     export keep their own markers.",
+                )
+                .small()
+                .color(style::FAINT),
             )
-            .color(style::MUTED),
+            .wrap(),
         );
         ui.add_space(4.0);
+        let map = self.centre_tile;
         // Every structure of the version shown, each with its set, to say what a set covers: a
         // world lists every dimension's.
         let structures: Vec<(&str, &str)> = self
@@ -34,6 +48,7 @@ impl App {
             if set_card(
                 ui,
                 icons.chosen(&choice),
+                map,
                 &choice,
                 *current == choice,
                 (name, about),
@@ -97,44 +112,54 @@ impl App {
         }
 
         ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(
-                "Add a set by putting its folder in your icon sets folder, then Reload. Sets can \
-                 cover data-pack and mod structures too.",
-            )
-            .color(style::MUTED),
-        );
-        ui.horizontal(|ui| {
-            let dir = self.icons.dir().map(Path::to_path_buf);
-            let why = dir.is_none().then_some("There's no folder for user data");
-            if style::add_or(
-                ui,
-                why,
-                style::button("Open icon sets folder", style::ButtonKind::Secondary),
-            )
-            .clicked()
-                && let Some(dir) = dir
-            {
-                let opened = std::fs::create_dir_all(&dir)
-                    .map_err(|e| format!("couldn't make {}: {e}", dir.display()))
-                    .and_then(|()| crate::reveal::open_folder(&dir));
-                if let Err(e) = opened {
-                    self.toast(ui.ctx(), toast::Toast::failure(e));
-                }
-            }
-            if ui
-                .add(style::button("Reload", style::ButtonKind::Secondary))
-                .clicked()
-            {
-                self.icons.reload();
-                let count = self.icons.folder_sets.len();
-                let plural = if count == 1 { "" } else { "s" };
-                self.toast(
-                    ui.ctx(),
-                    toast::Toast::done(format!("{count} icon set{plural} in the folder")),
+        let dir = self.icons.dir().map(Path::to_path_buf);
+        let (open, reload) = dashed_card(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.label(style::strong("Add an icon set"));
+                ui.label(
+                    egui::RichText::new(
+                        "Put a set's folder in your icon sets folder, then reload. Sets can \
+                         cover data-pack and mod structures too.",
+                    )
+                    .small()
+                    .color(style::FAINT),
                 );
-            }
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                // Centered under the text: the two buttons are about this wide.
+                ui.add_space(((ui.available_width() - ADD_BUTTONS_WIDTH) / 2.0).max(0.0));
+                let why = dir.is_none().then_some("There's no folder for user data");
+                let open = style::add_or(
+                    ui,
+                    why,
+                    style::small_button("Open icon sets folder", style::ButtonKind::Secondary),
+                )
+                .clicked();
+                let reload = ui
+                    .add(style::small_button("Reload", style::ButtonKind::Ghost))
+                    .clicked();
+                (open, reload)
+            })
+            .inner
         });
+        if open && let Some(dir) = dir {
+            let opened = std::fs::create_dir_all(&dir)
+                .map_err(|e| format!("couldn't make {}: {e}", dir.display()))
+                .and_then(|()| crate::reveal::open_folder(&dir));
+            if let Err(e) = opened {
+                self.toast(ui.ctx(), toast::Toast::failure(e));
+            }
+        }
+        if reload {
+            self.icons.reload();
+            let count = self.icons.folder_sets.len();
+            let plural = if count == 1 { "" } else { "s" };
+            self.toast(
+                ui.ctx(),
+                toast::Toast::done(format!("{count} icon set{plural} in the folder")),
+            );
+        }
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -155,6 +180,7 @@ impl App {
 fn set_card(
     ui: &mut egui::Ui,
     icons: Chosen<'_>,
+    map: Option<egui::TextureId>,
     choice: &Choice,
     chosen: bool,
     (name, about): (&str, &str),
@@ -171,16 +197,23 @@ fn set_card(
         .inner_margin(egui::Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            preview(ui, icons);
+            preview(ui, icons, map);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let mut on = chosen;
-                ui.radio_value(&mut on, true, style::strong(name));
+                radio(ui, chosen);
+                ui.label(style::strong(name));
                 if name == "Pixel" {
-                    ui.label(egui::RichText::new("Default").small().color(style::ACCENT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        style::pill(ui, "Default", style::ACCENT);
+                    });
                 }
             });
-            ui.label(egui::RichText::new(about).small().color(style::MUTED));
+            ui.horizontal(|ui| {
+                ui.add_space(RADIO + ui.spacing().item_spacing.x);
+                ui.add(
+                    egui::Label::new(egui::RichText::new(about).small().color(style::MUTED)).wrap(),
+                );
+            });
         });
     let response = ui.interact(
         frame.response.rect,
@@ -203,12 +236,68 @@ fn unreadable_card(ui: &mut egui::Ui, folder: &str, why: &str) {
         });
 }
 
-/// A strip of a few families' icons from `icons`, at ×2 as on the map.
-fn preview(ui: &mut egui::Ui, icons: Chosen<'_>) {
-    egui::Frame::new()
-        .fill(style::GROUND)
+/// The guide's page on making an icon set.
+const ICON_SETS_GUIDE: &str = "https://farrcraft.github.io/spyglass/icon-sets.html";
+
+/// A radio's size.
+const RADIO: f32 = 16.0;
+
+/// A set card's radio: a ring, amber with an amber dot when `on`.
+fn radio(ui: &mut egui::Ui, on: bool) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(RADIO, RADIO), Sense::hover());
+    let painter = ui.painter();
+    let ring = if on { style::ACCENT } else { style::BORDER };
+    painter.circle_stroke(
+        rect.center(),
+        RADIO / 2.0 - 0.75,
+        egui::Stroke::new(1.5, ring),
+    );
+    if on {
+        painter.circle_filled(rect.center(), 4.0, style::ACCENT);
+    }
+}
+
+/// About how wide the Add card's two buttons are together, to center them.
+const ADD_BUTTONS_WIDTH: f32 = 220.0;
+
+/// A card drawn with a dashed line and no fill: room for something to be added. Returns what
+/// `add` does.
+fn dashed_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let shown = egui::Frame::new()
+        .inner_margin(egui::Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        });
+    let rect = shown.response.rect;
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+        rect.left_top(),
+    ];
+    ui.painter().extend(egui::Shape::dashed_line(
+        &corners,
+        egui::Stroke::new(1.0, style::BORDER),
+        5.0,
+        4.0,
+    ));
+    shown.inner
+}
+
+/// A strip of a few families' icons from `icons`, at ×2 as on the map, over a slice of `map`,
+/// a tile the map has drawn, when there is one: they're seen as they'll be.
+fn preview(ui: &mut egui::Ui, icons: Chosen<'_>, map: Option<egui::TextureId>) {
+    // The map goes under the icons, once the strip's size is known.
+    let under = ui.painter().add(egui::Shape::Noop);
+    let mut frame = egui::Frame::new()
         .corner_radius(style::INNER_CORNER)
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::symmetric(8, 16));
+    if map.is_none() {
+        frame = frame.fill(style::GROUND);
+    }
+    let strip = frame
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -226,5 +315,19 @@ fn preview(ui: &mut egui::Ui, icons: Chosen<'_>) {
                     );
                 }
             });
-        });
+        })
+        .response
+        .rect;
+    if let Some(map) = map {
+        // A band across the tile's middle, as wide as the tile and as tall as the strip is for
+        // its width, so the map isn't stretched.
+        let tall = (strip.height() / strip.width()).min(1.0);
+        let uv = Rect::from_min_size(egui::pos2(0.0, 0.5 - tall / 2.0), egui::vec2(1.0, tall));
+        let mut image = egui::epaint::RectShape::filled(strip, style::INNER_CORNER, Color32::WHITE);
+        image.brush = Some(Arc::new(egui::epaint::Brush {
+            fill_texture_id: map,
+            uv,
+        }));
+        ui.painter().set(under, image);
+    }
 }

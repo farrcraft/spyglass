@@ -850,7 +850,9 @@ impl App {
                 });
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Export all…").clicked()
+            if ui
+                .add(style::button("Export all…", style::ButtonKind::Secondary))
+                .clicked()
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("spyglass data", &["json"])
                     .set_file_name("spyglass-data.json")
@@ -862,7 +864,12 @@ impl App {
             let why = key
                 .is_none()
                 .then_some("Open a seed or a Minecraft world first");
-            if style::add_or(ui, why, egui::Button::new("Export this world…")).clicked()
+            if style::add_or(
+                ui,
+                why,
+                style::button("Export this world…", style::ButtonKind::Secondary),
+            )
+            .clicked()
                 && let Some(key) = key
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("spyglass data", &["json"])
@@ -874,9 +881,13 @@ impl App {
             let why = self.store.read_only.then_some(
                 "Not saving changes: the file was written by a newer spyglass, or couldn't be read",
             );
-            if style::add_or(ui, why, egui::Button::new("Import…"))
-                .on_hover_text("Merge a file exported from spyglass into yours")
-                .clicked()
+            if style::add_or(
+                ui,
+                why,
+                style::button("Import…", style::ButtonKind::Secondary),
+            )
+            .on_hover_text("Merge a file exported from spyglass into yours")
+            .clicked()
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("spyglass data", &["json"])
                     .pick_file()

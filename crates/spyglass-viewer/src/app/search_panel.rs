@@ -154,8 +154,7 @@ impl App {
         } else {
             "Search seeds"
         };
-        let button = style::button(label, ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
+        let button = style::button(label, ButtonKind::Primary).full_width();
         let mut start = None;
         if style::add_or(ui, why.as_deref(), button).clicked()
             && let (Some(Ok(query)), Ok(options)) = (parsed.as_ref(), &options)
@@ -465,14 +464,18 @@ impl App {
         ui.horizontal(|ui| {
             style::heading(ui, "Query");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("Examples  ▾", |ui| {
-                    for (name, example) in PRESETS {
-                        if ui.button(*name).clicked() {
-                            self.settings.search.find = (*example).to_string();
-                            ui.close();
+                style::menu_button(
+                    ui,
+                    style::small_button("Examples  ▾", ButtonKind::Ghost),
+                    |ui| {
+                        for (name, example) in PRESETS {
+                            if ui.button(*name).clicked() {
+                                self.settings.search.find = (*example).to_string();
+                                ui.close();
+                            }
                         }
-                    }
-                })
+                    },
+                )
                 .response
                 .on_hover_text("Ready-made queries to start from");
             });
@@ -516,8 +519,7 @@ impl App {
             None
         };
         ui.add_space(8.0);
-        let button = style::button("Find", ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
+        let button = style::button("Find", ButtonKind::Primary).full_width();
         if style::add_or(ui, why, button).clicked()
             && let (Some(query), Some((seed, shown_in))) = (query, shown)
         {

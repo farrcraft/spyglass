@@ -75,7 +75,10 @@ impl App {
             }
             Some(Err(e)) => {
                 ui.colored_label(ui.visuals().error_fg_color, e);
-                if ui.button("Try again").clicked() {
+                if ui
+                    .add(style::button("Try again", style::ButtonKind::Secondary))
+                    .clicked()
+                {
                     self.offers = None;
                 }
             }
@@ -87,7 +90,12 @@ impl App {
         }
         if self.offer_user_folder
             && let Some(user) = spyglass::user_bundles_dir()
-            && ui.button("Use your user folder instead").clicked()
+            && ui
+                .add(style::button(
+                    "Use your user folder instead",
+                    style::ButtonKind::Secondary,
+                ))
+                .clicked()
         {
             self.set_bundles(ui.ctx(), user);
         }

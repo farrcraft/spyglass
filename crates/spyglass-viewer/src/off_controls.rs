@@ -27,15 +27,17 @@ struct OffControl {
     reason: String,
 }
 
-/// The viewer's Rust sources, but this file, which names the calls it looks for.
-fn sources() -> Vec<(PathBuf, String)> {
+/// The viewer's Rust sources, but the checks on them, which name the calls they look for.
+pub(crate) fn sources() -> Vec<(PathBuf, String)> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 walk(&path, out);
             } else if path.extension().is_some_and(|e| e == "rs")
-                && path.file_name().is_some_and(|n| n != "off_controls.rs")
+                && path
+                    .file_name()
+                    .is_some_and(|n| n != "off_controls.rs" && n != "plain_buttons.rs")
             {
                 out.push(path);
             }

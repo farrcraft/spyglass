@@ -35,8 +35,7 @@ impl App {
 
         let running = self.locating.is_some();
         let why = self.why_not_find(world);
-        let button = style::button("Find nearest", ButtonKind::Primary)
-            .min_size(egui::vec2(ui.available_width(), style::CONTROL_HEIGHT));
+        let button = style::button("Find nearest", ButtonKind::Primary).full_width();
         if style::add_or(ui, why.as_deref(), button).clicked()
             && let Some(target) = self.nearest.target.clone()
         {

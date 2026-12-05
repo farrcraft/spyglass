@@ -107,7 +107,12 @@ impl App {
         ui.horizontal(|ui| {
             let dir = self.icons.dir().map(Path::to_path_buf);
             let why = dir.is_none().then_some("There's no folder for user data");
-            if style::add_or(ui, why, egui::Button::new("Open icon sets folder")).clicked()
+            if style::add_or(
+                ui,
+                why,
+                style::button("Open icon sets folder", style::ButtonKind::Secondary),
+            )
+            .clicked()
                 && let Some(dir) = dir
             {
                 let opened = std::fs::create_dir_all(&dir)
@@ -117,7 +122,10 @@ impl App {
                     self.toast(ui.ctx(), toast::Toast::failure(e));
                 }
             }
-            if ui.button("Reload").clicked() {
+            if ui
+                .add(style::button("Reload", style::ButtonKind::Secondary))
+                .clicked()
+            {
                 self.icons.reload();
                 let count = self.icons.folder_sets.len();
                 let plural = if count == 1 { "" } else { "s" };

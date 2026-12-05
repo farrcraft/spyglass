@@ -104,11 +104,11 @@ impl App {
     /// Share: the view link, the image of the view, and the command that draws it. An item
     /// that can't run says why.
     fn share_menu(&mut self, ui: &mut egui::Ui) {
-        let button = ui.add(
-            egui::Button::image_and_text(icons::tool(Tool::Share, 15.0, style::MUTED), "Share")
-                .frame_when_inactive(false)
-                .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT)),
-        );
+        let button = ui.add(style::icon_text_button(
+            Tool::Share,
+            "Share",
+            style::ButtonKind::Ghost,
+        ));
         let export = self.export();
         let mut copy_link = false;
         let mut save_image = false;

@@ -51,14 +51,11 @@ impl App {
             let job = self.area_job();
             let why = job.as_ref().err().map(String::as_str);
             let copy = style::enabled_or(ui, why, |ui| {
-                ui.add(
-                    egui::Button::image_and_text(
-                        icons::tool(Tool::Copy, 12.0, style::TEXT),
-                        "Command",
-                    )
-                    .small()
-                    .min_size(egui::vec2(0.0, style::SMALL_HEIGHT)),
-                )
+                ui.add(style::small_icon_text_button(
+                    Tool::Copy,
+                    "Command",
+                    style::ButtonKind::Secondary,
+                ))
                 .on_hover_text("Copy the spyglass stats command that gives the same numbers")
             });
             if copy.clicked() {
@@ -88,14 +85,11 @@ impl App {
                 .is_none()
                 .then_some("Open a seed or a Minecraft world first");
             let add = style::enabled_or(ui, why, |ui| {
-                ui.add(
-                    egui::Button::image_and_text(
-                        icons::tool(Tool::Plus, 12.0, style::TEXT),
-                        "Marker",
-                    )
-                    .small()
-                    .min_size(egui::vec2(0.0, style::SMALL_HEIGHT)),
-                )
+                ui.add(style::small_icon_text_button(
+                    Tool::Plus,
+                    "Marker",
+                    style::ButtonKind::Secondary,
+                ))
                 .on_hover_text("Add a marker at the map's center, or press M over the map")
             });
             if add.clicked() {
@@ -124,7 +118,7 @@ impl App {
             (View::InThisSeed, "In this seed"),
             (View::Seeds, "Seeds"),
         ];
-        if let Some(picked) = style::segmented(ui, current, &choices) {
+        if let Some(picked) = style::segmented_full(ui, current, &choices) {
             self.settings.panel.nearest = picked == View::Nearest;
             match picked {
                 View::Nearest => {}

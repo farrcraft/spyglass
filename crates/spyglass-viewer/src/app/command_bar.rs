@@ -172,7 +172,7 @@ impl App {
                         if !focused {
                             style::kbd(ui, "Ctrl K");
                         }
-                        self.command_text(ui, id);
+                        self.command_text(ui, id, false);
                     });
                 });
             });
@@ -194,16 +194,17 @@ impl App {
             .open(self.bar.open)
             .show(|ui| {
                 ui.set_width(260.0);
-                self.command_text(ui, egui::Id::unique("command bar"));
+                self.command_text(ui, egui::Id::unique("command bar"), true);
             });
         if let Some(shown) = shown {
             self.bar.field = Some(shown.response.rect);
         }
     }
 
-    /// The command bar's text. Enter runs the row chosen, Esc closes, and the arrows choose
-    /// (consumed before the field sees them).
-    fn command_text(&mut self, ui: &mut egui::Ui, id: egui::Id) {
+    /// The command bar's text, in a text box's frame when `framed` (in the popover) or in the
+    /// bar's own. Either way it's centered on the field's height, as the icon is. Enter runs
+    /// the row chosen, Esc closes, and the arrows choose (consumed before the field sees them).
+    fn command_text(&mut self, ui: &mut egui::Ui, id: egui::Id, framed: bool) {
         let focused = ui.memory(|m| m.has_focus(id));
         if focused && self.bar.open {
             ui.input_mut(|i| {
@@ -225,13 +226,19 @@ impl App {
             None if self.bar.to_go => "Go to x z  or  x y z".to_string(),
             None => "Find, go to x z, or run a command".to_string(),
         };
-        let edit = ui.add(
-            egui::TextEdit::singleline(&mut self.bar.text)
-                .id(id)
-                .hint_text(hint)
-                .frame(egui::Frame::NONE)
-                .desired_width(ui.available_width()),
-        );
+        let edit = style::text_box(&mut self.bar.text)
+            .id(id)
+            .hint_text(hint)
+            .desired_width(ui.available_width());
+        let edit = if framed {
+            edit
+        } else {
+            // The bar's frame is the field's; the text needs no room of its own above or below.
+            edit.frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT))
+        };
+        let edit = ui.add(edit);
         if std::mem::take(&mut self.bar.focus) {
             edit.request_focus();
         }
@@ -380,7 +387,7 @@ impl App {
             ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), Sense::click());
         if chosen {
             ui.painter()
-                .rect_filled(rect, style::INNER_CORNER, style::ACCENT_SOFT);
+                .rect_filled(rect, style::INNER_CORNER, style::RAISED);
         }
         let mut row = ui.new_child(
             egui::UiBuilder::new()

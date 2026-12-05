@@ -273,15 +273,7 @@ impl App {
                 ui.add_sized([COUNT_WIDTH, 18.0], egui::Label::new(count))
                     .on_hover_text("Starts in view");
                 if ids.len() > 1 {
-                    toggle_open = ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(kinds_label(on, ids.len(), open))
-                                    .small()
-                                    .color(style::ACCENT),
-                            )
-                            .frame(false),
-                        )
+                    toggle_open = style::pill_button(ui, kinds_label(on, ids.len(), open))
                         .on_hover_text("Choose among its kinds")
                         .clicked();
                 }
@@ -373,34 +365,38 @@ impl App {
             }
             let mut biomes: Vec<&str> = world.biomes().iter().map(String::as_str).collect();
             biomes.sort_unstable();
-            ui.menu_button("+ Highlight a biome", |ui| {
-                ui.add(
-                    style::text_box(&mut self.biome_filter)
-                        .hint_text("Filter biomes")
-                        .desired_width(200.0),
-                )
-                .request_focus();
-                let needle = self.biome_filter.to_lowercase();
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        for id in biomes {
-                            let name = spyglass::display_name(id);
-                            if !name.to_lowercase().contains(&needle) && !id.contains(&needle) {
-                                continue;
-                            }
-                            let mut on = self.settings.highlight.iter().any(|h| h == id);
-                            if style::menu_checkbox(ui, &mut on, name).changed() {
-                                if on {
-                                    self.settings.highlight.push(id.to_string());
-                                    self.settings.highlight.sort();
-                                } else {
-                                    self.settings.highlight.retain(|h| h != id);
+            style::menu_button(
+                ui,
+                style::small_button("+ Highlight a biome", style::ButtonKind::Secondary),
+                |ui| {
+                    ui.add(
+                        style::text_box(&mut self.biome_filter)
+                            .hint_text("Filter biomes")
+                            .desired_width(200.0),
+                    )
+                    .request_focus();
+                    let needle = self.biome_filter.to_lowercase();
+                    egui::ScrollArea::vertical()
+                        .max_height(320.0)
+                        .show(ui, |ui| {
+                            for id in biomes {
+                                let name = spyglass::display_name(id);
+                                if !name.to_lowercase().contains(&needle) && !id.contains(&needle) {
+                                    continue;
+                                }
+                                let mut on = self.settings.highlight.iter().any(|h| h == id);
+                                if style::menu_checkbox(ui, &mut on, name).changed() {
+                                    if on {
+                                        self.settings.highlight.push(id.to_string());
+                                        self.settings.highlight.sort();
+                                    } else {
+                                        self.settings.highlight.retain(|h| h != id);
+                                    }
                                 }
                             }
-                        }
-                    });
-            });
+                        });
+                },
+            );
         });
         if let Some(id) = remove {
             self.settings.highlight.retain(|h| *h != id);

@@ -190,11 +190,11 @@ impl App {
             });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let open_folder = egui::Button::image_and_text(
-                icons::tool(Tool::Folder, 13.0, style::MUTED),
+            let open_folder = style::small_icon_text_button(
+                Tool::Folder,
                 "Open a world folder…",
-            )
-            .small();
+                style::ButtonKind::Secondary,
+            );
             if ui.add(open_folder).clicked() {
                 ui.close();
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
@@ -240,11 +240,8 @@ impl App {
             });
             ui.vertical(|ui| {
                 ui.label(" ");
-                let random = egui::Button::image_and_text(
-                    icons::tool(Tool::Random, 15.0, style::MUTED),
-                    "Random",
-                )
-                .min_size(egui::vec2(0.0, style::CONTROL_HEIGHT));
+                let random =
+                    style::icon_text_button(Tool::Random, "Random", style::ButtonKind::Secondary);
                 if ui.add(random).on_hover_text("Show a random seed").clicked() {
                     let seed = std::collections::hash_map::RandomState::new()
                         .build_hasher()

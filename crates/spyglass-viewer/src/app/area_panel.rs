@@ -360,10 +360,7 @@ impl App {
             job.as_ref().err().map(String::as_str)
         };
         let count = style::enabled_or(ui, why, |ui| {
-            ui.add_sized(
-                [ui.available_width(), style::CONTROL_HEIGHT],
-                style::button("Count", style::ButtonKind::Primary),
-            )
+            ui.add(style::button("Count", style::ButtonKind::Primary).full_width())
         });
         if count.clicked()
             && let Ok(job) = &job
@@ -411,7 +408,7 @@ impl App {
     /// **Count in**: the visible map or the rectangle, and the rectangle's corners and size.
     fn count_in(&mut self, ui: &mut egui::Ui) {
         ui.label(style::label("Count in"));
-        if let Some(picked) = style::segmented(
+        if let Some(picked) = style::segmented_full(
             ui,
             self.area.count_in,
             &[
@@ -467,7 +464,7 @@ impl App {
             .map_or(0, |o| o.hits.len());
         let pinned = format!("Pinned · {pinned}");
         let results = format!("Results · {results}");
-        if let Some(picked) = style::segmented(
+        if let Some(picked) = style::segmented_full(
             ui,
             self.area.seeds,
             &[
@@ -623,69 +620,73 @@ impl App {
         };
         let tags = self.completer.biome_tags(ui.ctx(), game).to_vec();
         let mut picked = None;
-        ui.menu_button("+ Biome", |ui| {
-            let filter = ui.add(
-                style::text_box(&mut self.area.patch_filter)
-                    .hint_text("Name, id or #tag")
-                    .desired_width(240.0),
-            );
-            filter.request_focus();
-            let typed = self.area.patch_filter.trim().to_lowercase();
-            let fits = |name: &str, id: &str| {
-                typed.is_empty()
-                    || name.to_lowercase().contains(&typed)
-                    || id.contains(typed.trim_start_matches('#'))
-            };
-            let mut biomes: Vec<String> = world.biomes().to_vec();
-            biomes.sort_unstable_by_key(|id| spyglass::display_name(id));
-            let choices: Vec<(&str, String)> = biomes
-                .into_iter()
-                .filter(|id| !typed.starts_with('#') && fits(&biome_name(id), id))
-                .map(|id| ("Biomes", id))
-                .chain(
-                    tags.iter()
-                        .map(|tag| format!("#{tag}"))
-                        .filter(|tag| fits(&biome_name(tag), tag))
-                        .map(|tag| ("Tags", tag)),
-                )
-                .filter(|(_, id)| !self.area.patches.contains(id))
-                .collect();
-            if ui.input(|i| i.key_pressed(Key::Enter)) {
-                picked = choices
-                    .first()
-                    .map(|(_, id)| id.clone())
-                    .or_else(|| (!typed.is_empty()).then(|| typed.clone()));
-                ui.close();
-            }
-            egui::ScrollArea::vertical()
-                .max_height(320.0)
-                .show(ui, |ui| {
-                    let mut group = "";
-                    for (heading, id) in &choices {
-                        if *heading != group {
-                            style::heading(ui, heading);
-                            group = heading;
+        style::menu_button(
+            ui,
+            style::small_button("+ Biome", style::ButtonKind::Secondary),
+            |ui| {
+                let filter = ui.add(
+                    style::text_box(&mut self.area.patch_filter)
+                        .hint_text("Name, id or #tag")
+                        .desired_width(240.0),
+                );
+                filter.request_focus();
+                let typed = self.area.patch_filter.trim().to_lowercase();
+                let fits = |name: &str, id: &str| {
+                    typed.is_empty()
+                        || name.to_lowercase().contains(&typed)
+                        || id.contains(typed.trim_start_matches('#'))
+                };
+                let mut biomes: Vec<String> = world.biomes().to_vec();
+                biomes.sort_unstable_by_key(|id| spyglass::display_name(id));
+                let choices: Vec<(&str, String)> = biomes
+                    .into_iter()
+                    .filter(|id| !typed.starts_with('#') && fits(&biome_name(id), id))
+                    .map(|id| ("Biomes", id))
+                    .chain(
+                        tags.iter()
+                            .map(|tag| format!("#{tag}"))
+                            .filter(|tag| fits(&biome_name(tag), tag))
+                            .map(|tag| ("Tags", tag)),
+                    )
+                    .filter(|(_, id)| !self.area.patches.contains(id))
+                    .collect();
+                if ui.input(|i| i.key_pressed(Key::Enter)) {
+                    picked = choices
+                        .first()
+                        .map(|(_, id)| id.clone())
+                        .or_else(|| (!typed.is_empty()).then(|| typed.clone()));
+                    ui.close();
+                }
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        let mut group = "";
+                        for (heading, id) in &choices {
+                            if *heading != group {
+                                style::heading(ui, heading);
+                                group = heading;
+                            }
+                            let row = ui
+                                .horizontal(|ui| {
+                                    swatch(ui, biome_color(id));
+                                    ui.selectable_label(false, biome_name(id))
+                                })
+                                .inner
+                                .on_hover_text(id);
+                            if row.clicked() {
+                                picked = Some(id.clone());
+                                ui.close();
+                            }
                         }
-                        let row = ui
-                            .horizontal(|ui| {
-                                swatch(ui, biome_color(id));
-                                ui.selectable_label(false, biome_name(id))
-                            })
-                            .inner
-                            .on_hover_text(id);
-                        if row.clicked() {
-                            picked = Some(id.clone());
-                            ui.close();
+                        if choices.is_empty() {
+                            ui.label(
+                                egui::RichText::new("Nothing fits: Enter adds it as typed.")
+                                    .color(style::MUTED),
+                            );
                         }
-                    }
-                    if choices.is_empty() {
-                        ui.label(
-                            egui::RichText::new("Nothing fits: Enter adds it as typed.")
-                                .color(style::MUTED),
-                        );
-                    }
-                });
-        });
+                    });
+            },
+        );
         if let Some(id) = picked {
             self.area.patches.push(id);
             self.area.patch_filter.clear();

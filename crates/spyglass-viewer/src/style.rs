@@ -33,8 +33,6 @@ pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xac, 0xb3);
 pub const FAINT: Color32 = Color32::from_rgb(0x86, 0x8a, 0x92);
 /// The one accent: the main action and what's selected, never decoration.
 pub const ACCENT: Color32 = Color32::from_rgb(0xe8, 0xa9, 0x4c);
-/// The accent, faint: the row chosen in a list.
-pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(37, 27, 12, 41);
 /// Certain: an answer that holds whatever is undecided, or something that succeeded.
 pub const GOOD: Color32 = Color32::from_rgb(0x7f, 0xd6, 0x9a);
 /// Likely: an answer that holds only in the best case.
@@ -99,8 +97,12 @@ pub const SMALL_CORNER: CornerRadius = CornerRadius::same(4);
 /// half the shape's shorter side, so this is always half its height.
 pub const ROUND: CornerRadius = CornerRadius::same(u8::MAX);
 
-/// The space around a button's or a text box's text.
+/// The space around a text box's text, and around a button's that isn't one of ours.
 const BUTTON_PADDING: Vec2 = Vec2::new(8.0, 4.0);
+/// The space around a button's text (the viewer design's visual system): 12 on each side.
+const STYLED_PADDING: Vec2 = Vec2::new(12.0, 6.0);
+/// The space beside a small button's text: 9 on each side.
+const SMALL_PADDING: Vec2 = Vec2::new(9.0, 0.0);
 
 /// Sets the viewer's look on `ctx`: dark whatever the system prefers.
 pub fn apply(ctx: &egui::Context) {
@@ -297,8 +299,8 @@ pub fn strong(text: impl Into<String>) -> RichText {
 
 /// Space between a panel's sections, split around the rule above each.
 pub const SECTION_GAP: f32 = 12.0;
-/// How far a section's body is indented: past the fold chevron, under its title.
-pub const SECTION_INDENT: f32 = 16.0;
+/// A section header's height.
+const SECTION_HEAD_HEIGHT: f32 = 28.0;
 
 /// What a section's header says after its title while it's folded: a count, what's on, or
 /// its warnings, which are drawn in the warning colour so a fold never hides one.
@@ -402,39 +404,37 @@ pub fn section(
     }
     let toggled = ui
         .horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let (icon, chevron) = ui
-                .allocate_exact_size(egui::vec2(SECTION_INDENT - 6.0, 14.0), egui::Sense::click());
-            let colour = if chevron.hovered() { TEXT } else { MUTED };
-            let c = icon.center();
-            let points = if was_folded {
-                vec![
-                    c + egui::vec2(-2.5, -4.5),
-                    c + egui::vec2(3.5, 0.0),
-                    c + egui::vec2(-2.5, 4.5),
-                ]
-            } else {
-                vec![
-                    c + egui::vec2(-4.5, -2.5),
-                    c + egui::vec2(4.5, -2.5),
-                    c + egui::vec2(0.0, 3.5),
-                ]
-            };
-            ui.painter()
-                .add(egui::Shape::convex_polygon(points, colour, Stroke::NONE));
+            ui.set_min_height(SECTION_HEAD_HEIGHT);
             let title = ui.add(
-                egui::Label::new(RichText::new(section.title).heading().color(TEXT))
+                egui::Label::new(label(section.title))
                     .sense(egui::Sense::click())
                     .selectable(false),
             );
-            if was_folded && !section.summary.text.is_empty() {
-                let colour = if section.summary.warns { WARN } else { MUTED };
-                ui.add(
-                    egui::Label::new(RichText::new(&section.summary.text).small().color(colour))
-                        .truncate(),
-                );
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
+            // Right to left: the chevron at the edge, `right`'s controls, then the summary.
+            let chevron = ui
+                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (icon, chevron) =
+                        ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::click());
+                    let hovered = chevron.hovered() || title.hovered();
+                    paint_chevron(
+                        ui.painter(),
+                        icon,
+                        was_folded,
+                        if hovered { TEXT } else { FAINT },
+                    );
+                    right(ui);
+                    if was_folded && !section.summary.text.is_empty() {
+                        let colour = if section.summary.warns { WARN } else { FAINT };
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&section.summary.text).small().color(colour),
+                            )
+                            .truncate(),
+                        );
+                    }
+                    chevron
+                })
+                .inner;
             let hover = if was_folded { "Show" } else { "Fold" };
             let chevron = chevron.on_hover_text(hover);
             let title = title.on_hover_text(hover);
@@ -447,15 +447,28 @@ pub fn section(
     !is_folded(folded, section.id, section.folded_by_default)
 }
 
-/// A section's body, indented under its title.
+/// A section's body, under its header, at the panel's left edge as its title is.
 pub fn section_body<R>(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::new()
-        .inner_margin(Margin {
-            left: SECTION_INDENT as i8,
-            ..Margin::ZERO
-        })
-        .show(ui, body)
-        .inner
+    ui.vertical(body).inner
+}
+
+/// A fold's chevron in `rect`: pointing right while folded, down while open, drawn as a line.
+fn paint_chevron(painter: &egui::Painter, rect: egui::Rect, folded: bool, color: Color32) {
+    let c = rect.center();
+    let points = if folded {
+        [
+            c + egui::vec2(-1.75, -3.5),
+            c + egui::vec2(1.75, 0.0),
+            c + egui::vec2(-1.75, 3.5),
+        ]
+    } else {
+        [
+            c + egui::vec2(-3.5, -1.75),
+            c + egui::vec2(0.0, 1.75),
+            c + egui::vec2(3.5, -1.75),
+        ]
+    };
+    painter.add(egui::Shape::line(points.to_vec(), Stroke::new(1.6, color)));
 }
 
 /// A heading within a section, such as a list's: small, spaced capitals in the muted colour.
@@ -537,25 +550,134 @@ pub enum ButtonKind {
 }
 
 /// A button of `kind`, a control's height.
-pub fn button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static> {
-    styled_button(text.into(), kind).min_size(Vec2::new(0.0, CONTROL_HEIGHT))
+pub fn button(text: impl Into<String>, kind: ButtonKind) -> StyledButton {
+    sized(styled_button(None, text.into(), kind), false)
 }
 
 /// A small button of `kind`, with small text: in a row of a list, a toast, a progress line.
-pub fn small_button(text: impl Into<String>, kind: ButtonKind) -> egui::Button<'static> {
-    styled_button(text.into(), kind)
-        .small()
-        .min_size(Vec2::new(0.0, SMALL_HEIGHT))
+pub fn small_button(text: impl Into<String>, kind: ButtonKind) -> StyledButton {
+    sized(styled_button(None, text.into(), kind), true)
 }
 
-fn styled_button(text: String, kind: ButtonKind) -> egui::Button<'static> {
-    match kind {
-        ButtonKind::Primary => {
-            egui::Button::new(RichText::new(text).family(semibold()).color(GROUND)).fill(ACCENT)
+/// A button of `kind` with a line icon before its text.
+pub fn icon_text_button(icon: Tool, text: impl Into<String>, kind: ButtonKind) -> StyledButton {
+    sized(styled_button(Some((icon, 15.0)), text.into(), kind), false)
+}
+
+/// A small button of `kind` with a line icon before its text: Command, + Marker.
+pub fn small_icon_text_button(
+    icon: Tool,
+    text: impl Into<String>,
+    kind: ButtonKind,
+) -> StyledButton {
+    sized(styled_button(Some((icon, 13.0)), text.into(), kind), true)
+}
+
+/// `button` at a control's height, or the small one's.
+fn sized(button: egui::Button<'static>, small: bool) -> StyledButton {
+    if small {
+        StyledButton {
+            button: button.small().min_size(Vec2::new(0.0, SMALL_HEIGHT)),
+            padding: SMALL_PADDING,
+            height: SMALL_HEIGHT,
+            full_width: false,
         }
-        ButtonKind::Secondary => egui::Button::new(text),
-        ButtonKind::Ghost => egui::Button::new(RichText::new(text).color(MUTED)).frame(false),
-        ButtonKind::Danger => egui::Button::new(RichText::new(text).color(ERROR)),
+    } else {
+        StyledButton {
+            button: button.min_size(Vec2::new(0.0, CONTROL_HEIGHT)),
+            padding: STYLED_PADDING,
+            height: CONTROL_HEIGHT,
+            full_width: false,
+        }
+    }
+}
+
+/// One of the viewer's buttons: egui's, with the design's room around its text. egui pads every
+/// button alike, from the style's spacing, so the padding is set around this one alone.
+#[must_use = "add it with `ui.add`"]
+pub struct StyledButton {
+    button: egui::Button<'static>,
+    padding: Vec2,
+    /// Its height: a control's or a small one's.
+    height: f32,
+    /// Whether it spans the space it's in, its text centered.
+    full_width: bool,
+}
+
+impl StyledButton {
+    /// At least `size`: a width to fill, or a taller height.
+    pub fn min_size(self, size: Vec2) -> Self {
+        StyledButton {
+            button: self.button.min_size(size),
+            ..self
+        }
+    }
+
+    /// As wide as the space it's in, its text centered: a panel's main action.
+    pub fn full_width(self) -> Self {
+        StyledButton {
+            full_width: true,
+            ..self
+        }
+    }
+}
+
+impl egui::Widget for StyledButton {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let saved = ui.spacing().button_padding;
+        ui.spacing_mut().button_padding = self.padding;
+        let response = if self.full_width {
+            // egui puts a wide button's text where the layout aligns, at the left in a panel;
+            // `add_sized` lays it out centered.
+            ui.add_sized(Vec2::new(ui.available_width(), self.height), self.button)
+        } else {
+            ui.add(self.button)
+        };
+        ui.spacing_mut().button_padding = saved;
+        response
+    }
+}
+
+/// A button of `kind` saying `text`, after `icon` at a size if it has one.
+/// `button`, opening a menu of what `add_contents` draws: egui's `menu_button` with one of ours.
+pub fn menu_button<R>(
+    ui: &mut egui::Ui,
+    button: StyledButton,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let saved = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding = button.padding;
+    let (response, inner) =
+        egui::containers::menu::MenuButton::from_button(button.button).ui(ui, |ui| {
+            // The menu's own items are padded as menus pad them.
+            ui.spacing_mut().button_padding = saved;
+            add_contents(ui)
+        });
+    ui.spacing_mut().button_padding = saved;
+    egui::InnerResponse::new(inner.map(|inner| inner.inner), response)
+}
+
+fn styled_button(
+    icon: Option<(Tool, f32)>,
+    text: String,
+    kind: ButtonKind,
+) -> egui::Button<'static> {
+    let (text, icon_color) = match kind {
+        ButtonKind::Primary => (RichText::new(text).family(semibold()).color(GROUND), GROUND),
+        ButtonKind::Secondary => (RichText::new(text), MUTED),
+        ButtonKind::Ghost => (RichText::new(text).color(MUTED), MUTED),
+        ButtonKind::Danger => (RichText::new(text).color(ERROR), ERROR),
+    };
+    let button = match icon {
+        Some((icon, size)) => {
+            egui::Button::image_and_text(icons::tool(icon, size, icon_color), text)
+        }
+        None => egui::Button::new(text),
+    };
+    match kind {
+        ButtonKind::Primary => button.fill(ACCENT),
+        ButtonKind::Ghost => button.frame_when_inactive(false),
+        ButtonKind::Secondary | ButtonKind::Danger => button,
     }
 }
 
@@ -672,18 +794,31 @@ pub fn toggle(
     .inner
 }
 
-/// One of a few choices side by side, the chosen one raised: the dimension, Find's modes,
-/// Area's choices. Returns the choice clicked, if it's a new one.
+/// One of a few choices side by side, the chosen one raised, each as wide as its label.
+/// Returns the choice clicked, if it's a new one.
 pub fn segmented<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     current: T,
     choices: &[(T, &str)],
 ) -> Option<T> {
-    let choices: Vec<(T, &str, Option<Color32>)> = choices
+    segments(ui, current, &without_dots(choices), false)
+}
+
+/// [`segmented`] across the panel, the choices sharing its width: Find's modes, Area's
+/// choices.
+pub fn segmented_full<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    current: T,
+    choices: &[(T, &str)],
+) -> Option<T> {
+    segments(ui, current, &without_dots(choices), true)
+}
+
+fn without_dots<'a, T: Copy>(choices: &[(T, &'a str)]) -> Vec<(T, &'a str, Option<Color32>)> {
+    choices
         .iter()
         .map(|&(value, label)| (value, label, None))
-        .collect();
-    segmented_with_dots(ui, current, &choices)
+        .collect()
 }
 
 /// [`segmented`], each choice with a colored dot before its label where it has a color: the
@@ -693,6 +828,16 @@ pub fn segmented_with_dots<T: PartialEq + Copy>(
     current: T,
     choices: &[(T, &str, Option<Color32>)],
 ) -> Option<T> {
+    segments(ui, current, choices, false)
+}
+
+/// The choices, each as wide as its label, or sharing the width when `full_width`.
+fn segments<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    current: T,
+    choices: &[(T, &str, Option<Color32>)],
+    full_width: bool,
+) -> Option<T> {
     let mut picked = None;
     egui::Frame::new()
         .fill(GROUND)
@@ -701,6 +846,8 @@ pub fn segmented_with_dots<T: PartialEq + Copy>(
         .inner_margin(Margin::same(2))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
+            let gaps = 2.0 * choices.len().saturating_sub(1) as f32;
+            let each = (ui.available_width() - gaps) / choices.len().max(1) as f32;
             ui.horizontal(|ui| {
                 for &(value, label, dot) in choices {
                     let on = value == current;
@@ -715,7 +862,11 @@ pub fn segmented_with_dots<T: PartialEq + Copy>(
                         .stroke(Stroke::NONE)
                         .corner_radius(INNER_CORNER)
                         .min_size(egui::vec2(0.0, SMALL_HEIGHT));
-                    let response = ui.add(button);
+                    let response = if full_width {
+                        ui.add_sized(egui::vec2(each, SMALL_HEIGHT), button)
+                    } else {
+                        ui.add(button)
+                    };
                     if let Some(color) = dot {
                         let at = egui::pos2(
                             response.rect.left() + BUTTON_PADDING.x + 4.0,
@@ -782,20 +933,43 @@ pub fn progress(ui: &mut egui::Ui, done: Option<f32>, what: &str, can_stop: bool
     stop
 }
 
-/// A key to press, drawn as a keycap: `Ctrl K`, `?`.
+/// A key to press, drawn as a keycap: `Ctrl K`, `?`. It's its text's size, whatever its row:
+/// 11-pixel text with 5 pixels each side and 1 above and below, a line round it and a thicker
+/// one under it, centered on the row.
 pub fn kbd(ui: &mut egui::Ui, keys: &str) -> egui::Response {
-    egui::Frame::new()
-        .fill(SURFACE)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(SMALL_CORNER)
-        .inner_margin(Margin::symmetric(5, 1))
-        .show(ui, |ui| {
-            ui.add(
-                egui::Label::new(RichText::new(keys).text_style(label_style()).color(MUTED))
-                    .selectable(false),
-            )
-        })
-        .inner
+    let galley = ui
+        .painter()
+        .layout_no_wrap(keys.to_owned(), font(ui.ctx(), label_style()), MUTED);
+    let size = kbd_size(galley.size());
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        // The bottom edge: the line, 2 pixels deep under the cap.
+        painter.rect_filled(rect, SMALL_CORNER, BORDER);
+        let top = egui::Rect::from_min_max(rect.min, rect.max - egui::vec2(0.0, KBD_EDGE - 1.0));
+        painter.rect(
+            top,
+            SMALL_CORNER,
+            SURFACE,
+            Stroke::new(1.0, BORDER),
+            egui::StrokeKind::Inside,
+        );
+        let at = top.center() - galley.size() / 2.0;
+        painter.galley(at, galley, MUTED);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, keys));
+    response
+}
+
+/// How much deeper a keycap's bottom edge is than its other sides.
+const KBD_EDGE: f32 = 2.0;
+
+/// A keycap's size around text of `text` size.
+fn kbd_size(text: Vec2) -> Vec2 {
+    egui::vec2(
+        text.x + 2.0 * 5.0 + 2.0,
+        text.y + 2.0 * 1.0 + 1.0 + KBD_EDGE,
+    )
 }
 
 /// A small rounded label: a game version, a count.
@@ -808,6 +982,22 @@ pub fn pill(ui: &mut egui::Ui, text: impl Into<String>, color: Color32) -> egui:
             ui.add(egui::Label::new(RichText::new(text).small().color(color)).selectable(false))
         })
         .inner
+}
+
+/// A [`pill`] that does something when clicked: a family's kinds, which opens them. Raised
+/// further under the pointer.
+pub fn pill_button(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
+    let saved = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding = Vec2::new(6.0, 1.0);
+    let response = ui.add(
+        egui::Button::new(RichText::new(text).small().color(MUTED))
+            .small()
+            .fill(RAISED)
+            .stroke(Stroke::NONE)
+            .corner_radius(ROUND),
+    );
+    ui.spacing_mut().button_padding = saved;
+    response
 }
 
 /// A ghost button that's only a line icon, `size` points square, its meaning on hover.
@@ -980,6 +1170,30 @@ mod tests {
             assert!((above - below).abs() <= 1.0, "{above} above, {below} below");
             assert!(above >= BUTTON_PADDING.y, "{above} above");
         }
+    }
+
+    #[test]
+    fn a_keycap_is_its_text_s_size_whatever_its_row() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let (mut cap, mut row) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            row = ui
+                .horizontal(|ui| {
+                    ui.set_min_height(40.0);
+                    cap = kbd(ui, "Ctrl K").rect;
+                })
+                .response
+                .rect;
+        });
+        output.textures_delta.clear();
+        // 11-pixel text: about 13 high, so 18 with the padding and the edges, as the mockup's.
+        assert!((16.0..=20.0).contains(&cap.height()), "{cap:?}");
+        assert!(cap.width() > cap.height(), "{cap:?}");
+        assert!(
+            (cap.center().y - row.center().y).abs() <= 0.5,
+            "{cap:?} in {row:?}"
+        );
     }
 
     #[test]

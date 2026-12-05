@@ -261,7 +261,10 @@ The viewer's charcoal and amber stay; what changes is a type scale, one control 
 
 - **Type**: Inter for the interface, JetBrains Mono for numbers (seeds, coordinates, scores). Title 20/650, heading 15/650, body 13/400, small 12/400, label 11/650 uppercase with 0.07em tracking, mono 12.5.
 - **Controls**: 32 high, 26 small; corners 8 (controls), 10 (floating cards), 12 (popovers, dialogs). Spacing on a 4-pixel grid.
-- **Buttons**: one **primary** per panel or dialog (amber, dark text): Search seeds, Find, Find nearest, Count, Get. Others are secondary (outlined), ghost (text) or danger (red text).
+- **Buttons**: one **primary** per panel or dialog (amber, dark text): Search seeds, Find, Find nearest, Count, Get. Others are secondary (outlined), ghost (text, framed under the pointer) or danger (red text). 12 pixels each side of a button's text, 9 for a small one. A full-width button centers its text.
+- **Sections** of a panel: a header 28 high, its title in the label style, a summary while folded, and the chevron at the right; the body under it at the same left edge. A list's chosen row is raised gray; amber stays for selection that acts on the map.
+- **Keycaps**: 11-pixel text, 5 pixels each side and 1 above and below, a 1-pixel line with a 2-pixel bottom edge, as tall as their text wherever they sit.
+- **Segmented switches** in a panel (Find's modes, Area's choices) share the panel's width; the top bar's dimension switch hugs its labels.
 - **Switches** turn things on; **checkboxes** pick things.
 - **Icons**: pixel art for Minecraft things (structures, seeds, worlds), from the chosen icon set; line icons for tools and actions (search, share, settings, rail items). The two never mix in one control.
 - **Contrast**: text at least 4.5:1 on its background; things told apart by color also differ in lightness or shape.

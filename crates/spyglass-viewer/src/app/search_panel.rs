@@ -1115,75 +1115,86 @@ fn seconds(elapsed: Duration) -> String {
     }
 }
 
-/// The best seeds: rank, seed, a bar for the score against the best, and the score, in
-/// columns that fit the panel: the seed's is as wide as the longest seed, and the bar takes
-/// what's left. `at` is the row shown on the map. The row clicked, and the arrows' step
-/// through the list.
+/// The best seeds: rank, seed, a bar for the score against the best, and the score, on one
+/// baseline in columns that fit the panel: the seed's is as wide as the longest seed, and the
+/// bar takes what's left. A score of 0 is a seed that meets every required line and no
+/// preferred one: a dash, said on hover. With no score above 0 (a query with no `prefer`
+/// lines) there's nothing to rank by, and no bar or score. `at` is the row shown on the map.
+/// The row clicked, and the arrows' step through the list.
 fn seed_rows(ui: &mut egui::Ui, hits: &[(i64, u64)], at: Option<usize>) -> (Option<usize>, isize) {
-    let best = hits
-        .iter()
-        .map(|&(_, score)| score)
-        .max()
-        .unwrap_or(0)
-        .max(1);
+    let best = hits.iter().map(|&(_, score)| score).max().unwrap_or(0);
     let font = style::font(ui.ctx(), egui::TextStyle::Monospace);
-    let width =
-        |text: String| ui.fonts_mut(|f| f.layout_no_wrap(text, font.clone(), style::TEXT).size().x);
-    let rank_width = width(hits.len().to_string()) + 8.0;
-    let seed_width = width(i64::MIN.to_string()) + 2.0 * ui.spacing().button_padding.x;
-    let score_width = width(style::thousands(best));
+    let ctx = ui.ctx().clone();
+    let layout = |text: String, colour: Color32| {
+        ctx.fonts_mut(|f| f.layout_no_wrap(text, font.clone(), colour))
+    };
+    let rank_width = layout(hits.len().to_string(), style::MUTED).size().x + 10.0;
+    let seed_width = layout(i64::MIN.to_string(), style::TEXT).size().x + 12.0;
+    let score_width = layout(style::thousands(best), style::TEXT).size().x;
     let mut clicked = None;
     let list = ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for (i, &(seed, score)) in hits.iter().enumerate() {
             let shown = at == Some(i);
-            ui.horizontal(|ui| {
-                ui.allocate_ui_with_layout(
-                    egui::vec2(rank_width, 20.0),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        ui.set_width(rank_width);
-                        ui.label(style::mono((i + 1).to_string()).color(style::MUTED));
-                    },
-                );
-                let row = ui
-                    .add_sized(
-                        egui::vec2(seed_width, 20.0),
-                        egui::Button::selectable(shown, style::mono(seed.to_string()))
-                            .frame_when_inactive(false),
-                    )
-                    .on_hover_text("Show this seed (↑ ↓ step through them)");
-                if row.clicked() {
-                    clicked = Some(i);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(score_width, 20.0),
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            ui.set_width(score_width);
-                            ui.label(style::mono(style::thousands(score)));
-                        },
-                    );
-                    let room = ui.available_width().max(12.0);
-                    score_bar(ui, room, score as f32 / best as f32, shown);
-                });
+            let (rect, row) =
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::click());
+            row.widget_info(|| {
+                egui::WidgetInfo::selected(egui::Role::ListItem, true, shown, seed.to_string())
             });
+            let row = if score == 0 && best > 0 {
+                row.on_hover_text(
+                    "Show this seed (↑ ↓ step through them). It meets every required line, \
+                     and no preferred one.",
+                )
+            } else {
+                row.on_hover_text("Show this seed (↑ ↓ step through them)")
+            };
+            if row.clicked() {
+                clicked = Some(i);
+            }
+            let painter = ui.painter();
+            if shown || row.hovered() {
+                painter.rect_filled(rect, style::INNER_CORNER, style::RAISED);
+            }
+            // Every column's text in the same font, centered on the row: one baseline.
+            let text = |left: f32, galley: Arc<egui::Galley>| {
+                let at = egui::pos2(left, rect.center().y - galley.size().y / 2.0);
+                painter.galley(at, galley, style::TEXT);
+            };
+            let left = rect.left() + 6.0;
+            text(left, layout((i + 1).to_string(), style::MUTED));
+            text(left + rank_width, layout(seed.to_string(), style::TEXT));
+            if best == 0 {
+                continue;
+            }
+            let (score_text, colour) = if score == 0 {
+                ("–".to_string(), style::FAINT)
+            } else {
+                (style::thousands(score), style::TEXT)
+            };
+            let score_galley = layout(score_text, colour);
+            let right = rect.right() - 6.0;
+            text(right - score_galley.size().x, score_galley);
+            let bar = Rect::from_min_max(
+                egui::pos2(left + rank_width + seed_width, rect.top()),
+                egui::pos2(right - score_width - 10.0, rect.bottom()),
+            );
+            if bar.width() >= 12.0 {
+                score_bar(painter, bar, score as f32 / best as f32, shown);
+            }
         }
     });
     let step = list_keys(ui, list.response.rect, "seed rows", clicked.is_some());
     (clicked, step)
 }
 
-/// A score's bar, `width` points long and `fraction` of it filled: amber on the row shown,
+/// A score's bar across `rect`, `fraction` of it filled: amber on the row shown,
 /// muted on the rest.
-fn score_bar(ui: &mut egui::Ui, width: f32, fraction: f32, shown: bool) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 14.0), Sense::hover());
+fn score_bar(painter: &egui::Painter, rect: Rect, fraction: f32, shown: bool) {
     let track = Rect::from_min_size(
         egui::pos2(rect.left(), rect.center().y - 3.0),
         egui::vec2(rect.width(), 6.0),
     );
-    let painter = ui.painter();
     painter.rect_filled(track, style::ROUND, style::LINE);
     let mut fill = track;
     fill.set_width(track.width() * fraction.clamp(0.0, 1.0));

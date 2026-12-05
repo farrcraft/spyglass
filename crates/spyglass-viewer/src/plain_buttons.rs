@@ -61,11 +61,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the Examples menu's rows",
     ),
     (
-        "app/search_panel.rs",
-        "egui::Button::selectable(shown, style::mono(seed.to_string()))",
-        "a result's seed, a row of the results table",
-    ),
-    (
         "app/world_switcher.rs",
         "ui.button(\"Get another version…\")",
         "a row at the end of the version list",

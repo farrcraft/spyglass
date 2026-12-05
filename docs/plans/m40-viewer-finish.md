@@ -86,7 +86,7 @@ Line numbers are as of 83b9db5.
 - [ ] M3: decide on Nearest's pins; apply with P3.
 - [ ] P1 to P3: Find › Nearest's picker, From field and results grid with a selected row.
 - [ ] P4: the /locate line as a card.
-- [ ] P5, P6: Seeds results aligned; the zero scores explained or replaced.
+- [x] P5, P6: Seeds results aligned; the zero scores explained or replaced.
 - [x] P7: the rail's running badge clear of the icon.
 - [x] P8: the world switcher's headings aligned; Copy inside the seed field.
 - [ ] P9: M on + Marker; the pinned card compared.
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: P5, P6 done. Each seed row is painted: rank, seed and score in one font on one centered line, the seed left-aligned. The zeros are real: a live hit is scored, and 0 is a seed meeting every required line and no preferred one (search spec, Scoring). They show as a dash, said on hover; with no score above 0 the score column and bars go.
 - 2026-12-05: P11 done. Neither the player marker nor a Generated legend existed: both are added, the legend's colors from the library (`generated_colours`). The header drops the version when the launcher names it and truncates; the seed already had its row with Copy. The certainty key shows only with structure rows.
 - 2026-12-05: P10 done. Help under a control that isn't a checkbox is `style::help`, on the control's edge; `style::hint` keeps the checkbox indent. Selects beside a label are `style::compact_combo_box` (28 px). The patch chips and + Biome always show; adding a biome ticks the box.
 - 2026-12-05: P13 done. The strips use the tile at the view's center as last drawn at its own scale, a band from its middle so it isn't stretched; with none drawn yet they keep the dark bar.

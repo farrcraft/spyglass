@@ -60,7 +60,7 @@ Seeds are counted on every core at once: 100 seeds over 2,000 × 2,000 blocks ta
 
 The **Area** panel counts at the height the map draws.
 
-- **Count in**: **Visible map** counts the part of the map you see. **Rectangle** counts one you draw: hold Shift and drag across the map. The panel shows its corners and size, and you can switch back and forth without losing it.
+- **Count in**: **Visible map** counts the part of the map you see. **Rectangle** counts one you draw: hold Shift and drag across the map, with any panel open, and Area opens to count it. The panel shows its corners and size, and you can switch back and forth without losing it. The rectangle stays on the map while you use the other panels.
 - **For**: **This seed**, **Pinned** (the seeds pinned in **Places**) or **Results** (a seed search's). For many seeds, the panel lists a row for each: click a seed to open it.
 - **What to count**: **Biomes**, **Structures on the map** (the ones turned on in **Layers**), **Features on the map** when the map shows some (slow: each chunk they could be in is placed), **Slime chunks** in the Overworld, and **Largest patches of** the biomes you add with **+ Biome**. Type a name, an id or a `#tag` to narrow its list; Enter takes the first, or what you typed.
 - **Detail**: how far apart the points counted are. **Automatic** chooses as `spyglass stats` does: every 16 blocks, coarser for a large area. Finer is slower.

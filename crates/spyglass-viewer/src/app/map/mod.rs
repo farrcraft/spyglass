@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use super::area_panel::CountIn;
 use super::places_panel::MenuTarget;
 use super::search_panel::{Of, Opened};
 use super::*;
@@ -188,24 +187,20 @@ impl App {
     /// arrow keys and + and −, unless a text field has focus; the other keys are returned.
     fn map_input(&mut self, ui: &egui::Ui, response: &egui::Response, centre: Pos2) -> MapKeys {
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
-        // With Area open, a drag with Shift held draws the rectangle to count instead.
+        // A drag with Shift held draws Area's rectangle instead, from any panel; Area opens when
+        // it ends, to count it.
         let block = |view: &View, p: Pos2| view.block_at(offset(p)).map(|b| b.floor() as i32);
         if response.drag_started()
-            && self.area_open()
             && ui.input(|i| i.modifiers.shift)
             && let Some(p) = response.interact_pointer_pos()
         {
-            self.area.drag_from = Some(block(&self.settings.view, p));
+            self.area.start_drag(block(&self.settings.view, p));
         }
-        if let Some(from) = self.area.drag_from {
-            if let Some(p) = response.interact_pointer_pos() {
-                let to = block(&self.settings.view, p);
-                self.area.rect = Some(crate::stats::dragged_box(from, to));
-                self.area.count_in = CountIn::Rectangle;
-            }
-            if !response.dragged() {
-                self.area.drag_from = None;
-            }
+        if let Some(p) = response.interact_pointer_pos() {
+            self.area.drag_to(block(&self.settings.view, p));
+        }
+        if !response.dragged() && self.area.end_drag() {
+            self.open_panel(Panel::Area);
         }
         let view = &mut self.settings.view;
         if response.dragged() && self.area.drag_from.is_none() {
@@ -622,11 +617,9 @@ impl App {
     /// Past the features' or loot's limit, the regions looked for and those not
     /// (`zoom::DRAW_FOUND`): each region not cached for every layer drawn is hatched, and the
     /// edges between the two are outlined, so an empty region reads as "nothing here".
-    /// Area's rectangle, while Area is open.
+    /// Area's rectangle, whichever panel is open, while it's what Area counts.
     fn draw_area_rect(&self, canvas: &Canvas<'_>, frame: &Frame) {
-        let (true, Some(spyglass::StatsArea::Box { min, max })) =
-            (self.area_open(), self.area.counted_rect())
-        else {
+        let Some(spyglass::StatsArea::Box { min, max }) = self.area.counted_rect() else {
             return;
         };
         let view = frame.view;

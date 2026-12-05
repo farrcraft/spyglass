@@ -12,7 +12,7 @@ The window has three parts:
 
 ## Moving around
 
-- **Pan:** drag the map, or use the arrow keys. With **Area** open, a drag with Shift held draws the rectangle to count instead.
+- **Pan:** drag the map, or use the arrow keys. A drag with Shift held draws Area's rectangle to count instead, from any panel, and opens Area.
 - **Zoom:** scroll over the map, or press `+` and `-`. The zoom control at the top right shows the scale between **+** and **−**: **1:4** means one pixel is 4 blocks across. **1:1** is closest.
 - **Height:** the slider under the zoom control sets the y the map is drawn at, for biomes, the underground layers and flowers. **Surface** sets it to the ground at the map's center. With **Biomes at the surface** on and no underground or flower layer, nothing is drawn at a height, so the slider is off; hover it to see why.
 - **Go to a place:** press G or Ctrl K, or click the command bar in the middle of the top bar, then type `x z` or `x y z` and press Enter. With `x y z`, the y also sets the height the map is drawn at.

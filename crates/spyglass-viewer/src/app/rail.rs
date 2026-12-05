@@ -175,11 +175,6 @@ impl App {
         self.settings.panel.folded = false;
     }
 
-    /// Whether Area is open, unfolded: a Shift-drag on the map draws its rectangle.
-    pub(super) fn area_open(&self) -> bool {
-        self.settings.panel.open == Panel::Area && !self.settings.panel.folded
-    }
-
     /// Folds the panel when the window starts too narrow for it and the map.
     pub(super) fn fold_if_narrow(&mut self, width: f32) {
         if width < FOLDED_BELOW {
@@ -274,7 +269,7 @@ const KEYS: &[(&str, &str)] = &[
     ("N  P", "Next, previous result"),
     ("Arrows", "Move the map"),
     ("+  −", "Zoom"),
-    ("Shift-drag", "Count a rectangle, in Area"),
+    ("Shift-drag", "Count a rectangle"),
     ("Ctrl V", "Open a pasted view link"),
     ("[", "Fold or unfold the panel"),
 ];

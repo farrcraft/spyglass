@@ -103,9 +103,28 @@ impl AreaState {
         self.running.is_some()
     }
 
-    /// The rectangle, when it's what's counted.
+    /// The rectangle, when it's what's counted. It's drawn on the map whichever panel is open.
     pub fn counted_rect(&self) -> Option<StatsArea> {
         self.rect.filter(|_| self.count_in == CountIn::Rectangle)
+    }
+
+    /// A Shift-drag on the map started at `block`, whichever panel is open.
+    pub fn start_drag(&mut self, block: [i32; 2]) {
+        self.drag_from = Some(block);
+    }
+
+    /// The Shift-drag reached `block`: the rectangle runs from where it started to here, and
+    /// is what's counted. Does nothing when no drag is drawing.
+    pub fn drag_to(&mut self, block: [i32; 2]) {
+        if let Some(from) = self.drag_from {
+            self.rect = Some(crate::stats::dragged_box(from, block));
+            self.count_in = CountIn::Rectangle;
+        }
+    }
+
+    /// The Shift-drag ended. Returns whether it was drawing the rectangle.
+    pub fn end_drag(&mut self) -> bool {
+        self.drag_from.take().is_some()
     }
 }
 
@@ -952,5 +971,26 @@ mod tests {
         assert_eq!(area.counted_rect(), None);
         area.count_in = CountIn::Rectangle;
         assert_eq!(area.counted_rect(), area.rect);
+    }
+
+    #[test]
+    fn a_drag_draws_the_rectangle_and_counts_it() {
+        let mut area = AreaState::default();
+        area.drag_to([5, 5]);
+        assert_eq!(area.rect, None, "no drag started");
+        area.start_drag([10, -4]);
+        area.drag_to([2, 6]);
+        let drawn = Some(StatsArea::Box {
+            min: [2, -4],
+            max: [10, 6],
+        });
+        assert_eq!(area.counted_rect(), drawn);
+        assert!(area.end_drag());
+        assert!(!area.end_drag());
+        // Counting the visible map keeps the rectangle for going back to.
+        area.count_in = CountIn::VisibleMap;
+        assert_eq!(area.counted_rect(), None);
+        area.count_in = CountIn::Rectangle;
+        assert_eq!(area.counted_rect(), drawn);
     }
 }

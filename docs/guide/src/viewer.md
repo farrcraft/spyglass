@@ -112,7 +112,7 @@ The right-click menu's **Find nearest from here…**, or F over the map, opens t
 
 Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Village** chosen:
 
-![Find's Nearest with Village chosen, one certain village listed at x -144 z -832, and a line saying Minecraft's /locate gives x 160 z 880 instead; on the map, a numbered pin at the nearest and an unnumbered one where /locate goes](images/viewer-nearest.png)
+![Find's Nearest with Village chosen, one certain village listed at x -144 z -832, and a card saying Minecraft's /locate from here answers x 160 z 880 instead; on the map, a numbered pin at the nearest and an unnumbered one where /locate goes](images/viewer-nearest.png)
 
 ## Counting an area
 

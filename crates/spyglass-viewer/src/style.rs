@@ -33,6 +33,8 @@ pub const MUTED: Color32 = Color32::from_rgb(0xa9, 0xac, 0xb3);
 pub const FAINT: Color32 = Color32::from_rgb(0x86, 0x8a, 0x92);
 /// The one accent: the main action and what's selected, never decoration.
 pub const ACCENT: Color32 = Color32::from_rgb(0xe8, 0xa9, 0x4c);
+/// The accent at 14 %, over the panel: a selected row's tint.
+pub const ACCENT_SOFT: Color32 = Color32::from_rgba_premultiplied(0x20, 0x17, 0x0b, 0x24);
 /// Certain: an answer that holds whatever is undecided, or something that succeeded.
 pub const GOOD: Color32 = Color32::from_rgb(0x7f, 0xd6, 0x9a);
 /// Likely: an answer that holds only in the best case.
@@ -83,6 +85,8 @@ pub const QUERY_NUMBER: Color32 = Color32::from_rgb(0x7f, 0xd4, 0xc8);
 pub const CONTROL_HEIGHT: f32 = 32.0;
 /// A small control's height: a button in a row or a toast, a checkbox's row, a list row.
 pub const SMALL_HEIGHT: f32 = 26.0;
+/// A field's height where it's the panel's main choice: Find › Nearest's target.
+pub const FIELD_HEIGHT: f32 = 36.0;
 /// A compact select's height, beside its label in a row.
 pub const COMPACT_HEIGHT: f32 = 28.0;
 /// A control's corners: buttons, text boxes, the command bar.
@@ -499,6 +503,24 @@ pub fn hint(ui: &mut egui::Ui, text: &str) {
         ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
         help(ui, text);
     });
+}
+
+/// A field's box in `rect`, as a text box draws one: for a field that's a button (a select
+/// with an icon in it, a place to start from). Brighter when `hovered`.
+pub fn paint_field(ui: &egui::Ui, rect: egui::Rect, hovered: bool) {
+    let visuals = ui.visuals();
+    let stroke = if hovered {
+        visuals.widgets.hovered.bg_stroke
+    } else {
+        visuals.widgets.inactive.bg_stroke
+    };
+    ui.painter().rect(
+        rect,
+        CONTROL_CORNER,
+        visuals.extreme_bg_color,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// A line of help under a control that isn't a checkbox, on the control's own left edge.

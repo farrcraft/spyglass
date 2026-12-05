@@ -106,7 +106,7 @@ Seed 8675309 in 26.3, the Nether at 1:4 centered on 0, 0, with fortresses and ba
 
 Open **Find** and choose **Nearest**. Under **Nearest**, choose what to find: a structure (a whole family, such as every kind of village), a feature, a biome, or, with an item to ring in Layers, the containers holding it. **From** is the view's center; **Pick…** and a click on the map finds from that block instead. Then **Find nearest**. While it runs, **Stop** gives up.
 
-The answer is a numbered list, nearest first, each **Certain** or **Likely**, with matching numbered pins on the map. Click a row to go there. Likely ones nearer than the nearest certain one come first, since one of them may be the game's answer. The game's `/locate` doesn't always give the nearest structure; when it doesn't, a line under the list says where `/locate` goes ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the list and its pins.
+The answer is a numbered list, nearest first, each **Certain** or **Likely**, with matching numbered pins on the map: a solid outline for certain, dashed for likely. Click a row to go there; it and its pin turn amber. Likely ones nearer than the nearest certain one come first, since one of them may be the game's answer. The game's `/locate` doesn't always give the nearest structure; when it doesn't, a card under the list says where `/locate` goes ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the list and its pins.
 
 The right-click menu's **Find nearest from here…**, or F over the map, opens the [command bar](#the-command-bar) finding from that block instead; type what to find and press Enter.
 

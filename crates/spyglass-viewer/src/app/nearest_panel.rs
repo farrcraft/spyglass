@@ -2,6 +2,7 @@
 //! answer, numbered as its pins on the map. The right-click menu's Nearest items run here too.
 
 use super::*;
+use crate::icons::Tool;
 use crate::style::{self, ButtonKind};
 use spyglass::Stop;
 
@@ -16,6 +17,8 @@ pub(super) struct Nearest {
     pub picking: bool,
     /// The target list's filter, as typed.
     pub filter: String,
+    /// The answer's row chosen, by its block (x, z): tinted in the list, its pin amber.
+    pub selected: Option<[i32; 2]>,
     /// Raised to stop the find running.
     pub stop: Stop,
 }
@@ -89,24 +92,49 @@ impl App {
         })
     }
 
-    /// The target: its icon and name, opening the list of what can be found.
+    /// The target: a full-width field with its icon and name, opening the list of what can be
+    /// found, as wide as the field.
     fn target_picker(&mut self, ui: &mut egui::Ui, world: &'static World) {
-        let mut picked = None;
-        ui.horizontal(|ui| {
-            match &self.nearest.target {
-                Some(target) => self.target_icon(ui, world, target),
-                None => {
-                    ui.add_space(24.0);
+        let size = egui::vec2(ui.available_width(), style::FIELD_HEIGHT);
+        let (rect, field) = ui.allocate_exact_size(size, Sense::click());
+        style::paint_field(ui, rect, field.hovered());
+        let inside = rect.shrink2(egui::vec2(10.0, 0.0));
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(inside)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                match &self.nearest.target {
+                    Some(target) => {
+                        self.target_icon(ui, world, target);
+                        ui.add(egui::Label::new(target.name()).selectable(false).truncate());
+                    }
+                    None => {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new("Choose a structure, feature or biome")
+                                    .color(style::FAINT),
+                            )
+                            .selectable(false)
+                            .truncate(),
+                        );
+                    }
                 }
-            }
-            let label = match &self.nearest.target {
-                Some(target) => format!("{}  ▾", target.name()),
-                None => "Choose…  ▾".to_string(),
-            };
-            ui.menu_button(label, |ui| {
+            },
+        );
+        let chevron = Rect::from_center_size(
+            egui::pos2(inside.right() - 7.0, inside.center().y),
+            Vec2::splat(14.0),
+        );
+        icons::tool(Tool::ChevronDown, 14.0, style::FAINT).paint_at(ui, chevron);
+        let mut picked = None;
+        egui::Popup::menu(&field)
+            .gap(4.0)
+            .width(rect.width())
+            .show(|ui| {
                 picked = self.target_list(ui, world);
             });
-        });
         if let Some(target) = picked {
             self.nearest.target = Some(target);
             self.nearest.filter.clear();
@@ -157,7 +185,7 @@ impl App {
         ui.add(
             style::text_box(&mut self.nearest.filter)
                 .hint_text("Filter")
-                .desired_width(240.0),
+                .desired_width(ui.available_width()),
         )
         .request_focus();
         let needle = self.nearest.filter.to_lowercase();
@@ -242,46 +270,80 @@ impl App {
         }
     }
 
-    /// From: the view's center, or a block picked on the map, with **Pick…** and, once
-    /// picked, **Center** to go back to the view's.
+    /// From: a field with a crosshair, saying where the find starts (the view's center, or a
+    /// block picked on the map) and its coordinates, with **Pick…** beside it at its height
+    /// and, once picked, **Center** to go back to the view's.
     fn start_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if self.nearest.picking {
-                ui.label(egui::RichText::new("Click the map…").color(style::ACCENT));
-            } else {
-                let [x, y, z] = self.nearest_from();
-                match self.nearest.from {
-                    Some(_) => ui.label(style::mono(status_bar::block_position(x, Some(y), z))),
-                    None => ui.label("The view's center"),
-                };
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let row = egui::vec2(ui.available_width(), style::CONTROL_HEIGHT);
+        ui.allocate_ui_with_layout(
+            row,
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
                 if self.nearest.picking {
-                    if ui
-                        .add(style::small_button("Cancel", ButtonKind::Ghost))
-                        .clicked()
-                    {
+                    if ui.add(style::button("Cancel", ButtonKind::Ghost)).clicked() {
                         self.nearest.picking = false;
                     }
+                } else {
+                    if ui
+                        .add(style::button("Pick…", ButtonKind::Secondary))
+                        .on_hover_text("Click a block on the map to find from it")
+                        .clicked()
+                    {
+                        self.nearest.picking = true;
+                    }
+                    if self.nearest.from.is_some()
+                        && ui
+                            .add(style::button("Center", ButtonKind::Ghost))
+                            .on_hover_text("Find from the view's center")
+                            .clicked()
+                    {
+                        self.nearest.from = None;
+                    }
+                }
+                let size = egui::vec2(ui.available_width(), style::CONTROL_HEIGHT);
+                let (rect, field) = ui.allocate_exact_size(size, Sense::hover());
+                style::paint_field(ui, rect, false);
+                let inside = rect.shrink2(egui::vec2(10.0, 0.0));
+                let painter = ui.painter();
+                let icon = Rect::from_center_size(
+                    egui::pos2(inside.left() + 7.0, inside.center().y),
+                    Vec2::splat(14.0),
+                );
+                icons::tool(Tool::Center, 14.0, style::MUTED).paint_at(ui, icon);
+                let left = icon.right() + 8.0;
+                let middle = |size: Vec2| inside.center().y - size.y / 2.0;
+                let font = style::font(ui.ctx(), egui::TextStyle::Body);
+                if self.nearest.picking {
+                    let what = painter.layout_no_wrap("Click the map…".into(), font, style::ACCENT);
+                    painter.galley(egui::pos2(left, middle(what.size())), what, style::ACCENT);
                     return;
                 }
-                if ui
-                    .add(style::small_button("Pick…", ButtonKind::Secondary))
-                    .on_hover_text("Click a block on the map to find from it")
-                    .clicked()
-                {
-                    self.nearest.picking = true;
+                let what = if self.nearest.from.is_some() {
+                    "Picked block"
+                } else {
+                    "View center"
+                };
+                let [x, y, z] = self.nearest_from();
+                let y = self.nearest.from.map(|_| y);
+                let position = status_bar::block_position(x, y, z);
+                field.on_hover_text(format!("{what}: {position}"));
+                let at = painter.layout_no_wrap(
+                    position,
+                    style::font(ui.ctx(), egui::TextStyle::Monospace),
+                    style::FAINT,
+                );
+                let words = painter.layout_no_wrap(what.into(), font, style::TEXT);
+                // The words and the coordinates at the right where both fit; else the
+                // coordinates alone, which say more.
+                if left + words.size().x + 8.0 + at.size().x <= inside.right() {
+                    painter.galley(egui::pos2(left, middle(words.size())), words, style::TEXT);
+                    let right = inside.right() - at.size().x;
+                    painter.galley(egui::pos2(right, middle(at.size())), at, style::FAINT);
+                } else {
+                    painter.galley(egui::pos2(left, middle(at.size())), at, style::MUTED);
                 }
-                if self.nearest.from.is_some()
-                    && ui
-                        .add(style::small_button("Center", ButtonKind::Ghost))
-                        .on_hover_text("Find from the view's center")
-                        .clicked()
-                {
-                    self.nearest.from = None;
-                }
-            });
-        });
+            },
+        );
     }
 
     /// The last find's answer: numbered rows to go to, `/locate`'s answer where it differs,
@@ -311,33 +373,15 @@ impl App {
                             .clicked();
                     });
                 });
-                go = hit_rows(ui, found.rows());
+                if let Some(row) = hit_rows(ui, found.rows(), self.nearest.selected) {
+                    self.nearest.selected = Some(row);
+                    go = Some(row);
+                }
                 if let Some(hit) = found.locate_answer() {
                     ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        let text = format!(
-                            "Minecraft's /locate gives {}, {} blocks away",
-                            status_bar::block_position(hit.x, hit.y, hit.z),
-                            hit.blocks_away
-                        );
-                        if ui
-                            .add(
-                                egui::Label::new(
-                                    egui::RichText::new(text).small().color(style::MUTED),
-                                )
-                                .sense(Sense::click()),
-                            )
-                            .on_hover_text("Go there")
-                            .clicked()
-                        {
-                            go = Some([hit.x, hit.z]);
-                        }
-                        style::info(
-                            ui,
-                            "/locate takes the first start in its search order, which isn't \
-                             always the nearest.",
-                        );
-                    });
+                    if locate_card(ui, hit) {
+                        go = Some([hit.x, hit.z]);
+                    }
                 }
                 if let Some(note) = &found.note {
                     ui.add_space(4.0);
@@ -396,34 +440,148 @@ impl App {
     }
 }
 
-/// A find's rows: number, position, distance and certainty. The block of the row clicked, to
-/// go to.
-fn hit_rows(ui: &mut egui::Ui, hits: &[locate::Hit]) -> Option<[i32; 2]> {
+/// A find's rows, in four columns: a numbered badge as on its pin, the position, the distance
+/// right-aligned and the certainty. The `selected` row is tinted and its badge amber, as its
+/// pin is. The block of the row clicked, to choose and go to.
+fn hit_rows(
+    ui: &mut egui::Ui,
+    hits: &[locate::Hit],
+    selected: Option<[i32; 2]>,
+) -> Option<[i32; 2]> {
+    const ROW: f32 = 36.0;
+    const BADGE: f32 = 22.0;
+    const CERTAINTY: f32 = 74.0;
+    const GAP: f32 = 8.0;
     let mut go = None;
-    egui::Grid::new("nearest rows")
-        .num_columns(4)
-        .spacing([8.0, 4.0])
-        .striped(true)
-        .show(ui, |ui| {
-            for (i, hit) in hits.iter().enumerate() {
-                ui.label(style::mono(format!("{}", i + 1)).color(style::MUTED));
-                if ui
-                    .selectable_label(
-                        false,
-                        style::mono(status_bar::block_position(hit.x, None, hit.z)),
-                    )
-                    .on_hover_text(format!("{}. Go there.", hit.what))
-                    .clicked()
-                {
-                    go = Some([hit.x, hit.z]);
-                }
-                ui.label(style::mono(hit.blocks_away.to_string()).color(style::MUTED))
-                    .on_hover_text("Blocks away");
-                Certainty::found(hit.saved, hit.certain).show(ui);
-                ui.end_row();
-            }
+    let mono = style::font(ui.ctx(), egui::TextStyle::Monospace);
+    let small = style::font(ui.ctx(), egui::TextStyle::Small);
+    for (i, hit) in hits.iter().enumerate() {
+        let block = [hit.x, hit.z];
+        let chosen = selected == Some(block);
+        let (rect, row) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), Sense::click());
+        row.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::Role::ListItem,
+                true,
+                chosen,
+                status_bar::block_position(hit.x, None, hit.z),
+            )
         });
+        let row = row.on_hover_text(format!("{}. Go there.", hit.what));
+        if row.clicked() {
+            go = Some(block);
+        }
+        let painter = ui.painter();
+        if chosen {
+            painter.rect_filled(rect, style::INNER_CORNER, style::ACCENT_SOFT);
+        } else if row.hovered() {
+            painter.rect_filled(rect, style::INNER_CORNER, style::RAISED);
+        }
+        let middle = rect.center().y;
+        let mut left = rect.left() + 6.0;
+        // The badge: the pin's number in a circle, amber when chosen.
+        let (fill, ink) = if chosen {
+            (style::ACCENT, style::GROUND)
+        } else {
+            (style::RAISED, style::MUTED)
+        };
+        let badge = egui::pos2(left + BADGE / 2.0, middle);
+        painter.circle_filled(badge, 10.0, fill);
+        painter.text(
+            badge,
+            egui::Align2::CENTER_CENTER,
+            (i + 1).to_string(),
+            small.clone(),
+            ink,
+        );
+        left += BADGE + GAP;
+        let right = rect.right() - 6.0;
+        let certainty_left = right - CERTAINTY;
+        let distance_right = certainty_left - GAP;
+        painter.text(
+            egui::pos2(left, middle),
+            egui::Align2::LEFT_CENTER,
+            status_bar::block_position(hit.x, None, hit.z),
+            mono.clone(),
+            style::TEXT,
+        );
+        painter.text(
+            egui::pos2(distance_right, middle),
+            egui::Align2::RIGHT_CENTER,
+            style::thousands(u64::from(hit.blocks_away.unsigned_abs())),
+            mono.clone(),
+            style::MUTED,
+        );
+        let certainty = Rect::from_min_max(
+            egui::pos2(certainty_left, rect.top()),
+            egui::pos2(right, rect.bottom()),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(certainty)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| Certainty::found(hit.saved, hit.certain).show(ui),
+        );
+    }
     go
+}
+
+/// Minecraft's `/locate` answer, where it isn't the nearest, in a small card with a terminal
+/// icon. Whether it was clicked, to go there.
+fn locate_card(ui: &mut egui::Ui, hit: &locate::Hit) -> bool {
+    let card = egui::Frame::new()
+        .fill(style::SURFACE)
+        .stroke(egui::Stroke::new(1.0, style::BORDER))
+        .corner_radius(style::CARD_CORNER)
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.add(icons::tool(Tool::Command, 14.0, style::MUTED));
+                let mut job = egui::text::LayoutJob::default();
+                let small = style::font(ui.ctx(), egui::TextStyle::Small);
+                let mono = style::font(ui.ctx(), egui::TextStyle::Monospace);
+                let plain = |colour| egui::TextFormat::simple(small.clone(), colour);
+                job.append("Minecraft's ", 0.0, plain(style::MUTED));
+                job.append(
+                    "/locate",
+                    0.0,
+                    egui::TextFormat::simple(mono.clone(), style::MUTED),
+                );
+                job.append(" from here answers ", 0.0, plain(style::MUTED));
+                job.append(
+                    &status_bar::block_position(hit.x, hit.y, hit.z),
+                    0.0,
+                    egui::TextFormat::simple(mono, style::TEXT),
+                );
+                job.append(
+                    &format!(
+                        ", {} blocks away.",
+                        style::thousands(u64::from(hit.blocks_away.unsigned_abs()))
+                    ),
+                    0.0,
+                    plain(style::MUTED),
+                );
+                // Wrapped in what's left beside the "i".
+                let room = egui::vec2(ui.available_width() - 24.0, 0.0);
+                ui.allocate_ui(room, |ui| {
+                    ui.add(egui::Label::new(job).selectable(false).wrap());
+                });
+                style::info(
+                    ui,
+                    "/locate takes the first start in its search order, which isn't always the \
+                     nearest.",
+                );
+            });
+        });
+    let response = ui.interact(
+        card.response.rect,
+        ui.scope_id().with(("locate card", hit.x, hit.z)),
+        Sense::click(),
+    );
+    response.on_hover_text("Go there").clicked()
 }
 
 /// `target`'s ids, space-separated, which a filter also matches: a family's structures, a

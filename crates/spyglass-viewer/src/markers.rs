@@ -285,24 +285,44 @@ pub fn pin(painter: &Painter, tip: Pos2, certain: bool) {
     teardrop(painter, tip, 7.5, fill, line, dot);
 }
 
-/// A find's pin with `number` in its head, as Find › Nearest numbers its rows: amber if
-/// `certain`, dark and outlined if only likely.
-pub fn numbered_pin(painter: &Painter, tip: Pos2, certain: bool, number: usize) {
-    let (fill, line, ink) = if certain {
-        (style::PIN_CERTAIN, style::GROUND, style::GROUND)
+/// A find's pin with `number` in its head, as Find › Nearest numbers its rows: a dark
+/// numbered circle on a short stem, amber when its row is `selected`. Its outline is solid if
+/// `certain` and dashed if only likely, as the legend's key draws them.
+pub fn numbered_pin(painter: &Painter, tip: Pos2, certain: bool, number: usize, selected: bool) {
+    const RADIUS: f32 = 11.0;
+    const STEM: f32 = 8.0;
+    let head = tip - Vec2::Y * (STEM + RADIUS);
+    painter.line_segment(
+        [tip, tip - Vec2::Y * STEM],
+        Stroke::new(2.0, Color32::WHITE),
+    );
+    let (fill, ink) = if selected {
+        (style::ACCENT, style::GROUND)
     } else {
-        (style::GROUND, Color32::WHITE, Color32::WHITE)
+        (PIN_HEAD, Color32::WHITE)
     };
-    let radius = 8.5;
-    teardrop(painter, tip, radius, fill, line, fill);
+    painter.circle_filled(head, RADIUS, fill);
+    let outline = Stroke::new(2.0, Color32::WHITE);
+    if certain {
+        painter.circle_stroke(head, RADIUS, outline);
+    } else {
+        let steps = 24;
+        let points: Vec<Pos2> = (0..=steps)
+            .map(|i| head + Vec2::angled(std::f32::consts::TAU * i as f32 / steps as f32) * RADIUS)
+            .collect();
+        painter.extend(Shape::dashed_line(&points, outline, 3.0, 2.5));
+    }
     painter.text(
-        tip - Vec2::Y * 2.0 * radius,
+        head,
         Align2::CENTER_CENTER,
         number.to_string(),
         style::font(painter.ctx(), style::label_style()),
         ink,
     );
 }
+
+/// A numbered pin's head when its row isn't selected: dark, as the mockup's.
+const PIN_HEAD: Color32 = Color32::from_rgb(0x26, 0x28, 0x2d);
 
 /// A user's marker: a pin in its colour, larger than a locate pin, with its name beside it when
 /// `named`.

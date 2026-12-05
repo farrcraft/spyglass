@@ -65,11 +65,6 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "ui.button(\"Get another version…\")",
         "a row at the end of the version list",
     ),
-    (
-        "app/nearest_panel.rs",
-        "ui.menu_button(label",
-        "the target picker",
-    ),
 ];
 
 #[test]

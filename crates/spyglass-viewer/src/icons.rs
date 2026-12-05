@@ -259,6 +259,10 @@ pub enum Tool {
     Plus,
     /// Get something from the internet: a game version.
     Download,
+    /// A crosshair: the view's center, or a block to start from.
+    Center,
+    /// A command, as typed in the game.
+    Command,
 }
 
 impl Tool {
@@ -286,6 +290,8 @@ impl Tool {
             Tool::Keys => icon!("ui/keys"),
             Tool::Plus => icon!("ui/plus"),
             Tool::Download => icon!("ui/download"),
+            Tool::Center => icon!("ui/center"),
+            Tool::Command => icon!("ui/command"),
         }
     }
 }

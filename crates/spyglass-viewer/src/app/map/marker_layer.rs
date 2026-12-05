@@ -78,7 +78,7 @@ impl App {
             &icons,
             &placed,
             &faded,
-            hovered,
+            (hovered, self.nearest.selected),
             (size, icon_size),
         );
         if let Some(i) = hovered {
@@ -312,14 +312,15 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
 }
 
 /// Draws `placed`, those `faded` dimmed: rings first, so the icons they surround stay
-/// readable; then icons, the spawn and pins; the user's markers over everything; and last the
-/// `hovered` one, large. Structures and features are drawn from `icons` at `size`.
+/// readable; then icons, the spawn and pins (the `selected` row's amber); the user's markers
+/// over everything; and last the `hovered` one, large. Structures and features are drawn from
+/// `icons` at `size`.
 pub(super) fn draw_markers(
     painter: &egui::Painter,
     icons: &Chosen<'_>,
     placed: &[(Pos2, f32, Picked<'_>)],
     faded: &[bool],
-    hovered: Option<usize>,
+    (hovered, selected): (Option<usize>, Option<[i32; 2]>),
     (size, icon_size): (Size, IconSize),
 ) {
     let mut dimmed = painter.clone();
@@ -344,7 +345,8 @@ pub(super) fn draw_markers(
             }
             Picked::Spawn(_) => markers::spawn(painter, *at),
             Picked::Hit(hit, Some(number)) => {
-                markers::numbered_pin(painter_for(i), *at, hit.certain, *number);
+                let chosen = selected == Some([hit.x, hit.z]);
+                markers::numbered_pin(painter_for(i), *at, hit.certain, *number, chosen);
             }
             Picked::Hit(hit, None) => markers::pin(painter_for(i), *at, hit.certain),
             _ => {}

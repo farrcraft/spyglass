@@ -2,7 +2,7 @@
 
 Start `spyglass-viewer`. The first time, it shows seed 0 in the newest game version you have. After that, it opens where you left off. If you have no game data yet, it offers to [extract some](game-data.md#from-the-viewer).
 
-![The viewer's side panel in sections, Underground and Flowers folded, and a biome map of seed 8675309 in 26.3 at 1:8, with villages, outposts, swamp huts, temples, mansions and monuments marked](images/viewer-overworld.png)
+![The Layers panel with Structures open, its families checked and counted, and the other groups folded with their summaries, beside a biome map of seed 8675309 in 26.3 at 1:8, with villages, outposts, swamp huts, temples, mansions and monuments marked](images/viewer-overworld.png)
 
 The window has three parts:
 
@@ -76,17 +76,17 @@ Features and loot containers you've already found stay visible one step further 
 
 Seed 8675309 in 26.3 at 1:4, after finding dungeons at 1:2:
 
-![The viewer at 1:4 with Dungeons paused: the dungeons found closer in are drawn inside an outlined area, the rest of the map is hatched, and Dungeons' switch is tagged Zoom to 1:2](images/viewer-zoom.png)
+![The viewer at 1:4 with Dungeons paused: the dungeons found closer in are drawn inside an outlined area, the rest of the map is hatched, and in Layers › Features and loot, Dungeons is tagged Zoom to 1:2](images/viewer-zoom.png)
 
 Zooming reuses work already done. Zoom in from 1:2 to 1:1 and the features are all there at once. Zoom out over tiles already drawn and they're reused, not worked out again.
 
 Seed 8675309 in 26.3 at 1:1, centered on a plains village at -320, -320, with **Biomes at the surface** and **Relief shading** on and the village's outline drawn:
 
-![A close-up at 1:1: shaded terrain, a river, and a plains village's outline](images/viewer-relief.png)
+![A close-up at 1:1: shaded terrain, a river, and a plains village's outline, with Layers › Terrain and caves open showing Relief shading and Biomes at the surface on](images/viewer-relief.png)
 
 Seed 8675309 in 26.3, the Nether at 1:4 centered on 0, 0, with fortresses and bastions marked:
 
-![The Nether's biomes at 1:4, with fortress and bastion markers](images/viewer-nether.png)
+![The Nether's biomes at 1:4, with fortress and bastion markers, and Layers › Overlays saying World spawn and Slime chunks are Overworld only](images/viewer-nether.png)
 
 ## Locating
 
@@ -95,6 +95,10 @@ Open **Find** and choose **Nearest**. Under **Nearest**, choose what to find: a 
 The answer is a numbered list, nearest first, each **Certain** or **Likely**, with matching numbered pins on the map. Click a row to go there. Likely ones nearer than the nearest certain one come first, since one of them may be the game's answer. The game's `/locate` doesn't always give the nearest structure; when it doesn't, a line under the list says where `/locate` goes ([why](answers.md#search-order-and-the-nearest)). **Clear** removes the list and its pins.
 
 The right-click menu's **Nearest structure**, **Nearest feature** and **Nearest biome** find from the block you clicked, the same way.
+
+Seed 12345 in 26.3 at 1:8, centered on 0, 0, after **Find nearest** with **Village** chosen:
+
+![Find's Nearest with Village chosen, one certain village listed at -144, -832, and a line saying Minecraft's /locate gives 160, 880 instead; on the map, a numbered pin at the nearest and an unnumbered one where /locate goes](images/viewer-nearest.png)
 
 ## Counting an area
 
@@ -138,7 +142,7 @@ The viewer keeps markers, done places and worlds in `spyglass-data.json`, next t
 
 Seed 12345 in 26.3 at 1:4, centered on 200, -250, with villages, pillager outposts and swamp huts marked, two markers added (Base at 528, 268 and Trading hall at -32, -772), and the village at -144, -832 marked done:
 
-![Places listing two markers, Base and Trading hall, and a village marked done; on the map, the two markers as pins and the done village dimmed](images/viewer-markers.png)
+![Places listing two markers, Base and Trading hall, and under Done a village; on the map, the two markers as pins and the done village dimmed](images/viewer-markers.png)
 
 ## Your worlds
 
@@ -174,7 +178,7 @@ Click a seed to open it; then the arrow keys, or N and P, step through the list.
 
 Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (stopping after 200000 seeds, **Check with terrain** off) for the query shown: two swamp huts within 600 blocks of spawn, and a cherry grove within 500 preferred:
 
-![Find's Seeds listing the best seeds, and the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the match card showing Likely and Certain](images/viewer-search.png)
+![Find's Seeds with the query, its options on one line, what the search did, and the best seeds with score bars; the best one opened at 1:4, with the swamp huts in range and the cherry grove ringed and the hit card showing Likely and Certain, with Pin](images/viewer-search.png)
 
 ### In this seed
 

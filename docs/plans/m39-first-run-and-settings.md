@@ -26,8 +26,8 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 - [x] The welcome card and its running state; villages on and a toast after.
 - [x] The Settings dialog and its sections; removing a version; Stop.
 - [x] "Get another version…" from the world switcher.
-- [ ] The first-time walkthrough, from no game data to a marked village near spawn, with screenshots, in this plan's notes.
-- [ ] The guide: game data and install pages, and troubleshooting for Java, with new screenshots.
+- [x] The first-time walkthrough, from no game data to a marked village near spawn, with screenshots, in this plan's notes.
+- [x] The guide: game data and install pages, and troubleshooting for Java, with new screenshots.
 
 ## Verification
 
@@ -49,3 +49,9 @@ The first-run welcome and Settings as a dialog. Covers findings R1, R2, F5 (canc
 - Settings, checked by eye at 1400 × 900 against the canvas's Settings board: every section; Remove on the version showing (a scratch copy of the bundles), which moved the map to 26.2 with a toast; getting 26.3 back, its row's progress and Stop, Escape leaving the progress in the status bar; the switcher's Get another version… opening Game versions from Keyboard.
 - `spyglass::remove_bundle` deletes a folder only if it still holds `bundle.json`, so a stale list can't delete something else.
 - egui keeps a popup's last size per id: the switcher's version list came up two rows tall after a version was added, hiding Get another version… below a scrollbar. Its id now includes the version count.
+- The walkthrough, 2026-12-04, by eye at 1400 × 900 with seed 12345 and an empty bundles folder (`-Bundles`). Shots: the welcome card (26.3 picked, Java 25 found, Saved in bundles); Get 26.3, whose card checked Java, then the 62 MB download (from the jar cache, so quick), then ran the data generator for about a minute; the map opening on spawn with 11 villages and the toast "Villages are marked on the map. Choose what's marked in Layers."; a click on the nearest village to spawn (plains, at -148, -828) naming it; right-click › Add a marker, named Home village, Done; Places listing it. Six actions, none needing text beyond the controls' own labels.
+- The toast lasts 4 s, so a shot taken after polling for `bundle.json` every 5 s missed it; polling every half second caught it.
+- Found on the walkthrough: after the welcome card got 26.3, Settings' picker still offered 26.3 ("on this computer", Get it off), because the card's choice was kept. A version arriving now clears the choice, and the picker chose 26.2, the newest checked release not here.
+- A marker added on a structure starts unnamed; naming it after the structure ("Plains village") would save typing. Left for later: the walkthrough doesn't need it.
+- The guide's new shots: [viewer-welcome.png](../guide/src/images/viewer-welcome.png) and [viewer-getting.png](../guide/src/images/viewer-getting.png) from the walkthrough, and [viewer-settings-versions.png](../guide/src/images/viewer-settings-versions.png) from the repository's `bundles` folder, so no user folder shows. The install page needed no change: it sends readers to the game data page, which already described the card and Settings.
+- viewer-design.md already marks first run and Settings as built. It stays a draft: Show in toasts, Stop for the other jobs and the controls' heights and corners are still to come, which is the milestone's to finish.

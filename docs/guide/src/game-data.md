@@ -11,7 +11,15 @@ Start `spyglass-viewer`. If you have no bundles yet, it welcomes you with one st
 1. The newest release is picked; pick another from the list if you like. The card says how big the download is, whether the Java it needs was found, and where the data will be saved (**Change** picks another place: next to spyglass, in your user folder, or somewhere else).
 2. Press **Get 26.3** (or whichever version you picked).
 
-The card then lists each step as it finishes: finding Java, downloading the server, running the game's data generator and saving. **Cancel** stops at any point and keeps nothing. When it's done, the map opens with villages marked.
+The viewer with no game data yet:
+
+![The welcome card: Get a game version, with 26.3 as the latest release picked, Get 26.3, Java 25 found, Saved in bundles with Change, a second step Explore a seed, and a link to choose a folder of game data you already have](images/viewer-welcome.png)
+
+The card then lists each step as it finishes: finding Java, downloading the server, running the game's data generator and saving. **Cancel** stops at any point and keeps nothing. When it's done, the map opens with villages marked, and a note says you choose what's marked in **Layers**.
+
+Getting 26.3, while the game's data generator runs:
+
+![The card while getting 26.3: a progress bar, Found Java 25 and Downloaded Minecraft's 26.3 server checked, Running the game's data generator in progress, Saving it in bundles still to come, Cancel at the top, and three things to try when it's ready](images/viewer-getting.png)
 
 If Java wasn't found, **Get** stays off and the card says where to get the right version; press **Look again** once it's installed. If you already have bundles from `spyglass-extract`, press **Choose its folder** instead.
 
@@ -20,6 +28,10 @@ If Java wasn't found, **Get** stays off and the card says where to get the right
 To add another version later, open **Settings** (the gear in the top bar) at **Game versions**, or choose **Get another version…** under the world switcher's game version. **Get another version** at the top picks one, newest first: each says whether it's a release or a snapshot, whether this build of spyglass was checked against it, or that it's already on this computer. Press **Get it**.
 
 Below, **On this computer** lists the versions you have, each with Release, Pre-release or Snapshot and **Checked** or **Not checked** (hover it for what that means). A version being fetched is listed first, with its progress and **Stop**. Closing Settings doesn't stop it: the status bar keeps its progress and Stop.
+
+Settings at **Game versions**, with eight versions in the repository's `bundles` folder and 26.4-rc-1, which this build wasn't checked against, picked to get:
+
+![Settings at Game versions: Get another version with 26.4-rc-1 picked, a warning that this build wasn't checked against it, and Get it; below, On this computer, eight versions with their kind, Checked and Remove, and the folder with Change](images/viewer-settings-versions.png)
 
 **Remove** deletes a version's folder after asking. If it's the version on the map, the map moves to another; getting it back means downloading it again.
 

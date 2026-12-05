@@ -4,9 +4,18 @@
 
 The programs aren't code-signed, so your system warns about them. [The first run](install.md#the-first-run-on-windows-and-macos) says how to allow them.
 
-## No Java found when extracting
+## No Java found when getting game data
 
-Building game data needs Java, in the version the game needs: Java 25 for 26.3. The error lists every place spyglass looked. Install Java, such as [Eclipse Temurin](https://adoptium.net), or tell the extractor where yours is with `--java <path>`. See [Java](game-data.md#java).
+Getting game data needs Java, in the version the game needs: Java 25 for 26.3. spyglass looks before it downloads anything.
+
+- **In the viewer,** the welcome card (or Settings › Game versions) says "No Java 25 found", what to install, and keeps **Get** off. If you play that version, starting it once in your launcher downloads a matching Java; otherwise install one, such as [Eclipse Temurin](https://adoptium.net). Then press **Look again**.
+- **In a terminal,** `spyglass-extract`'s error lists every place it looked. Install Java, or tell it where yours is with `--java <path>`.
+
+See [Java](game-data.md#java) for where spyglass looks.
+
+## "Couldn't look the version up"
+
+Getting a game version starts by reading Mojang's version list, so this most often means spyglass couldn't reach the internet. Check your connection and press **Try again**. Game versions you already have work offline.
 
 ## No bundles, or the wrong game version
 

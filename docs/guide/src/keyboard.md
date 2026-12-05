@@ -18,6 +18,6 @@ Press `?`, or click **Keys** at the bottom of the rail or **? Shortcuts** in the
 | `[`        | Fold or unfold the panel                                   |
 | `?`        | Show the list                                              |
 
-The map's keys work when no text box has the cursor: click the map first if one has. M, F, D and Ctrl C act on what's under the pointer, so they need it over the map. On a Mac, use Cmd where this says Ctrl.
+The map's keys work when no text box has the cursor: click the map first if one has. M, F, D and Ctrl C act on what's under the pointer, so they need it over the map. On a Mac, the keys with Ctrl are Cmd, and the viewer shows them so: ⌘K, ⌘C and ⌘V.
 
 In the command bar, Up and Down choose, Enter runs, and Esc closes it.

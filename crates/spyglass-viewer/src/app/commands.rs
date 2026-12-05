@@ -84,7 +84,11 @@ pub(super) struct Spec {
     /// What the command bar, the menu and the keyboard list call it.
     pub name: &'static str,
     /// Its keys as the keyboard list shows them, keycaps separated by two spaces; empty for none.
-    pub keys: &'static str,
+    /// Without the modifier when `modified` is set: see [`Spec::keys`].
+    pub key: &'static str,
+    /// Whether the key is pressed with Ctrl (Cmd on a Mac), which [`Spec::keys`] names as the
+    /// platform does.
+    pub modified: bool,
     /// The key this table handles, if any: [`Command::MoveMap`] and the like are handled by the
     /// map's own input and only shown.
     pub press: Option<Press>,
@@ -98,20 +102,22 @@ pub(super) struct Spec {
 
 /// Every command, in the keyboard list's order, the keyed ones first.
 pub(super) const TABLE: &[Spec] = &[
-    spec(Command::Bar, "Find or go to", "Ctrl K").press(Press::Ctrl(Key::K), Scope::Anywhere),
+    spec(Command::Bar, "Find or go to", "K").press(Press::Ctrl(Key::K), Scope::Anywhere),
     spec(Command::GoTo, "Go to coordinates", "G").press(Press::Key(Key::G), Scope::NoTextField),
     spec(Command::AddMarker, "Add a marker", "M").press(Press::Key(Key::M), Scope::Pointer),
     spec(Command::FindNearestHere, "Find nearest from here…", "F")
         .press(Press::Key(Key::F), Scope::Pointer),
     spec(Command::MarkDone, "Mark done", "D").press(Press::Key(Key::D), Scope::Pointer),
-    spec(Command::CopyCoordinates, "Copy coordinates", "Ctrl C").press(Press::Copy, Scope::Pointer),
+    spec(Command::CopyCoordinates, "Copy coordinates", "C")
+        .with_command()
+        .press(Press::Copy, Scope::Pointer),
     spec(Command::NextResult, "Next result", "N").press(Press::Key(Key::N), Scope::NoTextField),
     spec(Command::PreviousResult, "Previous result", "P")
         .press(Press::Key(Key::P), Scope::NoTextField),
     spec(Command::MoveMap, "Move the map", "←  ↑  ↓  →"),
     spec(Command::Zoom, "Zoom", "+  −"),
     spec(Command::CountRectangle, "Count a rectangle", "Shift-drag"),
-    spec(Command::PasteViewLink, "Open a view link", "Ctrl V"),
+    spec(Command::PasteViewLink, "Open a view link", "V").with_command(),
     spec(Command::FoldPanel, "Fold the panel", "[")
         .press(Press::Key(Key::OpenBracket), Scope::NoTextField)
         .action("hide show side"),
@@ -128,11 +134,12 @@ pub(super) const TABLE: &[Spec] = &[
 ];
 
 /// A row with a name and the keys shown for it, handled elsewhere if at all.
-const fn spec(command: Command, name: &'static str, keys: &'static str) -> Spec {
+const fn spec(command: Command, name: &'static str, key: &'static str) -> Spec {
     Spec {
         command,
         name,
-        keys,
+        key,
+        modified: false,
         press: None,
         scope: Scope::NoTextField,
         action: false,
@@ -143,9 +150,32 @@ const fn spec(command: Command, name: &'static str, keys: &'static str) -> Spec 
 impl Spec {
     /// The key the table handles, and where.
     const fn press(mut self, press: Press, scope: Scope) -> Spec {
+        if let Press::Ctrl(_) = press {
+            self.modified = true;
+        }
         self.press = Some(press);
         self.scope = scope;
         self
+    }
+
+    /// Its key is pressed with Ctrl (Cmd on a Mac).
+    const fn with_command(mut self) -> Spec {
+        self.modified = true;
+        self
+    }
+
+    /// Its keys as shown: "Ctrl K", or "⌘K" on a Mac. Empty for none.
+    pub(super) fn keys(&self) -> String {
+        self.keys_on(MAC)
+    }
+
+    /// Its keys as shown on a Mac, or elsewhere.
+    fn keys_on(&self, mac: bool) -> String {
+        if self.modified {
+            with_command(self.key, mac)
+        } else {
+            self.key.to_string()
+        }
     }
 
     /// Listed under the command bar's Actions, found by its name and `words` too.
@@ -154,6 +184,31 @@ impl Spec {
         self.words = words;
         self
     }
+}
+
+/// Whether the viewer runs on a Mac, where Ctrl shortcuts are Cmd and egui reads them so
+/// (`Modifiers::COMMAND`).
+const MAC: bool = cfg!(target_os = "macos");
+
+/// `key` pressed with the command modifier, named as the platform names it: "⌘K" on a Mac,
+/// "Ctrl K" elsewhere.
+pub(super) fn with_command(key: &str, mac: bool) -> String {
+    let names = if mac {
+        egui::ModifierNames::SYMBOLS
+    } else {
+        egui::ModifierNames::NAMES
+    };
+    let modifier = names.format(&egui::Modifiers::COMMAND, mac);
+    if mac {
+        format!("{modifier}{key}")
+    } else {
+        format!("{modifier} {key}")
+    }
+}
+
+/// `key` with the command modifier, named for the platform the viewer runs on.
+pub(super) fn command_key(key: &str) -> String {
+    with_command(key, MAC)
 }
 
 /// `command`'s row.
@@ -165,8 +220,8 @@ pub(super) fn spec_of(command: Command) -> &'static Spec {
 }
 
 /// `command`'s keys as shown, if it has any.
-pub(super) fn keys(command: Command) -> Option<&'static str> {
-    let keys = spec_of(command).keys;
+pub(super) fn keys(command: Command) -> Option<String> {
+    let keys = spec_of(command).keys();
     (!keys.is_empty()).then_some(keys)
 }
 
@@ -327,7 +382,7 @@ pub(super) struct Entry {
     /// A muted line after the name: "biome", "on", "Find in this seed".
     pub detail: String,
     /// Its keys, if a command with keys.
-    pub keys: Option<&'static str>,
+    pub keys: Option<String>,
     /// More words it's found by, such as its id.
     pub words: String,
     pub run: Run,
@@ -593,9 +648,9 @@ mod tests {
                 assert_ne!(a.press, b.press, "{:?} and {:?}", a.command, b.command);
             }
         }
-        let shown: Vec<&str> = TABLE
+        let shown: Vec<String> = TABLE
             .iter()
-            .map(|s| s.keys)
+            .map(Spec::keys)
             .filter(|k| !k.is_empty())
             .collect();
         let mut unique = shown.clone();
@@ -612,10 +667,33 @@ mod tests {
             assert_eq!(rows, 1, "{:?}", spec.command);
             if spec.press.is_some() {
                 assert!(
-                    !spec.keys.is_empty(),
+                    !spec.key.is_empty(),
                     "{:?} has a key not shown",
                     spec.command
                 );
+            }
+        }
+    }
+
+    /// Shortcuts with Ctrl are named as the platform names them, from the table: "⌘K" on a
+    /// Mac, "Ctrl K" elsewhere. No row spells the modifier out itself.
+    #[test]
+    fn shortcut_labels_follow_the_platform() {
+        let bar = spec_of(Command::Bar);
+        assert_eq!(bar.keys_on(true), "⌘K");
+        assert_eq!(bar.keys_on(false), "Ctrl K");
+        assert_eq!(spec_of(Command::CopyCoordinates).keys_on(true), "⌘C");
+        assert_eq!(spec_of(Command::PasteViewLink).keys_on(false), "Ctrl V");
+        assert_eq!(spec_of(Command::GoTo).keys_on(true), "G");
+        for spec in TABLE {
+            assert!(
+                !spec.key.contains("Ctrl") && !spec.key.contains("Cmd") && !spec.key.contains('⌘'),
+                "{:?} names its modifier: {:?}",
+                spec.command,
+                spec.key
+            );
+            if matches!(spec.press, Some(Press::Ctrl(_) | Press::Copy)) {
+                assert!(spec.modified, "{:?} is pressed with Ctrl", spec.command);
             }
         }
     }

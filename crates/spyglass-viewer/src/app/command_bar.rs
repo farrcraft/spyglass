@@ -137,7 +137,7 @@ impl App {
         }
     }
 
-    /// The command bar's field, `width` wide: its icon, the text, and `Ctrl K` while it's not
+    /// The command bar's field, `width` wide: its icon, the text, and its keys (Ctrl K) while it's not
     /// focused.
     pub(super) fn command_field(&mut self, ui: &mut egui::Ui, width: f32) {
         let id = egui::Id::unique("command bar");
@@ -169,8 +169,8 @@ impl App {
                     // Laid out right to left, so the keycap keeps its place and the text takes
                     // the rest.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !focused {
-                            style::kbd(ui, "Ctrl K");
+                        if !focused && let Some(keys) = commands::keys(Command::Bar) {
+                            style::kbd(ui, &keys);
                         }
                         self.command_text(ui, id, false);
                     });
@@ -415,7 +415,7 @@ impl App {
         row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if chosen {
                 style::kbd(ui, "Enter");
-            } else if let Some(keys) = entry.keys {
+            } else if let Some(keys) = &entry.keys {
                 style::kbd(ui, keys);
             } else if let Some(verb) = verb(&entry.run) {
                 ui.label(egui::RichText::new(verb).small().color(style::MUTED));

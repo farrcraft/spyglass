@@ -2,7 +2,7 @@
 
 `spyglass search` goes through seeds and keeps the ones that best fit what you ask for. You ask in a **query**. The viewer's **Find** panel takes the same queries, in **Seeds**.
 
-In the viewer, the query box completes as you type. A list under the cursor shows the words and ids that fit there, each id with its name: type `che` after `biome` and it offers `minecraft:cherry_grove`. Use the arrow keys to choose, **Tab** to accept, and **Esc** to close it. **Ctrl+Space** opens it again. When a query has a mistake, the word where it goes wrong is underlined, and the line under **Search seeds** says what's wrong.
+In the viewer, the query box completes as you type. A list under the cursor shows the words and ids that fit there, each id with its name: type `che` after `biome` and it offers `minecraft:cherry_grove`. Use the arrow keys to choose, **Tab** to accept, and **Esc** to close it. **Ctrl+Space** (**Cmd+Space** on a Mac) opens it again. When a query has a mistake, the word where it goes wrong is underlined, and the line under **Search seeds** says what's wrong.
 
 ## Queries
 

@@ -95,8 +95,8 @@ Line numbers are as of 83b9db5.
 - [ ] P12: Game versions' warning made calm.
 - [ ] P13: Appearance's radio, strips over a drawn map tile, headings and link.
 - [ ] P14: first run's "Saved next to spyglass".
-- [ ] B1: the Keyboard sheet closes when anything else opens, and on Esc.
-- [ ] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
+- [x] B1: the Keyboard sheet closes when anything else opens, and on Esc.
+- [x] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
 - [ ] M4: screenshot the states not yet captured, compare, add findings, fix.
 - [ ] Retake the comparison screenshots on the canvas and the close-ups; record what's left as decisions.
 - [ ] The guide's screenshots retaken where the viewer's look changed.
@@ -116,6 +116,8 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: B1 done. The sheet notes what was open around it when it opened (the panel, Settings, the switcher, the command bar, any menu or popover, the world) and closes when any of that changes; Esc already closed it. Seen closing when the switcher opened.
+- 2026-12-05: B2 done. The table's rows hold the key ("K") and whether it's pressed with the command modifier; `Spec::keys` names it with egui's `ModifierNames` for the platform (`cfg!(target_os = "macos")`), so the bar, the list, the right-click menu, the Keyboard sheet, tooltips and first run all say ⌘K on macOS. The query editor's Ctrl+Space turned out to be `Modifiers::COMMAND` too, so it's Cmd+Space on a Mac, not Ctrl as the plan guessed; the guide says so. Not checked on a Mac: none here; the label test covers both platforms.
 - 2026-12-05: N4 done. The column is painted: zoom's cells, the height track (drag and click; arrow keys and Page Up/Down with focus, which only Tab gives it, so the map's arrow keys keep working after a drag), SURF, spawn at 40 × 40. A caption style (10/650) joined the type scale for HEIGHT. The track runs 40 to 150; the column fits at 640 × 400. The height card is hidden while nothing uses the height, including the End, whose biomes don't vary with y: the viewer asks the library, `World::biomes_vary_with_height` (a small API addition, since the front end needed the answer; a modded End with multi-noise biomes still gets the card).
 - 2026-12-05: M2 revisited: the square is the structure-outline feature (footprints of jigsaw structures and mineshafts at 1:4 or closer, in the guide with a screenshot). The user chose to keep it, lighter: a 1-pixel line in the set's color, partly see-through, without the black under it.
 - 2026-12-05: S3, M2 and M3 decided with the user: section titles match the mockup (label style, chevron at the right, no body indent); the ancient city's square goes; Nearest's pins become the mockup's dark numbered circles, the selected one amber.

@@ -448,6 +448,8 @@ pub struct App {
     first_run: first_run::FirstRun,
     /// Whether the keyboard list is open.
     keys_open: bool,
+    /// What was open around the keyboard list when it opened: it closes when that changes.
+    keys_around: Option<rail::Around>,
     /// Whether a frame has looked at the window's width yet, to fold the panel in a narrow one.
     sized: bool,
     /// Whether Settings is open.
@@ -631,6 +633,7 @@ impl App {
             extract_note: None,
             offer_user_folder: false,
             keys_open: false,
+            keys_around: None,
             sized: false,
             settings_open: false,
             settings_section: settings::Section::default(),

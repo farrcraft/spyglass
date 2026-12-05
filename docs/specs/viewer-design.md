@@ -219,7 +219,7 @@ Built: toasts for copies, exports and imports; **Undo** in toasts, for removing 
 | `[`        | Fold or unfold the panel              |
 | `?`        | Show this list                        |
 
-Map keys work when no text field has focus. The **Keys** rail item and `?` open the list.
+Map keys work when no text field has focus. The **Keys** rail item and `?` open the list. On macOS, Ctrl is Cmd, and every shortcut shown says so (`⌘K`, `⌘C`, `⌘V`): the table holds each key apart from its modifier, and the label is built for the platform. The query editor's Ctrl+Space is Cmd+Space there too.
 
 Built: all of it, from the table of commands, so the list shows each key once and only keys that work. `M`, `F`, `D` and `Ctrl C` need the pointer over the map.
 

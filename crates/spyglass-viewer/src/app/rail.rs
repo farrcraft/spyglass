@@ -229,8 +229,40 @@ impl App {
         }
     }
 
+    /// What's open around the keyboard list now.
+    fn around(&self, ctx: &egui::Context) -> Around {
+        Around {
+            panel: (!self.settings.panel.folded).then_some(self.settings.panel.open),
+            settings: self.settings_open,
+            switcher: self.switcher_open,
+            bar: self.bar.open,
+            popup: egui::Popup::is_any_open(ctx),
+            world: self.world_key.clone(),
+        }
+    }
+
+    /// Closes the keyboard list when something else has opened since it did: a panel, Settings,
+    /// the world switcher, the command bar, a menu, or another world. It's a sheet over the
+    /// window, and left open it ends up over or under what opened.
+    fn close_keys_if_overtaken(&mut self, ctx: &egui::Context) {
+        if !self.keys_open {
+            self.keys_around = None;
+            return;
+        }
+        let now = self.around(ctx);
+        match &self.keys_around {
+            None => self.keys_around = Some(now),
+            Some(then) if *then != now => {
+                self.keys_open = false;
+                self.keys_around = None;
+            }
+            Some(_) => {}
+        }
+    }
+
     /// The keyboard list, from the rail's Keys or `?`: each command in the table that has keys.
     pub(super) fn keys_window(&mut self, ctx: &egui::Context) {
+        self.close_keys_if_overtaken(ctx);
         let mut open = self.keys_open;
         // Esc closes it, as it does Settings and the command bar, unless a text field has it.
         if open
@@ -251,6 +283,21 @@ impl App {
             });
         self.keys_open = open;
     }
+}
+
+/// What's open around the keyboard list, which it closes for when any of it changes.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Around {
+    /// The panel shown, if it isn't folded.
+    panel: Option<Panel>,
+    settings: bool,
+    switcher: bool,
+    /// The command bar's list.
+    bar: bool,
+    /// Any menu or popover.
+    popup: bool,
+    /// The world shown.
+    world: Option<WorldKey>,
 }
 
 /// The keyboard list, keycaps beside what they do: in its window and in Settings.
@@ -276,18 +323,18 @@ pub(super) fn keyboard_grid(ui: &mut egui::Ui) {
 /// previous result share a row, as N and P.
 fn keyboard_list() -> Vec<(String, &'static str)> {
     let mut rows = Vec::new();
-    for spec in commands::TABLE.iter().filter(|s| !s.keys.is_empty()) {
+    for spec in commands::TABLE.iter().filter(|s| !s.key.is_empty()) {
         match spec.command {
             Command::NextResult => rows.push((
                 format!(
                     "{}  {}",
-                    spec.keys,
-                    commands::spec_of(Command::PreviousResult).keys
+                    spec.keys(),
+                    commands::spec_of(Command::PreviousResult).keys()
                 ),
                 "Next, previous result",
             )),
             Command::PreviousResult => {}
-            _ => rows.push((spec.keys.to_string(), list_name(spec.command, spec.name))),
+            _ => rows.push((spec.keys(), list_name(spec.command, spec.name))),
         }
     }
     rows
@@ -420,6 +467,34 @@ mod tests {
         let settings: Settings = serde_json::from_str(&saved).unwrap();
         let again = App::with(&ctx, Some(settings), Some(dir.path().to_path_buf()));
         assert_eq!(again.settings.panel, app.settings.panel);
+    }
+
+    /// The keyboard list closes when the world switcher, Settings or another panel opens.
+    #[test]
+    fn the_keyboard_list_closes_when_something_else_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::for_tests(&ctx, dir.path());
+        let open_keys = |app: &mut App| {
+            app.keys_open = true;
+            app.close_keys_if_overtaken(&ctx);
+            app.close_keys_if_overtaken(&ctx);
+            assert!(app.keys_open, "nothing else opened");
+        };
+        open_keys(&mut app);
+        app.switcher_open = true;
+        app.close_keys_if_overtaken(&ctx);
+        assert!(!app.keys_open, "the world switcher opened");
+        app.switcher_open = false;
+        open_keys(&mut app);
+        app.settings_open = true;
+        app.close_keys_if_overtaken(&ctx);
+        assert!(!app.keys_open, "Settings opened");
+        app.settings_open = false;
+        open_keys(&mut app);
+        app.open_panel(Panel::World);
+        app.close_keys_if_overtaken(&ctx);
+        assert!(!app.keys_open, "World opened");
     }
 
     /// Settings saved before the rail open on Layers, unfolded, at the default width.

@@ -473,7 +473,10 @@ impl App {
                 &mut columns[1],
                 Tool::Find,
                 "Find the nearest",
-                "Type a name with Ctrl\u{a0}K.",
+                &format!(
+                    "Type a name with {}.",
+                    commands::command_key("K").replace(' ', "\u{a0}")
+                ),
             );
             tip(
                 &mut columns[2],

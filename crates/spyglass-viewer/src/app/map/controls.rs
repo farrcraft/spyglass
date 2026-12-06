@@ -200,12 +200,10 @@ impl App {
     }
 
     /// Whether anything on the map is drawn at the height: an underground or flower layer, or
-    /// biomes off the surface where they differ with height (not in the End).
+    /// biomes off the surface (never in the End, whose biomes are always drawn there).
     pub(super) fn height_used(&self) -> bool {
         let deep = self.underground().any() || self.settings.flowers;
-        let biomes = !(self.settings.surface && self.terrain_allowed())
-            && self.world.is_none_or(World::biomes_vary_with_height);
-        deep || biomes
+        deep || !self.surface_biomes()
     }
 
     /// Center on the world spawn.

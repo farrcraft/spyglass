@@ -168,7 +168,7 @@ impl App {
             spawn: self.settings.spawn && self.spawn_allowed(),
             confirm: self.settings.confirm,
             relief: self.settings.relief && terrain,
-            surface: self.settings.surface && terrain,
+            surface: self.surface_biomes(),
             veins: self.underground().veins,
             noise_caves: self.underground().noise_caves,
             carvers: self.underground().carvers,

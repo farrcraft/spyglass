@@ -112,7 +112,7 @@ Groups, in this order. A group's summary says what in it is on when folded ("3 o
 
 1. **Structures**, open by default: a filter; one row per family with a checkbox (mixed when some kinds are on), its icon, its name, a kinds disclosure ("2 of 5 kinds") and the count in view; the first rows, then "Show all 19". Then **Check with terrain**, a switch with an "i".
 2. **Biomes**: highlighted biomes as chips, "+ Highlight a biome", **Show tied cells**.
-3. **Terrain and caves**: relief shading, ore veins, noise caves, carvers and ravines, surface biomes.
+3. **Terrain and caves**: relief shading, ore veins, noise caves, carvers and ravines, surface biomes (not in the End, which always draws biomes at the surface).
 4. **Features and loot**: the five feature kinds, **Containers**, and **Ring those holding** an item id.
 5. **Flowers**: bone meal flowers and the flower key, as today.
 6. **Overlays**: world spawn, slime chunks, generated chunks (and by time played), **Done**.
@@ -172,7 +172,7 @@ Built: all of it, with **Close world** in the header (**Close** for a world spyg
 
 ## Map
 
-- **Top right**: a column 40 wide. Zoom: + and − in 36-high cells, the scale in a 22-high cell between two rules. Then the **height** card, shown only while something on the map is drawn at a height (biomes off the surface where they differ with height, so not in the End; an underground or flower layer): a Y caption, a 4-wide track up to 150 long, amber below a white knob in an amber ring, the value (`64`) under it and a 32 × 22 **SURF** button (Surface on hover). The track drags, and with focus the arrow keys move it a block, Page Up and Down sixteen. Then **center on the world spawn**, 40 × 40 (Overworld only).
+- **Top right**: a column 40 wide. Zoom: + and − in 36-high cells, the scale in a 22-high cell between two rules. Then the **height** card, shown only while something on the map is drawn at a height (biomes off the surface, never in the End, whose biomes are always drawn at the surface so the void between its islands shows; an underground or flower layer): a Y caption, a 4-wide track up to 150 long, amber below a white knob in an amber ring, the value (`64`) under it and a 32 × 22 **SURF** button (Surface on hover). The track drags, and with focus the arrow keys move it a block, Page Up and Down sixteen. Then **center on the world spawn**, 40 × 40 (Overworld only).
 - **Bottom right**: the **legend**, each structure family with its icon and count in view; clicking a row hides or shows it. With a world's generated chunks drawn (not by time played), **Generated** and **Generated partway** follow, in the layer's own colors (`spyglass::generated_colours`). Under the structures, past a rule, the certainty key: Certain as a filled dot, Likely as a dashed ring, each in its color; it shows only when the legend lists structures.
 - **The player**: with a world open, where its player stood, in that dimension, is a white dot ringed in amber with **You were here** beside it.
 - **Bottom left**: the scale bar.

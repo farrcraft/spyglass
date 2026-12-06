@@ -404,26 +404,19 @@ impl App {
     }
 
     /// The Terrain and caves group: relief shading, ore veins, noise caves, carved caves and
-    /// ravines, and biomes at the surface. The height they're drawn at is the map's height
-    /// slider.
+    /// ravines, and biomes at the surface where biomes vary with height (not the End, where
+    /// they're always drawn there). The height they're drawn at is the map's height slider.
     fn terrain_group(&mut self, ui: &mut egui::Ui) {
         let scale = self.settings.view.scale;
         let ceiling = (!self.terrain_allowed()).then_some(CEILING);
-        let end = self
-            .world
-            .is_some_and(|w| w.dimension_kind() == Dimension::End);
-        let void = if end {
-            " In the End, it also shows the void between the islands."
-        } else {
-            ""
-        };
-        let relief = format!(
-            "Shades the map by terrain height, lit from the north-west. Slow to draw.{void}"
-        );
         zoom::layer(
             ui,
             &mut self.settings.relief,
-            Row::new("Relief shading", &relief).unavailable(ceiling),
+            Row::new(
+                "Relief shading",
+                "Shades the map by terrain height, lit from the north-west. Slow to draw.",
+            )
+            .unavailable(ceiling),
             scale,
         );
         let veins_here = self.veins_allowed();
@@ -461,16 +454,25 @@ impl App {
             .limit(zoom::UNDERGROUND),
             scale,
         );
-        let surface = format!(
-            "Draws each column's biome at its terrain height instead of at the map's height. \
-             Slow to draw: the biomes at the map's height show until it's done.{void}"
-        );
-        zoom::layer(
-            ui,
-            &mut self.settings.surface,
-            Row::new("Biomes at the surface", &surface).unavailable(ceiling),
-            scale,
-        );
+        if self.surface_choosable() {
+            zoom::layer(
+                ui,
+                &mut self.settings.surface,
+                Row::new(
+                    "Biomes at the surface",
+                    "Draws each column's biome at its terrain height instead of at the map's \
+                     height. Slow to draw: the biomes at the map's height show until it's done.",
+                )
+                .unavailable(ceiling),
+                scale,
+            );
+        }
+    }
+
+    /// Whether Biomes at the surface is a choice here: not where biomes are the same at every
+    /// height, which are always drawn at the surface (see `App::surface_biomes`).
+    fn surface_choosable(&self) -> bool {
+        self.world.is_none_or(World::biomes_vary_with_height)
     }
 
     /// What the folded Terrain and caves group says: what's on, by name while it's one or two,
@@ -483,7 +485,10 @@ impl App {
             (underground.veins, "Ore veins"),
             (underground.noise_caves, "Noise caves"),
             (underground.carvers, "Carved caves"),
-            (self.settings.surface && terrain, "Surface biomes"),
+            (
+                self.settings.surface && terrain && self.surface_choosable(),
+                "Surface biomes",
+            ),
         ]
         .into_iter()
         .filter_map(|(on, name)| on.then_some(name))

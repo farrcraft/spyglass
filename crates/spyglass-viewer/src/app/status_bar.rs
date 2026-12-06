@@ -61,7 +61,7 @@ impl App {
                     .color(style::MUTED),
             );
         }
-        let surface = self.settings.surface && self.terrain_allowed();
+        let surface = self.surface_biomes();
         let at = if surface {
             session.surface_biome_at([x, z])
         } else {

@@ -291,7 +291,7 @@ impl App {
             selection: self.selection.id,
             confirm: self.settings.confirm,
             relief: self.settings.relief && terrain_here,
-            surface: self.settings.surface && terrain_here,
+            surface: self.surface_biomes(),
             // The underground layers only on the view's own tiles: the coarser ones shown
             // while they load would cost as much again.
             underground: self.underground(),

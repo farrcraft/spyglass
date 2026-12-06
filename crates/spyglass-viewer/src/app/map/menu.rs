@@ -22,7 +22,7 @@ impl App {
         let menu_target = self.menu_target.clone();
         let menu_portal = self.menu_portal.clone();
         let biome = self.shown.as_ref().map(|shown| {
-            if self.settings.surface && self.terrain_allowed() {
+            if self.surface_biomes() {
                 shown.session.surface_biome_at([bx, bz]).biome
             } else {
                 shown.session.biome_at([bx, y, bz]).biome

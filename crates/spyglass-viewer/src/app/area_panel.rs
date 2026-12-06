@@ -248,7 +248,7 @@ impl App {
         Ok(StatsJob {
             area,
             step: self.area.step,
-            surface: self.settings.surface && self.terrain_allowed(),
+            surface: self.surface_biomes(),
             y: self.settings.view.y,
             structures: Some(if self.area.structures {
                 self.map_structures().to_vec()
@@ -481,7 +481,7 @@ impl App {
     /// slime chunks, the largest patches of chosen biomes, and **Detail**.
     fn what_to_count(&mut self, ui: &mut egui::Ui) {
         ui.label(style::label("What to count"));
-        let height = if self.settings.surface && self.terrain_allowed() {
+        let height = if self.surface_biomes() {
             "at the surface".to_string()
         } else {
             format!("at y {}", self.settings.view.y)

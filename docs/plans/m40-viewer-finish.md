@@ -99,7 +99,7 @@ Line numbers are as of 83b9db5.
 - [x] B2: shortcut labels per platform from the table; a test; the guide's keyboard page notes ⌘ on macOS.
 - [x] M4: screenshot the states not yet captured, compare, add findings, fix.
 - [ ] Retake the comparison screenshots on the canvas and the close-ups; record what's left as decisions.
-- [ ] The guide's screenshots retaken where the viewer's look changed.
+- [x] The guide's screenshots retaken where the viewer's look changed.
 - [ ] The milestone's exit criteria ticked; milestone and plan moved to `completed/`.
 
 ## Verification
@@ -116,6 +116,7 @@ Line numbers are as of 83b9db5.
 
 ## Notes
 
+- 2026-12-05: Guide screenshots retaken with the `run-viewer` skill from each caption's settings: viewer-overworld, -area, -markers, -search, -find, -nether, -zoom, -relief and -loot. The search, Find and loot results came out as before; Area's Shift-drag lands a few blocks off, so its caption now gives the rectangle drawn (-784, -712 to 1324, 1336) and Forest's 10.9%. viewer-welcome was left: a new shot differs from it only in anti-aliasing. viewer-getting wasn't retaken: it needs a real download from Mojang, so whether it still matches is unchecked. Seen while taking them: In this seed's list still shows a 0 score on every row, where Seeds shows a dash and drops the column when nothing scores.
 - 2026-12-05: `cargo xtask check` passes. `cargo xtask viewer-timing` runs clean: the window is covered in about 0.1 s and full in about 0.3 s, with textures at 0.3 ms a job, so the painted controls cost nothing visible. Still open for the exit criteria: the canvas's comparison page and close-ups retaken (criteria 1 and 2), and ⌘ confirmed on a real Mac (criterion 3; the label test covers it until then).
 - 2026-12-05: Guide screenshots: viewer-nearest and viewer-settings-versions retaken, since their captions described what's gone (the /locate line, the amber warning). The rest still show the earlier styling (button padding, section heads, the map column) and are to be retaken: viewer-overworld, -area, -markers, -search, -find, -nether, -zoom, -relief, -loot, -welcome, -getting.
 - 2026-12-05: M4 done. Captured the hover card, the marker editor, the Undo toast, the error toast with Details, and the search hit card; only the toasts have mockups, so the rest were checked against the spec and the design system. Fixed: a marker's hover card drew over its own open editor; the hover card lacked the spec's distance from the view's center and right-click hint, and a chip over the hovered icon repeated its name; the toast's Undo wasn't amber as the mockup's; a lone user-data problem read "Format is missing", with no subject, and now says what was being read. Not captured: the loading card (tiles draw within a second, so it went by), and first run while getting a version, which needs a real download from Mojang; both were checked in code only.

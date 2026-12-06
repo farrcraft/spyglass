@@ -1012,14 +1012,12 @@ impl App {
         })
     }
 
-    /// Whether biomes are drawn at each column's surface: as chosen, and always where biomes
-    /// don't vary with height (the End). There a slice and the surface give the same biomes,
-    /// but only the surface's heights show the void between the islands; without them, the
-    /// biome source's `the_end` fills a disc 1,024 blocks across, island and void alike.
-    /// Never under a ceiling.
+    /// Whether biomes are drawn at each column's surface: as chosen, and always where
+    /// `World::biomes_always_at_surface` (the End), as `Layers::surface_biomes` has it. Never
+    /// under a ceiling.
     fn surface_biomes(&self) -> bool {
-        let same_at_every_height = self.world.is_some_and(|w| !w.biomes_vary_with_height());
-        (self.settings.surface || same_at_every_height) && self.terrain_allowed()
+        let always = self.world.is_some_and(World::biomes_always_at_surface);
+        (self.settings.surface || always) && self.terrain_allowed()
     }
 
     /// Whether ore veins are drawn in the dimension shown.

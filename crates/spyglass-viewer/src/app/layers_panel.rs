@@ -469,10 +469,10 @@ impl App {
         }
     }
 
-    /// Whether Biomes at the surface is a choice here: not where biomes are the same at every
-    /// height, which are always drawn at the surface (see `App::surface_biomes`).
+    /// Whether Biomes at the surface is a choice here: not where biomes are always drawn at the
+    /// surface (the End; see `App::surface_biomes`).
     fn surface_choosable(&self) -> bool {
-        self.world.is_none_or(World::biomes_vary_with_height)
+        !self.world.is_some_and(World::biomes_always_at_surface)
     }
 
     /// What the folded Terrain and caves group says: what's on, by name while it's one or two,

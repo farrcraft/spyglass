@@ -705,6 +705,15 @@ impl World {
         self.source.varies_with_height()
     }
 
+    /// Whether maps draw the dimension's biomes at the surface even when asked for a height
+    /// (`docs/specs/render.md#biomes`): where they don't vary with height and there's no
+    /// ceiling, the End. A slice and the surface give the same biomes there, but only the
+    /// surface's heights show the void between the islands; without them the biome source's
+    /// `the_end` fills a disc 1,024 blocks around the origin, island and void alike.
+    pub fn biomes_always_at_surface(&self) -> bool {
+        !self.biomes_vary_with_height() && !self.has_ceiling()
+    }
+
     /// Every biome the dimension can have.
     pub fn biomes(&self) -> &[String] {
         self.source.biome_names().names()

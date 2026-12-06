@@ -550,6 +550,43 @@ fn columns_with_no_blocks_are_the_void() {
     }
 }
 
+/// Where biomes are the same at every height, as in the End, biomes are drawn at the surface
+/// even when asked for at a height, so the void shows with the biome layer alone. The fixture
+/// is the void terrain with a one-biome checkerboard, a source of columns like the End's.
+#[test]
+fn biomes_that_are_columns_are_drawn_at_the_surface_so_the_void_shows() {
+    const VOID: [u8; 3] = [0x0b, 0x0b, 0x12];
+    let columns = resource(
+        "worldgen/world_preset",
+        "normal",
+        json!({"dimensions": {"minecraft:overworld": {"type": "minecraft:overworld",
+            "generator": {"type": "minecraft:noise", "settings": "minecraft:overworld",
+                "biome_source": {"type": "minecraft:checkerboard",
+                    "biomes": ["minecraft:plains"], "scale": 2}}}}}),
+    );
+    let fixture = fixtures::overworld(&[void_terrain(), columns], false);
+    let world = World::open(fixture.path()).unwrap();
+    assert!(world.biomes_always_at_surface());
+    let session = world.session(3).unwrap();
+    let biomes = Layers::default();
+    assert!(biomes.surface_biomes(&world) && biomes.need_heights(&world));
+    let area = MapArea::centred_on([0, 0], [160, 4], 1, 64).unwrap();
+    let at_a_height = session.render(&area, &biomes).unwrap();
+    let at_the_surface = session
+        .render(
+            &area,
+            &Layers {
+                surface: true,
+                ..Layers::default()
+            },
+        )
+        .unwrap();
+    assert!(at_a_height == at_the_surface, "the same image either way");
+    let pixels = || (0..area.size[1]).flat_map(|j| (0..area.size[0]).map(move |i| [i, j]));
+    assert!(pixels().any(|p| at_a_height.pixel(p) == VOID));
+    assert!(pixels().any(|p| at_a_height.pixel(p) != VOID));
+}
+
 #[test]
 fn pixels_show_the_biome_at_their_corner() {
     let fixture = bundle();

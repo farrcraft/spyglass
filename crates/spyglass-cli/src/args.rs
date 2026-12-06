@@ -690,7 +690,7 @@ pub struct Render {
     #[arg(long)]
     pub relief: bool,
     /// Draw biomes at the surface instead of at `--y`. Slow: each pixel needs its column's
-    /// height.
+    /// height. Always so in the End, where it shows the void between the islands.
     #[arg(long, conflicts_with = "no_biomes")]
     pub surface: bool,
     /// Tint copper and iron ore veins at `--y` (scales up to 4; the Overworld).

@@ -161,8 +161,8 @@ impl App {
         });
     }
 
-    /// The height the map is drawn at: a HEIGHT caption, a track `track` long over the level,
-    /// the y, and SURF, which sets it to the terrain's top block at the view's center. Biomes,
+    /// The height the map is drawn at: a Y caption, a track `track` long over the level,
+    /// the y's value, and SURF, which sets it to the terrain's top block at the view's center. Biomes,
     /// the underground layers and flowers use it, so it's here rather than with any one of
     /// them. Not shown while nothing on the map uses it.
     fn height_control(&mut self, ui: &mut egui::Ui, track: f32) {
@@ -177,13 +177,15 @@ impl App {
             ui.set_width(EDGE_WIDTH);
             ui.add_space(10.0);
             ui.vertical_centered(|ui| {
-                ui.add(egui::Label::new(style::caption("Height")).extend());
-                height_track(ui, &mut self.settings.view.y, min_y..=top, track).on_hover_text(
-                    "Biomes, the underground layers and flowers are drawn at this y: a slice. \
-                     Drag, or use the arrow keys.",
-                );
-                ui.label(style::mono(format!("y {}", self.settings.view.y)).color(style::TEXT))
-                    .on_hover_text("The height the map is drawn at.");
+                const ABOUT: &str = "The height the map is drawn at: biomes, the underground \
+                                     layers and flowers are a slice at this y. Drag the track, \
+                                     or use the arrow keys.";
+                ui.add(egui::Label::new(style::caption("Y")).extend())
+                    .on_hover_text(ABOUT);
+                // No tooltip on the track itself: it would cover the value below while dragging.
+                height_track(ui, &mut self.settings.view.y, min_y..=top, track);
+                ui.label(style::mono(self.settings.view.y.to_string()).color(style::TEXT))
+                    .on_hover_text(ABOUT);
                 to_surface = surface_button(ui)
                     .on_hover_text("Surface: the terrain's top block at the center of the view.")
                     .clicked();

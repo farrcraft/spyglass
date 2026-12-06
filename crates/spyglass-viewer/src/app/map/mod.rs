@@ -192,11 +192,14 @@ impl App {
     fn map_input(&mut self, ui: &egui::Ui, response: &egui::Response, centre: Pos2) -> MapKeys {
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
         // A drag with Shift held draws Area's rectangle instead, from any panel; Area opens when
-        // it ends, to count it.
+        // it ends, to count it. The rectangle starts where the button went down, not where egui
+        // saw a drag begin a few pixels on.
         let block = |view: &View, p: Pos2| view.block_at(offset(p)).map(|b| b.floor() as i32);
         if response.drag_started()
             && ui.input(|i| i.modifiers.shift)
-            && let Some(p) = response.interact_pointer_pos()
+            && let Some(p) = ui
+                .input(|i| i.pointer.press_origin())
+                .or_else(|| response.interact_pointer_pos())
         {
             self.area.start_drag(block(&self.settings.view, p));
         }

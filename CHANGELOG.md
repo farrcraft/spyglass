@@ -6,6 +6,12 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Game versions
+
+Checked against the game for 26.2, 26.3, 26.4-snapshot-5, 26.4-snapshot-6, 26.4-snapshot-7, 26.4-snapshot-8, 26.4-snapshot-9, 26.4-pre-2.
+
 ### Added
 
 - **Locates can be stopped:** `Stopping` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, which return `Error::Stopped` soon after their stop is raised ([locate.md](docs/specs/locate.md#stopping), [ADR 0086](docs/adr/0086-locates-can-be-stopped.md)). In the API, `Starts::until`, `StructureSearch::stopped` and `Biomes::find_closest_biome_3d_until`.
@@ -221,7 +227,8 @@ The first release.
 - A warning for a game version this build wasn't checked against. Its answers may differ from the game's ([bundle-format.md](docs/specs/bundle-format.md#checked-versions)).
 - `--version` names the build and the game versions it was checked against.
 
-[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/farrcraft/spyglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/farrcraft/spyglass/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/farrcraft/spyglass/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/farrcraft/spyglass/compare/v0.4.0...v0.5.0

@@ -22,22 +22,29 @@ impl App {
         };
         let mut chosen = None;
         let mut elsewhere = false;
-        ui.add_enabled_ui(self.extracting.is_none(), |ui| {
-            let mut known = false;
-            for (dir, label) in places {
-                let Some(dir) = dir else {
-                    continue;
-                };
-                known |= dir == current;
-                if ui.radio(dir == current, label).clicked() && dir != current {
-                    chosen = Some(dir.clone());
+        let why = self
+            .extracting
+            .is_some()
+            .then_some("Not while a game version is being extracted into it");
+        style::enabled_or(ui, why, |ui| {
+            ui.scope(|ui| {
+                let mut known = false;
+                for (dir, label) in places {
+                    let Some(dir) = dir else {
+                        continue;
+                    };
+                    known |= dir == current;
+                    if ui.radio(dir == current, label).clicked() && dir != current {
+                        chosen = Some(dir.clone());
+                    }
+                    path(ui, &dir);
                 }
-                path(ui, &dir);
-            }
-            elsewhere = ui.radio(!known, "Somewhere else…").clicked();
-            if !known {
-                path(ui, &current);
-            }
+                elsewhere = ui.radio(!known, "Somewhere else…").clicked();
+                if !known {
+                    path(ui, &current);
+                }
+            })
+            .response
         });
         if let Some(dir) = chosen {
             self.set_bundles(ui.ctx(), dir);
@@ -54,46 +61,41 @@ impl App {
         self.scan(ctx);
     }
 
-    /// The game version picker and the Extract button, or the extraction under way.
+    /// Settings' Get another version: the game version picker and Get it. A version being
+    /// fetched shows in the versions list below, with its progress and Stop.
     pub(super) fn extract_section(&mut self, ui: &mut egui::Ui) {
         if self.offers.is_none() && self.offering.is_none() {
             self.offering = Some(Pending::spawn(ui.ctx(), extract::fetch_offers));
         }
-        if let Some(running) = &self.extracting {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(format!("{}: {}", running.version, running.step()));
-            });
-            ui.weak("This takes a minute or two.");
-            return;
-        }
         match &self.offers {
             None => {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Getting the list of game versions…");
-                });
+                // No Stop: the list is one small file, and its fetch gives up with a reason
+                // after `spyglass_extract::manifest`'s timeout.
+                style::progress(ui, None, "Getting the list of game versions…", false);
             }
             Some(Err(e)) => {
                 ui.colored_label(ui.visuals().error_fg_color, e);
-                if ui.button("Try again").clicked() {
+                if ui
+                    .add(style::button("Try again", style::ButtonKind::Secondary))
+                    .clicked()
+                {
                     self.offers = None;
                 }
             }
             Some(Ok(offers)) => self.version_picker(ui, &offers.clone()),
         }
-        match &self.extract_note {
-            Some(Ok(note)) => {
-                ui.label(note);
-            }
-            Some(Err(e)) => {
-                ui.colored_label(ui.visuals().error_fg_color, e);
-            }
-            None => {}
+        // A version got says so in a toast; only a failure stays here.
+        if let Some(e) = &self.extract_note {
+            ui.colored_label(ui.visuals().error_fg_color, e);
         }
         if self.offer_user_folder
             && let Some(user) = spyglass::user_bundles_dir()
-            && ui.button("Use your user folder instead").clicked()
+            && ui
+                .add(style::button(
+                    "Use your user folder instead",
+                    style::ButtonKind::Secondary,
+                ))
+                .clicked()
         {
             self.set_bundles(ui.ctx(), user);
         }
@@ -106,12 +108,13 @@ impl App {
             .map(|found| found.iter().map(|b| b.version.clone()).collect())
             .unwrap_or_default();
         let label = |o: &Offer| {
+            let kind = settings::kind_word(&o.id, o.release);
             if have.contains(&o.id) {
-                format!("{} (have it)", o.id)
+                format!("{} · on this computer", o.id)
             } else if o.checked {
-                o.id.clone()
+                format!("{} · {kind}", o.id)
             } else {
-                format!("{} (not checked)", o.id)
+                format!("{} · {kind}, not checked", o.id)
             }
         };
         if self
@@ -119,16 +122,26 @@ impl App {
             .as_ref()
             .is_none_or(|v| !offers.iter().any(|o| o.id == *v))
         {
-            self.extract_version = extract::preferred(offers).map(|o| o.id.clone());
+            // The versions not here yet come first: there's no getting one twice.
+            let missing: Vec<Offer> = offers
+                .iter()
+                .filter(|o| !have.contains(&o.id))
+                .cloned()
+                .collect();
+            self.extract_version = extract::preferred(&missing)
+                .or_else(|| extract::preferred(offers))
+                .map(|o| o.id.clone());
         }
         let chosen = offers
             .iter()
             .find(|o| Some(&o.id) == self.extract_version.as_ref());
         ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("extract version")
-                .selected_text(chosen.map_or_else(String::new, label))
-                .width(180.0)
-                .show_ui(ui, |ui| {
+            style::combo_box(
+                ui,
+                egui::ComboBox::from_id_salt("extract version")
+                    .selected_text(chosen.map_or_else(String::new, label))
+                    .width((ui.available_width() - 80.0).clamp(180.0, 360.0)),
+                |ui| {
                     for offer in offers {
                         let text = egui::RichText::new(label(offer));
                         let text = if offer.release { text } else { text.weak() };
@@ -138,38 +151,60 @@ impl App {
                             text,
                         );
                     }
-                });
-            let ready = chosen.is_some_and(|o| !have.contains(&o.id));
-            if ui
-                .add_enabled(ready, egui::Button::new("Extract"))
-                .clicked()
+                },
+            );
+            let fetching = self
+                .extracting
+                .as_ref()
+                .map(|running| format!("Wait for {} to finish", running.version));
+            let why = match chosen {
+                _ if fetching.is_some() => fetching.as_deref(),
+                None => Some("Pick a game version first"),
+                Some(o) if have.contains(&o.id) => Some("You have this version already"),
+                Some(_) => None,
+            };
+            if style::enabled_or(ui, why, |ui| {
+                ui.add(style::button("Get it", style::ButtonKind::Primary))
+            })
+            .clicked()
                 && let Some(offer) = chosen
             {
                 self.start_extract(ui.ctx(), offer.id.clone());
             }
+            // The option says "not checked"; what that means is on hover, so the card stays calm.
+            if let Some(offer) = chosen
+                && !offer.checked
+            {
+                style::info(
+                    ui,
+                    &format!(
+                        "This build of spyglass wasn't checked against {}. Its maps will show, \
+                         but may differ from the game's.",
+                        offer.id
+                    ),
+                );
+            }
         });
-        if let Some(offer) = chosen
-            && !offer.checked
-        {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                format!(
-                    "This build of spyglass wasn't checked against {}. Its maps will show, but \
-                     may differ from the game's.",
-                    offer.id
-                ),
-            );
-        }
-        ui.weak("Downloads the version's server from Mojang, then runs it with Java.");
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    "Downloads Minecraft's server from Mojang and reads its world generation data \
+                     with Java. About a minute.",
+                )
+                .small()
+                .color(style::FAINT),
+            )
+            .wrap(),
+        );
     }
 
     /// Extracts `version` into the bundles folder, creating it first.
-    fn start_extract(&mut self, ctx: &egui::Context, version: String) {
+    pub(super) fn start_extract(&mut self, ctx: &egui::Context, version: String) {
         let out = self.bundles_dir();
         self.extract_note = None;
         self.offer_user_folder = false;
         if let Err(e) = std::fs::create_dir_all(&out) {
-            self.extract_note = Some(Err(format!("Can't create {}: {e}", out.display())));
+            self.extract_note = Some(format!("Can't create {}: {e}", out.display()));
             // ADR 0043: the folder beside spyglass may not be writable, as in Program Files.
             self.offer_user_folder = spyglass::user_bundles_dir().is_some_and(|user| user != out);
             return;
@@ -191,18 +226,31 @@ impl App {
         let Some(running) = &self.extracting else {
             return;
         };
-        let Some(result) = running.poll() else {
+        let Some(ended) = running.poll() else {
             return;
         };
         let version = running.version.clone();
         self.extracting = None;
-        match result {
-            Ok(()) => {
-                self.extract_note = Some(Ok(format!("Extracted {version}.")));
-                self.settings.version = Some(version);
+        match ended {
+            extract::Ended::Done => {
+                let first = !self.has_bundles();
+                self.settings.version = Some(version.clone());
+                // Settings' picker chooses afresh, rather than offering what just arrived.
+                self.extract_version = None;
                 self.scan(ctx);
+                if first {
+                    self.after_first_version(ctx);
+                } else {
+                    self.toast(ctx, toast::Toast::done(format!("Got {version}")));
+                }
             }
-            Err(e) => self.extract_note = Some(Err(e)),
+            extract::Ended::Stopped => {
+                self.toast(
+                    ctx,
+                    toast::Toast::info(format!("Stopped getting {version}")),
+                );
+            }
+            extract::Ended::Failed(e) => self.extract_note = Some(e),
         }
     }
 }

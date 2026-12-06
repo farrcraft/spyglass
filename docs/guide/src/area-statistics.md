@@ -1,6 +1,6 @@
 # What's in an area
 
-How much of an area is each biome, how many villages are in it, and how big is that mushroom island? `spyglass stats` counts everything in an area at once, for one seed or side by side for many. The viewer's **Area** tab does the same for what's on the map.
+How much of an area is each biome, how many villages are in it, and how big is that mushroom island? `spyglass stats` counts everything in an area at once, for one seed or side by side for many. The viewer's **Area** panel does the same for what's on the map.
 
 ## One seed
 
@@ -31,7 +31,7 @@ spyglass stats --seed 12345 --centre 0,0 --radius 3000 --patches minecraft:mushr
 
 ### Tied biomes
 
-At a few points, about 1 in 1,200 in 26.3, two biomes are equally close to the climate there, and which one the game uses depends on what it looked up before ([certain and candidate](answers.md#certain-and-candidate)). spyglass counts such a point for the biome the map draws, and says how many of each biome's points are tied: in the text answer as "certain" and "possible" counts, and in the viewer as a `*` beside the share.
+At a few points, about 1 in 1,200 in 26.3, two biomes are equally close to the climate there, and which one the game uses depends on what it looked up before ([certain and candidate](answers.md#certain-and-candidate)). spyglass counts such a point for the biome the map draws, and says how many of each biome's points are tied: in the text answer as "certain" and "possible" counts, and in the viewer as a **Likely** mark beside the share.
 
 ## Many seeds
 
@@ -58,11 +58,15 @@ Seeds are counted on every core at once: 100 seeds over 2,000 × 2,000 blocks ta
 
 ## In the viewer
 
-The **Area** tab counts the part of the map you see, at the height the map draws. To count a smaller rectangle, hold Shift and drag across the map; **Use the visible map** goes back.
+The **Area** panel counts at the height the map draws.
 
-- **Automatic step** chooses the step as `spyglass stats` does. Turn it off to set your own.
-- **Only the structures marked in Layers** counts the structures you've turned on in the **Layers** tab instead of every one. **The features marked in Layers** adds the features turned on there.
-- **Patches of** takes biome ids or tags, separated by commas.
-- **This seed**, **Saved seeds** or **Search results** chooses the seeds. For many seeds, the tab lists a row for each: click a seed to open it.
+- **Count in**: **Visible map** counts the part of the map you see. **Rectangle** counts one you draw: hold Shift and drag across the map, with any panel open, and Area opens to count it. The panel shows its corners and size, and you can switch back and forth without losing it. The rectangle stays on the map while you use the other panels.
+- **For**: **This seed**, **Pinned** (the seeds pinned in **Places**) or **Results** (a seed search's). For many seeds, the panel lists a row for each: click a seed to open it.
+- **What to count**: **Biomes**, **Structures on the map** (the ones turned on in **Layers**), **Features on the map** when the map shows some (slow: each chunk they could be in is placed), **Slime chunks** in the Overworld, and **Largest patches of** the biomes you add with **+ Biome**. Type a name, an id or a `#tag` to narrow its list; Enter takes the first, or what you typed. Adding a biome ticks **Largest patches of**.
+- **Detail**: how far apart the points counted are. **Automatic** chooses as `spyglass stats` does: every 16 blocks, coarser for a large area. Finer is slower.
 
-Press **Count**. For the seed shown, the tab lists the biomes with their colors and shares, the structures with their counts, and each patch: click a structure to go to its first start, or a patch to go to its center. **Copy command** copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.
+Press **Count**. A large area takes a while: **Stop** under it ends the count. For the seed shown, the panel lists the biomes as bars in their map colors, the largest ten first (**Show all** lists the rest), then the structures with their counts and how many are certain, and each patch: click a structure to go to its first start, or a patch to go to its center. **Command**, in the panel's header, copies the `spyglass stats` command that gives the same numbers, which can also print the CSV.
+
+Seed 12345 in 26.3 at 1:4, centered on 528, 268, with villages, pillager outposts and swamp huts on the map: a rectangle from -784, -712 to 1324, 1336 drawn with Shift held, then counted with **Slime chunks** on and **Detail** Automatic:
+
+![Area counting a rectangle drawn on the map: Count in Rectangle with its corners and size, For This seed, What to count with Biomes, Structures on the map and Slime chunks on, and the biomes as bars in their map colors, Forest first at 10.9%](images/viewer-area.png)

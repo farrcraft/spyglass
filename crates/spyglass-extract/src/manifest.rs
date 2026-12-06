@@ -2,6 +2,8 @@
 //!
 //! Only the fields spyglass uses are modelled; everything else is ignored.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 
 /// Mojang's list of every release and snapshot.
@@ -131,9 +133,19 @@ impl VersionManifest {
     }
 }
 
-/// The body of `url`.
+/// How long fetching the manifest or a version's JSON may take in all before it fails. Both are
+/// small, and a caller waiting on one (the viewer's list of versions) has no Stop.
+const JSON_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The body of `url`, a small JSON file, within [`JSON_TIMEOUT`].
 fn get(url: &str) -> Result<Vec<u8>, ManifestError> {
-    Ok(agent().get(url).call()?.body_mut().read_to_vec()?)
+    let mut response = agent()
+        .get(url)
+        .config()
+        .timeout_global(Some(JSON_TIMEOUT))
+        .build()
+        .call()?;
+    Ok(response.body_mut().read_to_vec()?)
 }
 
 /// Downloads the version manifest.

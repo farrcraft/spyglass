@@ -79,6 +79,16 @@ fn each_dimension_opens() {
         World::open_with_packs(bundle(), Dimension::Overworld, &spyglass_oracle::packs()).unwrap();
     assert_eq!(overworld.dimension_kind(), Dimension::Overworld);
     assert_eq!(overworld.coordinate_scale(), 1.0);
+    // The End's biomes are the same at every height; the others' aren't.
+    assert!(!end.biomes_vary_with_height());
+    assert!(nether.biomes_vary_with_height() && overworld.biomes_vary_with_height());
+    let session = end.session(12_345).unwrap();
+    for y in [0, 64, 200] {
+        assert_eq!(
+            session.biome_at([1500, y, 300]).biome,
+            session.biome_at([1500, 64, 300]).biome
+        );
+    }
 }
 
 #[test]

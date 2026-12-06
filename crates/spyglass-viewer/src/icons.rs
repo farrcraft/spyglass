@@ -1,6 +1,6 @@
-//! The viewer's map icons (ADRs 0044 and 0045): a pictogram per structure family, kept as SVG
-//! files in `icons/`, and the colours of the badge it sits on. Glyphs are white strokes that
-//! are tinted to the ink their badge needs.
+//! Structure families and their names, the Classic icon set's pictograms (ADRs 0044 and 0045:
+//! a white-stroke SVG per family in `icons/`, tinted to the ink of the badge it sits on), and
+//! the tool line icons. Which set draws the map is `map_icons`' business (ADR 0084).
 
 use eframe::egui::{self, Color32, ImageSource};
 use spyglass::structure_colour;
@@ -151,9 +151,22 @@ fn find(id: &str) -> Option<&'static Family> {
     FAMILIES.iter().find(|f| name.starts_with(f.prefix))
 }
 
-/// The family icon of structure `id`, e.g. `minecraft:village_taiga`.
-fn family(id: &str) -> (&'static str, &'static [u8]) {
+/// The Classic set's glyph for structure `id`, e.g. `minecraft:village_taiga`: its family's,
+/// or the generic one. The URI for egui, and the SVG file.
+pub fn family(id: &str) -> (&'static str, &'static [u8]) {
     find(id).map_or(UNKNOWN, |f| f.icon)
+}
+
+/// Each family's glyph file name, without `.svg`: what a built-in set's picture of the family
+/// is named too.
+#[cfg(test)]
+pub fn family_files() -> impl Iterator<Item = &'static str> {
+    FAMILIES.iter().map(|f| {
+        f.icon
+            .0
+            .trim_start_matches("bytes://icons/")
+            .trim_end_matches(".svg")
+    })
 }
 
 /// The features the Layers tab offers, each a name and the placed features it marks.
@@ -200,13 +213,98 @@ pub fn family_name(id: &str) -> String {
     find(id).map_or_else(|| spyglass::display_name(id), |f| f.name.to_string())
 }
 
-/// The glyph for structure `id`, to tint and draw.
-pub fn glyph(id: &str) -> egui::Image<'static> {
-    let (uri, bytes) = family(id);
+/// A line icon for a tool or an action (ADR 0085): white strokes in `icons/ui/`, tinted where
+/// they're drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    /// Something worked.
+    Check,
+    /// Something to know.
+    Info,
+    /// Something failed or needs attention.
+    Warning,
+    /// Close or dismiss.
+    Close,
+    /// Opens a list below.
+    ChevronDown,
+    /// Copy to the clipboard.
+    Copy,
+    /// A random seed.
+    Random,
+    /// Settings.
+    Settings,
+    /// Share or save the view.
+    Share,
+    /// A view link.
+    Link,
+    /// An image.
+    Image,
+    /// Find, and the command bar.
+    Find,
+    /// A folder.
+    Folder,
+    /// A pinned seed.
+    Pin,
+    /// The Layers panel.
+    Layers,
+    /// The Places panel.
+    Places,
+    /// The Area panel.
+    Area,
+    /// The World panel.
+    World,
+    /// The keyboard list.
+    Keys,
+    /// Add something.
+    Plus,
+    /// Get something from the internet: a game version.
+    Download,
+    /// A crosshair: the view's center, or a block to start from.
+    Center,
+    /// A command, as typed in the game.
+    Command,
+}
+
+impl Tool {
+    /// The icon's URI for egui, and its SVG file.
+    fn file(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Tool::Check => icon!("ui/check"),
+            Tool::Info => icon!("ui/info"),
+            Tool::Warning => icon!("ui/warning"),
+            Tool::Close => icon!("ui/close"),
+            Tool::ChevronDown => icon!("ui/chevron_down"),
+            Tool::Copy => icon!("ui/copy"),
+            Tool::Random => icon!("ui/random"),
+            Tool::Settings => icon!("ui/settings"),
+            Tool::Share => icon!("ui/share"),
+            Tool::Link => icon!("ui/link"),
+            Tool::Image => icon!("ui/image"),
+            Tool::Find => icon!("ui/find"),
+            Tool::Folder => icon!("ui/folder"),
+            Tool::Pin => icon!("ui/pin"),
+            Tool::Layers => icon!("ui/layers"),
+            Tool::Places => icon!("ui/places"),
+            Tool::Area => icon!("ui/area"),
+            Tool::World => icon!("ui/world"),
+            Tool::Keys => icon!("ui/keys"),
+            Tool::Plus => icon!("ui/plus"),
+            Tool::Download => icon!("ui/download"),
+            Tool::Center => icon!("ui/center"),
+            Tool::Command => icon!("ui/command"),
+        }
+    }
+}
+
+/// `tool`'s icon at `size` points, tinted `color`.
+pub fn tool(tool: Tool, size: f32, color: Color32) -> egui::Image<'static> {
+    let (uri, bytes) = tool.file();
     egui::Image::new(ImageSource::Bytes {
         uri: uri.into(),
         bytes: bytes.into(),
     })
+    .tint(color)
+    .fit_to_exact_size(egui::vec2(size, size))
 }
 
 /// How light a colour looks, 0 to 255 (ITU-R BT.601 weights).

@@ -122,8 +122,10 @@ pub struct SearchSettings {
     pub from: u64,
     /// Only hits whose required constraints hold whatever is undecided.
     pub certain: bool,
-    /// Decide structure starts with each seed's terrain.
-    pub confirm: bool,
+    /// Check with terrain for seed searches whatever the map does: `None` follows the map's
+    /// Check with terrain, the one setting (`docs/specs/viewer-design.md#find`). A find in the
+    /// seed shown always follows the map.
+    pub terrain: Option<bool>,
 }
 
 impl Default for SearchSettings {
@@ -143,14 +145,20 @@ impl Default for SearchSettings {
             last: "2147483647".to_string(),
             from: 0,
             certain: false,
-            confirm: false,
+            terrain: None,
         }
     }
 }
 
 impl SearchSettings {
-    /// The library's options, on `threads` threads, or what's wrong with the settings.
-    pub fn options(&self, threads: usize) -> Result<SearchOptions, String> {
+    /// Whether these searches check with terrain, given the map's `map_terrain`.
+    pub fn confirm(&self, map_terrain: bool) -> bool {
+        self.terrain.unwrap_or(map_terrain)
+    }
+
+    /// The library's options, on `threads` threads, checking with terrain as the map does
+    /// unless overridden (`map_terrain`), or what's wrong with the settings.
+    pub fn options(&self, threads: usize, map_terrain: bool) -> Result<SearchOptions, String> {
         let number = |text: &str, what: &str| {
             text.trim()
                 .parse::<i64>()
@@ -188,20 +196,21 @@ impl SearchSettings {
             top: self.top.clamp(1, 1000),
             threads: Some(threads),
             certain: self.certain,
-            confirm: self.confirm,
+            confirm: self.confirm(map_terrain),
             stop: Stop::new(),
             throttle: SearchThrottle::new(),
         })
     }
 
-    /// The library's options for a `find` from `origin`, on `threads` threads.
-    pub fn find_options(&self, origin: [i32; 2], threads: usize) -> FindOptions {
+    /// The library's options for a `find` from `origin`, on `threads` threads, checking with
+    /// terrain as the map does (`map_terrain`): a find in the seed shown answers for the map.
+    pub fn find_options(&self, origin: [i32; 2], threads: usize, map_terrain: bool) -> FindOptions {
         FindOptions {
             origin,
             top: self.find_top.clamp(1, 1000),
             threads: Some(threads),
             certain: self.certain,
-            confirm: self.confirm,
+            confirm: map_terrain,
             time: None,
             stop: Stop::new(),
             throttle: SearchThrottle::new(),
@@ -631,16 +640,27 @@ mod tests {
             top: 5000,
             ..SearchSettings::default()
         };
-        let o = settings.options(3).unwrap();
+        let o = settings.options(3, false).unwrap();
         assert_eq!(
             (o.source, o.seeds, o.time, o.top, o.threads, o.confirm),
             (SeedSource::All, Some(5000), None, 1000, Some(3), false)
         );
-        let confirmed = SearchSettings {
-            confirm: true,
+        // Checking with terrain follows the map's setting unless this search overrides it.
+        assert!(settings.options(1, true).unwrap().confirm);
+        let overridden = SearchSettings {
+            terrain: Some(false),
+            ..settings.clone()
+        };
+        assert!(!overridden.options(1, true).unwrap().confirm);
+        assert!(
+            overridden.find_options([0, 0], 1, true).confirm,
+            "a find follows the map"
+        );
+        let checked = SearchSettings {
+            terrain: Some(true),
             ..settings
         };
-        assert!(confirmed.options(1).unwrap().confirm);
+        assert!(checked.options(1, false).unwrap().confirm);
         let range = SearchSettings {
             range: true,
             first: "-5".to_string(),
@@ -649,27 +669,27 @@ mod tests {
             ..SearchSettings::default()
         };
         assert_eq!(
-            range.options(1).unwrap().source,
+            range.options(1, false).unwrap().source,
             SeedSource::Range { first: -5, last: 5 }
         );
         let unbounded = SearchSettings {
             seconds: 0,
             ..SearchSettings::default()
         };
-        assert!(unbounded.options(1).is_err());
+        assert!(unbounded.options(1, false).is_err());
         let backwards = SearchSettings {
             first: "5".to_string(),
             last: "-5".to_string(),
             ..range.clone()
         };
-        assert!(backwards.options(1).is_err());
+        assert!(backwards.options(1, false).is_err());
         let junk = SearchSettings {
             seeds: "lots".to_string(),
             ..SearchSettings::default()
         };
-        assert!(junk.options(1).is_err());
+        assert!(junk.options(1, false).is_err());
         assert_eq!(
-            SearchSettings::default().options(1).unwrap().time,
+            SearchSettings::default().options(1, false).unwrap().time,
             Some(Duration::from_secs(60))
         );
     }

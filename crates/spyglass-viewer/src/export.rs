@@ -193,6 +193,41 @@ impl Export {
     }
 }
 
+/// An export of seed -5 with most layers on, for tests.
+#[cfg(test)]
+pub(crate) fn example() -> Export {
+    Export {
+        area: MapArea::centred_on([1000, -336], [1013, 775], 8, 70).unwrap(),
+        source: Source::Seed {
+            seed: -5,
+            version: "26.3".into(),
+        },
+        dimension: Dimension::Overworld,
+        bundles: None,
+        structures: vec![
+            "minecraft:village_plains".into(),
+            "minecraft:stronghold".into(),
+        ],
+        features: vec!["minecraft:monster_room".into()],
+        loot: String::new(),
+        highlight: vec!["minecraft:river".into()],
+        ties: true,
+        slime_chunks: true,
+        generated: false,
+        inhabited: false,
+        spawn: true,
+        confirm: true,
+        relief: true,
+        surface: false,
+        veins: true,
+        noise_caves: true,
+        carvers: true,
+        flowers: false,
+        flower: None,
+        pins: Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,37 +250,7 @@ mod tests {
 
     #[test]
     fn the_command_says_what_the_export_draws() {
-        let area = MapArea::centred_on([1000, -336], [1013, 775], 8, 70).unwrap();
-        let export = Export {
-            area,
-            source: Source::Seed {
-                seed: -5,
-                version: "26.3".into(),
-            },
-            dimension: Dimension::Overworld,
-            bundles: None,
-            structures: vec![
-                "minecraft:village_plains".into(),
-                "minecraft:stronghold".into(),
-            ],
-            features: vec!["minecraft:monster_room".into()],
-            loot: String::new(),
-            highlight: vec!["minecraft:river".into()],
-            ties: true,
-            slime_chunks: true,
-            generated: false,
-            inhabited: false,
-            spawn: true,
-            confirm: true,
-            relief: true,
-            surface: false,
-            veins: true,
-            noise_caves: true,
-            carvers: true,
-            flowers: false,
-            flower: None,
-            pins: Vec::new(),
-        };
+        let export = example();
         // Underground layers aren't drawn past scale 4, so the command doesn't ask for them;
         // terrain layers are drawn at every scale.
         assert_eq!(
@@ -265,8 +270,8 @@ mod tests {
         ));
         // The CLI centres --centre with `centred_on`, which gives back the same area.
         assert_eq!(
-            MapArea::centred_on([1000, -336], area.size, 8, 70).unwrap(),
-            area
+            MapArea::centred_on([1000, -336], export.area.size, 8, 70).unwrap(),
+            export.area
         );
 
         // Slime chunks aren't drawn past scale 16, so the command doesn't ask for them; paths

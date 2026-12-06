@@ -76,6 +76,11 @@ struct Token<'a> {
 /// it's a tag, as in `#minecraft:village`. Inside a group a member may start with a tag, so
 /// there only a `#` on its own starts a comment.
 fn tokens(line: &str, in_group: bool) -> Vec<Token<'_>> {
+    split(line, in_group).0
+}
+
+/// [`tokens`], and whether a comment ended the line early.
+fn split(line: &str, in_group: bool) -> (Vec<Token<'_>>, bool) {
     let mut out = Vec::new();
     let mut start: Option<(usize, usize)> = None; // byte offset and column of the current token
     let mut chars = line.char_indices().enumerate().peekable();
@@ -96,7 +101,7 @@ fn tokens(line: &str, in_group: bool) -> Vec<Token<'_>> {
                 .peek()
                 .is_none_or(|&(_, (_, n))| n == ' ' || n == '\t');
             if (out.is_empty() && !in_group) || next_blank {
-                return out;
+                return (out, true);
             }
         }
         if start.is_none() {
@@ -109,7 +114,7 @@ fn tokens(line: &str, in_group: bool) -> Vec<Token<'_>> {
             column,
         });
     }
-    out
+    (out, false)
 }
 
 /// A parsed query: its `find` line, its constraints, each with its line, and its groups.
@@ -157,6 +162,8 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
                 .last()
                 .map_or(1, |t| t.column + t.text.chars().count()),
             here: out.find.is_some(),
+            probe: None,
+            offered: Offered::default(),
         };
         if let Some(group) = &open {
             if parser.peek_is("}") {
@@ -226,6 +233,104 @@ pub(crate) fn query(text: &str) -> Result<ParsedQuery, ParseError> {
     Ok(out)
 }
 
+/// What the query could go on with at byte `cursor` of `text`: the byte range of the word the
+/// cursor is in (empty between words), and the keywords and kinds of id the parser would take
+/// there. The lines before give the context (an open group, a `find` line); the line's own
+/// words after the cursor are ignored. Nothing is offered in a comment, after an error earlier
+/// on the line, or where only a number or a point fits.
+pub(crate) fn offered_at(text: &str, cursor: usize) -> (std::ops::Range<usize>, Offered) {
+    let cursor = cursor.min(text.len());
+    if !text.is_char_boundary(cursor) {
+        return (cursor..cursor, Offered::default());
+    }
+    let line_start = text[..cursor].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[cursor..].find('\n').map_or(text.len(), |i| cursor + i);
+    let line = text[line_start..line_end]
+        .strip_suffix('\r')
+        .unwrap_or(&text[line_start..line_end]);
+    let at = (cursor - line_start).min(line.len());
+
+    // The lines before: whether a group is open, and whether it's required; whether a `find`
+    // line or a constraint came first. Lines that don't parse count as what they start like.
+    let mut group: Option<bool> = None;
+    let (mut find, mut constraints) = (false, false);
+    for before in text[..line_start].lines() {
+        let tokens = tokens(before, group.is_some());
+        let word = |i: usize| tokens.get(i).map(|t| t.text);
+        match (word(0), group) {
+            (None, _) => {}
+            (Some("}"), Some(_)) => group = None,
+            (Some(_), Some(_)) => constraints = true,
+            (Some("find"), None) => find = true,
+            (Some(first @ ("require" | "prefer")), None) if word(1) == Some("any") => {
+                group = Some(first == "require");
+            }
+            (Some(_), None) => constraints = true,
+        }
+    }
+
+    let word_start = line[..at].rfind([' ', '\t']).map_or(0, |i| i + 1);
+    let word_end = line[at..].find([' ', '\t']).map_or(line.len(), |i| at + i);
+    let replace = line_start + word_start..line_start + word_end;
+    let nothing = (replace.clone(), Offered::default());
+    let (mut tokens, comment) = split(&line[..word_start], group.is_some());
+    // A `#` starting a line's first word outside a group starts a comment.
+    if comment || (tokens.is_empty() && group.is_none() && line[word_start..].starts_with('#')) {
+        return nothing;
+    }
+    let probe = tokens.len();
+    // The stand-in for the word at the cursor: empty, it's no keyword, id, number or point.
+    tokens.push(Token {
+        text: "",
+        column: line[..word_start].chars().count() + 1,
+    });
+    let mut parser = Parser {
+        line: 1,
+        tokens: &tokens,
+        next: 0,
+        end_column: 1,
+        here: find,
+        probe: Some(probe),
+        offered: Offered::default(),
+    };
+    // Errors are expected: the stand-in ends every line. What was offered before it is the
+    // answer.
+    match group {
+        Some(required) => {
+            if parser.peek_is("}") {
+                parser.next += 1;
+                let _ = parser.group_weight(required);
+            } else {
+                parser.offer(&["}"]);
+                let _ = parser.member(0);
+            }
+        }
+        None => {
+            if find || constraints {
+                parser.offer(&["require", "prefer"]);
+            } else {
+                parser.offer(&["find", "require", "prefer"]);
+            }
+            if parser.peek_is("find") {
+                if !find && !constraints {
+                    let _ = parser.find();
+                }
+            } else if let Ok(None) = parser.group_start() {
+                let _ = parser.constraint();
+            }
+        }
+    }
+    let mut offered = parser.offered;
+    let mut seen = std::collections::HashSet::new();
+    offered.keywords.retain(|k| seen.insert(*k));
+    let mut seen = std::collections::HashSet::new();
+    offered.ids.retain(|k| seen.insert(*k));
+    if offered.keywords.is_empty() && offered.ids.is_empty() {
+        return nothing;
+    }
+    (replace, offered)
+}
+
 /// One line's tokens, read left to right.
 struct Parser<'t, 'a> {
     /// The line's number, from 1, for errors.
@@ -238,6 +343,57 @@ struct Parser<'t, 'a> {
     end_column: usize,
     /// Whether `here` may be an anchor: a `find` line came first.
     here: bool,
+    /// When completing, the index of the token the cursor is at: a stand-in that matches
+    /// nothing, so the parser tries every way the line could go on there and notes each in
+    /// `offered`.
+    probe: Option<usize>,
+    /// The keywords and kinds of id the parser tried at `probe`.
+    offered: Offered,
+}
+
+/// What a line could go on with at a point: the keywords, and the kinds of id.
+#[derive(Debug, Default)]
+pub(crate) struct Offered {
+    /// Keywords and symbols (`|`, `{`, `}`), in the order the parser tried them.
+    pub keywords: Vec<&'static str>,
+    /// Kinds of id, in the order the parser tried them.
+    pub ids: Vec<IdKind>,
+}
+
+/// A kind of id the query language takes: what completes it, and what its errors call it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IdKind {
+    /// A structure id, or `#` and a structure tag.
+    Structure,
+    /// A biome id, or `#` and a biome tag.
+    Biome,
+    /// A placed feature's id, or a configured feature's.
+    Feature,
+    /// An item id, or `#` and an item tag.
+    Item,
+    /// An enchantment's id.
+    Enchantment,
+    /// A flower's block id.
+    Flower,
+}
+
+impl IdKind {
+    /// Whether a `#` and a tag may stand for an id of this kind.
+    pub fn takes_tags(self) -> bool {
+        matches!(self, IdKind::Structure | IdKind::Biome | IdKind::Item)
+    }
+
+    /// Its name in errors: "a structure".
+    fn what(self) -> &'static str {
+        match self {
+            IdKind::Structure => "a structure",
+            IdKind::Biome => "a biome",
+            IdKind::Feature => "a feature",
+            IdKind::Item => "an item",
+            IdKind::Enchantment => "an enchantment",
+            IdKind::Flower => "a flower",
+        }
+    }
 }
 
 type Parsed<T> = Result<T, ParseError>;
@@ -283,7 +439,27 @@ impl<'a> Parser<'_, 'a> {
         Ok(token)
     }
 
-    fn keyword(&mut self, word: &str) -> Parsed<()> {
+    /// Notes `words` as what the line could go on with, if the next token is the probe.
+    fn offer(&mut self, words: &[&'static str]) {
+        self.offer_at(self.next, words);
+    }
+
+    /// Notes `words` as what the line could go on with, if token `index` is the probe.
+    fn offer_at(&mut self, index: usize, words: &[&'static str]) {
+        if self.probe == Some(index) {
+            self.offered.keywords.extend_from_slice(words);
+        }
+    }
+
+    /// Notes an id of `kind` as what the line could go on with, if the next token is the probe.
+    fn want(&mut self, kind: IdKind) {
+        if self.probe == Some(self.next) {
+            self.offered.ids.push(kind);
+        }
+    }
+
+    fn keyword(&mut self, word: &'static str) -> Parsed<()> {
+        self.offer(&[word]);
         if self.peek_is(word) {
             self.next += 1;
             Ok(())
@@ -293,7 +469,8 @@ impl<'a> Parser<'_, 'a> {
     }
 
     /// Takes `word` if it's next.
-    fn eat(&mut self, word: &str) -> bool {
+    fn eat(&mut self, word: &'static str) -> bool {
+        self.offer(&[word]);
         let found = self.peek_is(word);
         if found {
             self.next += 1;
@@ -309,7 +486,7 @@ impl<'a> Parser<'_, 'a> {
             Target::Biome(self.biome()?)
         } else if self.eat("feature") {
             Target::Feature {
-                feature: self.id("a feature")?,
+                feature: self.id(IdKind::Feature)?,
                 biome: None,
                 heights: None,
             }
@@ -375,6 +552,7 @@ impl<'a> Parser<'_, 'a> {
             Some("prefer") => false,
             _ => return Ok(None),
         };
+        self.offer_at(self.next + 1, &["any"]);
         if self
             .tokens
             .get(self.next + 1)
@@ -383,16 +561,21 @@ impl<'a> Parser<'_, 'a> {
             return Ok(None);
         }
         self.next += 1;
-        if self
-            .tokens
-            .get(self.next + 1)
-            .is_none_or(|t| t.text != "of")
-        {
-            return Err(
-                self.error("`any` starts a group, `any of {`; write `minecraft:any` for an id")
-            );
+        self.offer_at(self.next + 1, &["of"]);
+        match self.tokens.get(self.next + 1) {
+            Some(t) if t.text == "of" => {}
+            Some(_) => {
+                return Err(
+                    self.error("`any` starts a group, `any of {`; write `minecraft:any` for an id")
+                );
+            }
+            None => {
+                self.next += 1;
+                return Err(self.expected("`of`"));
+            }
         }
         self.next += 2;
+        self.offer(&["{"]);
         let brace = self.take("`{`")?;
         if brace.text != "{" {
             return Err(self.error_at(brace, format!("expected `{{`, found `{}`", brace.text)));
@@ -405,16 +588,15 @@ impl<'a> Parser<'_, 'a> {
 
     /// What follows a group's `}`: `weight N` on a preferred group, then the end of the line.
     fn group_weight(&mut self, required: bool) -> Parsed<Importance> {
-        let importance = if self.peek_is("weight") {
-            if required {
+        let importance = if required {
+            if self.peek_is("weight") {
                 return Err(self.error("only preferred groups have a weight"));
             }
-            self.next += 1;
+            Importance::Required
+        } else if self.eat("weight") {
             Importance::Preferred {
                 weight: self.number("a weight", 1, 1000)?,
             }
-        } else if required {
-            Importance::Required
         } else {
             Importance::Preferred { weight: 1 }
         };
@@ -437,12 +619,7 @@ impl<'a> Parser<'_, 'a> {
             Some("any") => return Err(self.error("groups don't nest")),
             _ => {}
         }
-        let dimension = Dimension::ALL
-            .into_iter()
-            .find(|&d| self.peek_is(keyword(d)));
-        if dimension.is_some() {
-            self.next += 1;
-        }
+        let dimension = self.dimension();
         let kind = self.kind()?;
         if self.peek_is("weight") {
             return Err(self.error("a group's members have no weight: write it after the `}`"));
@@ -457,6 +634,11 @@ impl<'a> Parser<'_, 'a> {
         })
     }
 
+    /// An optional dimension, `overworld`, `nether` or `end`.
+    fn dimension(&mut self) -> Option<Dimension> {
+        Dimension::ALL.into_iter().find(|&d| self.eat(keyword(d)))
+    }
+
     fn constraint(&mut self) -> Parsed<Constraint> {
         let required = match self.peek().map(|t| t.text) {
             Some("require") => true,
@@ -464,23 +646,17 @@ impl<'a> Parser<'_, 'a> {
             _ => return Err(self.expected("`require` or `prefer`")),
         };
         self.next += 1;
-        let dimension = Dimension::ALL
-            .into_iter()
-            .find(|&d| self.peek_is(keyword(d)));
-        if dimension.is_some() {
-            self.next += 1;
-        }
+        let dimension = self.dimension();
         let kind = self.kind()?;
-        let importance = if self.peek_is("weight") {
-            if required {
+        let importance = if required {
+            if self.peek_is("weight") {
                 return Err(self.error("only preferred constraints have a weight"));
             }
-            self.next += 1;
+            Importance::Required
+        } else if self.eat("weight") {
             Importance::Preferred {
                 weight: self.number("a weight", 1, 1000)?,
             }
-        } else if required {
-            Importance::Required
         } else {
             Importance::Preferred { weight: 1 }
         };
@@ -495,13 +671,14 @@ impl<'a> Parser<'_, 'a> {
     }
 
     fn kind(&mut self) -> Parsed<Kind> {
+        self.offer(&["cluster", "biome", "spawn", "height", "flat", "flower"]);
         let first = self.peek().ok_or_else(|| self.expected("a constraint"))?;
         match first.text {
             "cluster" => {
                 self.next += 1;
                 let size = self.number("a cluster size", 2, 64)?;
                 let feature = if self.eat("feature") {
-                    Some(self.id("a feature")?)
+                    Some(self.id(IdKind::Feature)?)
                 } else {
                     None
                 };
@@ -600,7 +777,7 @@ impl<'a> Parser<'_, 'a> {
             }
             "flower" => {
                 self.next += 1;
-                let flower = self.id("a flower")?;
+                let flower = self.id(IdKind::Flower)?;
                 self.keyword("field")?;
                 let size = self.number("a field size in blocks", 1, MAX_FIELD)?;
                 let chance = if self.eat("chance") {
@@ -649,7 +826,7 @@ impl<'a> Parser<'_, 'a> {
                     return Ok(Kind::Slime { count, region });
                 }
                 if self.eat("feature") {
-                    let feature = self.id("a feature")?;
+                    let feature = self.id(IdKind::Feature)?;
                     let (place, biome) = self.feature_place()?;
                     return Ok(Kind::Features {
                         count,
@@ -713,6 +890,7 @@ impl<'a> Parser<'_, 'a> {
             if self.eat("within") {
                 let radius = self.radius()?;
                 self.keyword("of")?;
+                self.offer_anchors(true);
                 let anchor = self.peek().ok_or_else(|| self.expected("an anchor"))?;
                 if !matches!(anchor.text, "spawn" | "here") && point(anchor.text).is_none() {
                     if anchors.len() == MAX_ANCHORS {
@@ -737,13 +915,26 @@ impl<'a> Parser<'_, 'a> {
         }
     }
 
+    /// Offers the anchors a place may have after `of`: `spawn` if `spawn_anchor`, and `here`
+    /// if a `find` line came first.
+    fn offer_anchors(&mut self, spawn_anchor: bool) {
+        if spawn_anchor {
+            self.offer(&["spawn"]);
+        }
+        if self.here {
+            self.offer(&["here"]);
+        }
+    }
+
     /// `within R of spawn|POINT` (spawn only if `spawn_anchor`) or `in POINT to POINT`.
     fn place(&mut self, spawn_anchor: bool) -> Parsed<Place> {
+        self.offer(&["within", "in"]);
         match self.peek().map(|t| t.text) {
             Some("within") => {
                 self.next += 1;
                 let radius = self.radius()?;
                 self.keyword("of")?;
+                self.offer_anchors(spawn_anchor);
                 let anchor = if self.peek_is("spawn") {
                     if !spawn_anchor {
                         return Err(self.error("the spawn can't be its own anchor"));
@@ -920,20 +1111,20 @@ impl<'a> Parser<'_, 'a> {
 
     /// Biome ids or `#` and biome tags, joined by `|`.
     fn biome(&mut self) -> Parsed<Names> {
-        self.names("a biome")
+        self.names(IdKind::Biome)
     }
 
     /// Structure ids or `#` and structure tags, joined by `|`.
     fn structure(&mut self) -> Parsed<Names> {
-        self.names("a structure")
+        self.names(IdKind::Structure)
     }
 
     /// A list of ids or tags, `a | b | c`, one at least, none twice (ADR 0082).
-    fn names(&mut self, what: &str) -> Parsed<Names> {
-        let mut names = vec![self.id_or_tag(what)?];
+    fn names(&mut self, kind: IdKind) -> Parsed<Names> {
+        let mut names = vec![self.id_or_tag(kind)?];
         while self.eat("|") {
             let token = self.peek();
-            let name = self.id_or_tag(what)?;
+            let name = self.id_or_tag(kind)?;
             if names.contains(&name) {
                 let message = format!("{name} is in the list twice");
                 return Err(match token {
@@ -948,9 +1139,9 @@ impl<'a> Parser<'_, 'a> {
 
     /// `ITEM [with ENCHANTMENT [LEVEL]]`: an item id or `#` and an item tag.
     fn loot_item(&mut self) -> Parsed<LootItem> {
-        let item = self.id_or_tag("an item")?;
+        let item = self.id_or_tag(IdKind::Item)?;
         let enchantment = if self.eat("with") {
-            let enchantment = self.id("an enchantment")?;
+            let enchantment = self.id(IdKind::Enchantment)?;
             let level = match self.peek() {
                 Some(t) if t.text.starts_with(|c: char| c.is_ascii_digit()) => {
                     Some(self.number("an enchantment level", 1, MAX_ENCHANTMENT_LEVEL)?)
@@ -964,9 +1155,10 @@ impl<'a> Parser<'_, 'a> {
         Ok(LootItem { item, enchantment })
     }
 
-    /// An id, or `#` and a tag id; `what` names it in errors.
-    fn id_or_tag(&mut self, what: &str) -> Parsed<String> {
-        let token = self.peek().ok_or_else(|| self.expected(what))?;
+    /// An id of `kind`, or `#` and a tag id.
+    fn id_or_tag(&mut self, kind: IdKind) -> Parsed<String> {
+        self.want(kind);
+        let token = self.peek().ok_or_else(|| self.expected(kind.what()))?;
         match token.text.strip_prefix('#') {
             Some(tag) => {
                 self.next += 1;
@@ -974,11 +1166,14 @@ impl<'a> Parser<'_, 'a> {
                     .ok_or_else(|| self.error_at(token, format!("`{}` isn't a tag", token.text)))?;
                 Ok(format!("#{id}"))
             }
-            None => self.id(what),
+            None => self.id(kind),
         }
     }
 
-    fn id(&mut self, what: &str) -> Parsed<String> {
+    /// An id of `kind`.
+    fn id(&mut self, kind: IdKind) -> Parsed<String> {
+        self.want(kind);
+        let what = kind.what();
         let token = self.peek().ok_or_else(|| self.expected(what))?;
         if KEYWORDS.contains(&token.text) {
             return Err(self.error(format!(

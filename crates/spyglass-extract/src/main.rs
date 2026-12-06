@@ -84,10 +84,18 @@ fn run_extract(args: &Args) -> anyhow::Result<()> {
         java: args.java.as_deref(),
         out: &args.out,
         replace: args.force,
+        stop: None,
     };
     let done = extract::extract(&options, |step| match step {
         Step::Resolving(v) => println!("Resolving {v}"),
-        Step::Jar(v) => {
+        Step::Java(j) => println!(
+            "Using Java {} ({}: {})",
+            j.version,
+            j.source,
+            j.home.display()
+        ),
+        Step::Jar(server) => {
+            let v = &server.version;
             // Before the download, so there's time to stop (ADR 0039).
             if !versions::is_checked_id(v) {
                 eprintln!(
@@ -97,12 +105,7 @@ fn run_extract(args: &Args) -> anyhow::Result<()> {
             }
             println!("Fetching the {v} server jar into {}", cache.dir().display());
         }
-        Step::Java(j) => println!(
-            "Using Java {} ({}: {})",
-            j.version,
-            j.source,
-            j.home.display()
-        ),
+        Step::Downloading { .. } => {}
         Step::Datagen => println!("Running the data generator"),
         Step::Writing(dir) => println!("Writing {}", dir.display()),
     })?;

@@ -48,6 +48,12 @@ pub(crate) enum Input {
     Flowers,
     /// The portal file.
     Portals,
+    /// Not a file: marks the bundle-only tests of feature searches, which run in their own CI
+    /// unit because they're long (26.2's take most of half an hour). Present with the bundle.
+    FeatureSearch,
+    /// Not a file: marks the bundle-only tests of loot searches, as [`Input::FeatureSearch`]
+    /// does feature searches'.
+    LootSearch,
 }
 
 impl Input {
@@ -61,7 +67,9 @@ impl Input {
                     .join("bundle.json")
                     .is_file();
             }
-            Input::Bundle => return has_bundle(root, version),
+            Input::Bundle | Input::FeatureSearch | Input::LootSearch => {
+                return has_bundle(root, version);
+            }
             Input::Probe => "probe",
             Input::Biomes => "biomes",
             Input::Structures => "structures",
@@ -97,7 +105,9 @@ impl Input {
     /// The command that makes it.
     fn how(self) -> &'static str {
         match self {
-            Input::Bundle | Input::Extracted => "cargo run -p spyglass-extract",
+            Input::Bundle | Input::Extracted | Input::FeatureSearch | Input::LootSearch => {
+                "cargo run -p spyglass-extract"
+            }
             Input::Probe => "cargo xtask oracle probe",
             Input::Biomes => "cargo xtask oracle golden",
             Input::Structures => "cargo xtask oracle structures",
@@ -428,32 +438,32 @@ pub(crate) const TESTS: &[(&str, &str, &[Input])] = &[
     (
         "spyglass",
         "feature_constraints_count_features_in",
-        &[Input::Bundle],
+        &[Input::FeatureSearch, Input::Bundle],
     ),
     (
         "spyglass",
         "the_fast_path_agrees_with_evaluate_for_features",
-        &[Input::Bundle],
+        &[Input::FeatureSearch, Input::Bundle],
     ),
     (
         "spyglass",
         "find_feature_targets_skip_themselves",
-        &[Input::Bundle],
+        &[Input::FeatureSearch, Input::Bundle],
     ),
     (
         "spyglass",
         "loot_constraints_count_containers_holding",
-        &[Input::Bundle],
+        &[Input::LootSearch, Input::Bundle],
     ),
     (
         "spyglass",
         "the_fast_path_agrees_with_evaluate_for_loot",
-        &[Input::Bundle],
+        &[Input::LootSearch, Input::Bundle],
     ),
     (
         "spyglass",
         "find_loot_targets_skip_themselves",
-        &[Input::Bundle],
+        &[Input::LootSearch, Input::Bundle],
     ),
     (
         "spyglass",

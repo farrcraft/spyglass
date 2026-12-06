@@ -42,9 +42,18 @@ const GUIDE: &str = "xtask/dist/GETTING-STARTED.txt";
 /// The third-party licenses' file in the archive, made by cargo-about.
 const LICENSES: &str = "THIRD-PARTY-LICENSES.html";
 
+/// The viewer's fonts' licenses (ADR 0085): fonts aren't crates, so cargo-about doesn't see them.
+const FONT_LICENSES: &str = "FONT-LICENSES.txt";
+
+/// The viewer's fonts, and their license texts in `crates/spyglass-viewer/fonts/`.
+const FONTS: [(&str, &str); 2] = [
+    ("Inter", "Inter-OFL.txt"),
+    ("JetBrains Mono", "JetBrainsMono-OFL.txt"),
+];
+
 /// Every name an archive may hold, below its top folder. Anything else, a bundle, a jar or an
 /// oracle output above all, fails the build (ADR 0008).
-const ALLOWED: [&str; 8] = [
+const ALLOWED: [&str; 9] = [
     "spyglass",
     "spyglass-viewer",
     "spyglass-extract",
@@ -53,6 +62,7 @@ const ALLOWED: [&str; 8] = [
     "CHANGELOG.md",
     "GETTING-STARTED.txt",
     LICENSES,
+    FONT_LICENSES,
 ];
 
 /// One file in an archive.
@@ -109,6 +119,11 @@ pub fn run(args: &Dist) -> Result<()> {
     entries.push(Entry {
         name: LICENSES.to_string(),
         bytes: third_party_licenses()?,
+        executable: false,
+    });
+    entries.push(Entry {
+        name: FONT_LICENSES.to_string(),
+        bytes: font_licenses()?,
         executable: false,
     });
 
@@ -285,6 +300,28 @@ fn file(from: &str, name: &str) -> Result<Entry> {
         bytes: read(&repo_root().join(from))?,
         executable: false,
     })
+}
+
+/// The viewer's fonts' license texts, one after another, each under its font's name.
+fn font_licenses() -> Result<Vec<u8>> {
+    let dir = repo_root().join("crates/spyglass-viewer/fonts");
+    let mut text = String::from(
+        "The spyglass viewer embeds these fonts, under the SIL Open Font License 1.1.
+",
+    );
+    for (font, file) in FONTS {
+        let license = String::from_utf8(read(&dir.join(file))?)
+            .with_context(|| format!("{file} isn't UTF-8"))?;
+        text.push_str(&format!(
+            "
+{font}
+{}
+
+{license}",
+            "=".repeat(font.len())
+        ));
+    }
+    Ok(text.into_bytes())
 }
 
 /// The third-party licenses page, from cargo-about.
@@ -483,7 +520,13 @@ mod tests {
 
     #[test]
     fn only_allowed_names() {
-        for name in ["spyglass", "spyglass.exe", "LICENSE", LICENSES] {
+        for name in [
+            "spyglass",
+            "spyglass.exe",
+            "LICENSE",
+            LICENSES,
+            FONT_LICENSES,
+        ] {
             assert!(allowed(name), "{name}");
         }
         for name in [

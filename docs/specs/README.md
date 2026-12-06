@@ -30,3 +30,4 @@ A spec is **Stable** when the behavior it describes is implemented and checked: 
 | [portals.md](portals.md)                         | Nether portals: the target, the search for a portal, entering, the border. | Draft  |
 | [providers.md](providers.md)                     | Int, float and height providers.                                           | Draft  |
 | [user-data.md](user-data.md)                     | The viewer's markers, done places and saved worlds; the view text.         | Stable |
+| [viewer-design.md](viewer-design.md)             | The viewer's layout, words, controls, feedback and look.                   | Draft  |

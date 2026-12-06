@@ -901,9 +901,21 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         radius: i32,
     ) -> Result<ContainerLocate> {
+        self.nearest_container_halting(query, from, radius, Halt::NEVER)
+    }
+
+    /// [`nearest_container`](Self::nearest_container), checking `halt` before each ring and
+    /// each chunk it carves.
+    pub(crate) fn nearest_container_halting(
+        &self,
+        query: &ItemQuery,
+        from: [i32; 3],
+        radius: i32,
+        halt: Halt<'_>,
+    ) -> Result<ContainerLocate> {
         self.check_world(query.world, &query.argument)?;
         let loot = self.world.loot_world()?;
-        let cache = self.loot_cache(Halt::NEVER)?;
+        let cache = self.loot_cache(halt)?;
         let centre = [from[0] >> 4, from[2] >> 4];
         let distance_sqr = |p: [i32; 3]| {
             let (dx, dz) = (i64::from(p[0] - from[0]), i64::from(p[2] - from[2]));
@@ -913,6 +925,7 @@ impl<'w> Session<'w> {
         let mut found: Vec<FoundContainer> = Vec::new();
         let mut nearest_certain: Option<i64> = None;
         for ring in 0..=radius {
+            halt.check()?;
             if let Some(nearest) = nearest_certain {
                 let ring_near = i64::from((ring - 1).max(0) * 16);
                 if ring_near * ring_near > nearest {

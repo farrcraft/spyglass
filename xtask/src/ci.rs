@@ -26,8 +26,9 @@ pub struct Ci {
     game_version: String,
     /// Make only these units of the version's oracle work, comma-separated, and run only the
     /// tests that read what they make: `probe`, `biomes`, `structures`, `spawn`, `locate`,
-    /// `portals`, `loot`, `bundle` (the tests that read only the bundle, and the test pack),
-    /// or `heights`, `blocks` or `features` for one seed, as `heights:0`. `cargo xtask ci-plan`
+    /// `portals`, `loot`, `feature-search` and `loot-search` (the tests of searches that read
+    /// only the bundle), `bundle` (the other such tests, and the test pack), or `heights`,
+    /// `blocks` or `features` for one seed, as `heights:0`. `cargo xtask ci-plan`
     /// divides a version this way between CI's jobs. Every unit by default.
     #[arg(long, value_parser = Unit::parse, value_delimiter = ',')]
     units: Vec<Unit>,
@@ -53,8 +54,9 @@ fn made(units: &[Unit]) -> Vec<Input> {
 }
 
 /// Whether a test with `inputs` runs in a job of `units`: its oracle outputs are all made. A test
-/// that reads no oracle output, only the bundle, runs in the job with the `bundle` unit, so each
-/// such test runs in exactly one of a version's jobs.
+/// that reads no oracle output, only the bundle, runs in the job with the `bundle` unit, or with
+/// `feature-search` or `loot-search` for a test they mark, so each such test runs in exactly one
+/// of a version's jobs.
 pub(crate) fn runs(inputs: &[Input], units: &[Unit]) -> bool {
     let made = made(units);
     let mut outputs = inputs
@@ -66,6 +68,17 @@ pub(crate) fn runs(inputs: &[Input], units: &[Unit]) -> bool {
     } else {
         outputs.all(|i| made.contains(i))
     }
+}
+
+/// Whether a test with `inputs` runs on the test pack in a job of `units`: as [`runs`] would place
+/// it if the test pack's outputs were the job's, so each test runs on it in exactly one job.
+fn runs_on_test_pack(inputs: &[Input], units: &[Unit]) -> bool {
+    let only_bundle: Vec<Input> = inputs
+        .iter()
+        .copied()
+        .filter(|i| !MADE_BY_TEST_PACK.contains(i))
+        .collect();
+    runs(&only_bundle, units)
 }
 
 /// The seeds of `units` that are `kind`'s.
@@ -95,7 +108,7 @@ pub fn run(args: &Ci) -> Result<()> {
     let common = || Common::for_version(&version);
     let golden: Vec<Kind> = Kind::ALL
         .into_iter()
-        .filter(|&k| has(k) && !matches!(k, Kind::Locate | Kind::Portals | Kind::Bundle))
+        .filter(|&k| has(k) && !k.only_tests() && !matches!(k, Kind::Locate | Kind::Portals))
         .collect();
     if !golden.is_empty() {
         step(&format!("oracle golden: {golden:?}"), || {
@@ -113,7 +126,11 @@ pub fn run(args: &Ci) -> Result<()> {
                     Kind::Containers => harness.containers(args.threads, &seeds),
                     Kind::Loot => harness.loot(),
                     Kind::Flowers => harness.flowers(args.threads, oracle::GOLDEN_SEEDS),
-                    Kind::Locate | Kind::Portals | Kind::Bundle => Ok(()),
+                    Kind::Locate
+                    | Kind::Portals
+                    | Kind::FeatureSearch
+                    | Kind::LootSearch
+                    | Kind::Bundle => Ok(()),
                 })?;
             }
             Ok(())
@@ -145,8 +162,9 @@ pub fn run(args: &Ci) -> Result<()> {
     let data_version =
         spyglass_data::bundle::read_manifest(&repo_root().join("bundles").join(&version))?
             .data_version;
-    // Like the bundle-only tests: in exactly one of a version's jobs.
-    let test_pack = has(Kind::Bundle) && oracle::test_pack_covers(data_version)?;
+    // In the jobs that run bundle-only tests, which run on it too.
+    let test_pack =
+        units.iter().any(|u| u.kind.only_tests()) && oracle::test_pack_covers(data_version)?;
     if test_pack {
         step("oracle test-pack", || {
             oracle::run(OracleCmd::TestPack(common()))
@@ -159,7 +177,9 @@ pub fn run(args: &Ci) -> Result<()> {
     if test_pack {
         let variant = format!("{version}+testpack");
         step("oracle-test (test pack)", || {
-            oracle_test::run_made(&variant, MADE_BY_TEST_PACK, &|_| true)
+            oracle_test::run_made(&variant, MADE_BY_TEST_PACK, &|inputs| {
+                runs_on_test_pack(inputs, &units)
+            })
         })?;
     }
     println!("ci: {version} passed");
@@ -199,6 +219,7 @@ fn extract_bundle(version: &str) -> Result<String> {
         java: None,
         out: &out,
         replace: true,
+        stop: None,
     };
     let done = extract::extract(&options, |step| {
         if let Step::Writing(dir) = step {
@@ -236,5 +257,25 @@ mod tests {
         ));
         assert!(runs(&[Input::Extracted], &dungeon));
         assert!(!runs(&[Input::Probe, Input::Bundle], &dungeon));
+    }
+
+    /// The search tests run where their unit is, not with `bundle`, on the test pack too.
+    #[test]
+    fn search_tests_run_in_their_own_units() {
+        let unit = |text| Unit::parse(text).unwrap();
+        let search = [Input::FeatureSearch, Input::Bundle];
+        let bundle = [unit("bundle")];
+        let features = [unit("feature-search"), unit("heights:0")];
+        assert!(!runs(&search, &bundle));
+        assert!(runs(&search, &features));
+        assert!(!runs(&[Input::LootSearch, Input::Bundle], &features));
+        assert!(!runs(&[Input::Bundle], &features));
+        assert!(runs_on_test_pack(&search, &features));
+        assert!(!runs_on_test_pack(&search, &bundle));
+        assert!(runs_on_test_pack(&[Input::Probe, Input::Bundle], &bundle));
+        assert!(!runs_on_test_pack(
+            &[Input::Probe, Input::Bundle],
+            &features
+        ));
     }
 }

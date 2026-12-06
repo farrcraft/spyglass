@@ -108,6 +108,18 @@ Where loot containers are and what they hold: the chests, barrels, chest minecar
 - **Placing a chunk:** a chunk is placed only if a container structure's pieces (as [features.md](features.md#structures) bounds them) or a container feature's tries reach it. Then for each step with structures that place containers, and once after the container features' step, it's decorated on its blocks and its neighbours' with the features of the steps before, and that step's structures place their containers on what they left ([loot.md](loot.md#containers)). An area keeps the carved chunks of three rows, and each start's pieces, from chunk to chunk.
 - **Cost:** about 0.1 s of one thread a placed chunk in 26.3 across a structure's area, most of it carving chunks; a chunk asked for alone carves all 9 of its neighbours, several times that. An area's rows and a nearest search's rings place their chunks in parallel, sharing carved chunks, and give the same answers on any number of threads ([ADR 0063](../adr/0063-threads-within-library-queries.md)): on 16 threads, an 8 × 8 chunk area takes about 1 s in 26.3, and `nearest_container` for a saddle within 32 chunks of the origin about 15 s.
 
+## Stopping
+
+A front end can stop a locate it no longer needs, as it stops map calls ([render.md](render.md#stopping), [ADR 0086](../adr/0086-locates-can-be-stopped.md)): `Session::stopping(&stop)` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, each giving the session's answer while the stop isn't raised and `Error::Stopped` soon after it is, with no partial answer.
+
+| Call                                    | Checks the stop                                                        |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `locate_structure`, `nearest_structure` | before each ring of cells, and each chunk it decides (`Starts::until`) |
+| `locate_biome`                          | before each column (`Biomes::find_closest_biome_3d_until`)             |
+| `nearest_feature`, `nearest_container`  | before each ring, and each chunk it carves, as `features_in` does      |
+
+On the 26.3 Overworld in a release build, slow ones stopped 0.3 ms (the nearest snowy village from 5000, −7000) to 23 ms (the nearest container holding a diamond) after the stop.
+
 ## Limits
 
 The game's own searches have fixed sizes. The API takes others, up to limits that keep any one request to at most minutes of work and a bounded amount of memory:
@@ -123,6 +135,7 @@ More is `Error::TooLarge`, naming what was asked and the limit. Region sizes are
 
 ## Testing
 
+- **Stopping** (`crates/spyglass/tests/stopping.rs`): on a fixture, every locate through `Session::stopping` gives the session's answer while the stop isn't raised and `Error::Stopped` when it is; an ignored test on the real bundle checks slow ones stop within half a second of the stop being raised mid-call.
 - **Unit tests**: the spiral and `outFromOrigin` orders, text seeds, the shown distance, and the ring alternatives' rounding.
 - **The structure golden test** checks that every ring position where the game differs from spyglass is flagged, and that the game's chunk is spyglass's or one of its alternatives. For 26.3: 61 of 1,280 differ, all with the game's chunk among known alternatives.
 - **Nearest**, on fixture bundles: for origins across the fixture's plains and desert and at the world border, confirmed and not, the answer is the nearest certain start among everything `structures_in` finds around it. Every nearer candidate is listed, and hits are sorted by distance. The tests cover ring sets, mixed tags, the candidate cap, and that the answer is never farther than `/locate`'s. On the real bundles, an ignored test in `crates/spyglass/tests/locate.rs` checks every golden structure case of each version the same way, confirmed: no certain start is nearer than the answer unless it's listed as a candidate, and the game's own answer is never nearer. For 26.3, the answer is certain in all 276 cases. In 4, candidates come first: strongholds behind tie- or platform-dependent ring positions.

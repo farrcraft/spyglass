@@ -86,6 +86,15 @@ const GENERATED_UNREADABLE: [u8; 3] = [0xff, 0x20, 0x20];
 const GENERATED_ALPHA: u32 = 112;
 const GENERATED_PARTIAL_ALPHA: u32 = 48;
 
+/// How the generated-chunks layer draws a chunk the current version finished, and one it
+/// generated partway: its color and alpha over the map, for a legend.
+pub fn generated_colours() -> [([u8; 3], u32); 2] {
+    [
+        (GENERATED, GENERATED_ALPHA),
+        (GENERATED, GENERATED_PARTIAL_ALPHA),
+    ]
+}
+
 /// A generated chunk's alpha by the time players spent near it (`InhabitedTime`, in ticks):
 /// 32, plus 16 for each doubling of the minutes, up to 224 (about 170 hours). Integers, so every
 /// platform draws the same.
@@ -252,7 +261,9 @@ pub struct Layers {
     /// ([`Session::height_map`]).
     pub relief: bool,
     /// Sample biomes at the surface rather than at the area's `y`. Each pixel needs its
-    /// column's height, which is slow ([`Session::height_map`]).
+    /// column's height, which is slow ([`Session::height_map`]). Where
+    /// [`World::biomes_always_at_surface`], they're drawn there whatever this says
+    /// ([`Layers::surface_biomes`]).
     pub surface: bool,
     /// Ore veins at the area's `y`, in dimensions that have them. Scales up to
     /// [`MAX_UNDERGROUND_SCALE`].
@@ -311,9 +322,15 @@ impl Default for Layers {
 }
 
 impl Layers {
-    /// Whether these layers need each pixel's terrain height.
-    pub fn need_heights(&self) -> bool {
-        self.relief || (self.biomes && self.surface)
+    /// Whether biomes are drawn at the surface in `world`: as [`surface`](Self::surface)
+    /// asks, and always where [`World::biomes_always_at_surface`] (the End).
+    pub fn surface_biomes(&self, world: &World) -> bool {
+        self.biomes && (self.surface || world.biomes_always_at_surface())
+    }
+
+    /// Whether these layers need each pixel's terrain height in `world`.
+    pub fn need_heights(&self, world: &World) -> bool {
+        self.relief || self.surface_biomes(world)
     }
 
     /// Fails unless `world`'s dimension has every layer asked for
@@ -333,7 +350,7 @@ impl Layers {
         if self.spawn && !overworld {
             return refuse("spawn markers");
         }
-        if self.need_heights() && world.has_ceiling() {
+        if self.need_heights(world) && world.has_ceiling() {
             return refuse("terrain layers (relief, surface biomes)");
         }
         if self.veins && !world.block_settings()?.has_veins() {
@@ -1292,13 +1309,13 @@ impl Session<'_> {
     ) -> Result<Image> {
         area.check()?;
         layers.check(self.world)?;
-        let heights = if layers.need_heights() {
+        let heights = if layers.need_heights(self.world) {
             Some(self.height_map(area)?)
         } else {
             None
         };
         let mut image = match &heights {
-            Some(heights) if layers.biomes && layers.surface => self
+            Some(heights) if layers.surface_biomes(self.world) => self
                 .surface_biome_map(heights)?
                 .colorize(self.world, layers.ties, &layers.highlight)?,
             _ if layers.biomes => {

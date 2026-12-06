@@ -77,4 +77,4 @@ More
 The user guide: https://farrcraft.github.io/spyglass/
 The source and bug reports: https://github.com/farrcraft/spyglass
 What changed in this release: CHANGELOG.md
-Licenses: LICENSE (spyglass's own) and THIRD-PARTY-LICENSES.html
+Licenses: LICENSE (spyglass's own), THIRD-PARTY-LICENSES.html and FONT-LICENSES.txt

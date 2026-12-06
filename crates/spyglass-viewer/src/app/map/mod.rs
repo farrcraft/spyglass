@@ -2,12 +2,12 @@
 //! picking, the controls over the map, and the status bar.
 
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
-use spyglass::Outcome;
-
-use super::markers_panel::MenuTarget;
-use super::search_panel::Opened;
+use super::places_panel::MenuTarget;
+use super::search_panel::{Of, Opened};
 use super::*;
+use crate::map_icons::{self, Chosen, IconSize};
 use crate::markers::{DONE_OPACITY, Size};
 use crate::search::Area;
 use crate::style;
@@ -21,16 +21,32 @@ mod marker_layer;
 mod menu;
 pub(in crate::app) mod portal_layer;
 
+pub(super) use controls::LegendHidden;
 use controls::scale_bar;
 pub(super) use marker_layer::contents_lines;
 
-/// What the map shows behind tiles not drawn yet: faint diagonal lines, so a gap reads as
-/// unfinished. Not a checker, which means tied biomes.
-const HATCH: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
 /// Points between the hatch's lines.
 const HATCH_GAP: f32 = 14.0;
 
 impl App {
+    /// Where the save on the map had its player, when that's in the dimension shown: x and z.
+    fn player_here(&self, world: &World) -> Option<[i32; 2]> {
+        let player = self.save.as_ref()?.save.player.as_ref()?;
+        let [x, _, z] = player.block();
+        (player.dimension_kind()? == world.dimension_kind()).then_some([x, z])
+    }
+
+    /// Where a window over the map first opens: inside the map's top left, clear of the top bar
+    /// and the panel, where egui would put it at the window's own top left, over both.
+    pub(super) fn window_spot(&self) -> Pos2 {
+        const INSET: f32 = 12.0;
+        if self.map_rect.is_positive() {
+            self.map_rect.left_top() + Vec2::splat(INSET)
+        } else {
+            Pos2::new(INSET, INSET)
+        }
+    }
+
     /// The map, each frame: input first (drag, zoom, keys), then the finished jobs into their
     /// caches and a new list of the jobs wanted, then the tiles, with a coarser one scaled up
     /// wherever a tile isn't ready, then areas, bounds and markers over every tile, and last the
@@ -47,22 +63,26 @@ impl App {
             snap(rect.top()) + (rect.height() / 2.0).floor(),
         );
         self.map_size = [rect.width() as u32, rect.height() as u32];
+        self.map_rect = rect;
+        self.map_centre = centre;
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
         let keys = self.map_input(ui, &response, centre);
 
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, EMPTY);
+        painter.rect_filled(rect, 0.0, style::MAP_EMPTY);
         draw_hatch(&painter, rect);
         if let Some(text) = &keys.pasted {
             self.open_view_text(ui.ctx(), text);
         }
-        if keys.add_marker
-            && let Some(block) = self.cursor
-        {
-            self.add_marker(block);
-        }
         self.poll_save_portals(ui.ctx());
         let (Some(shown), Some(world)) = (&self.shown, self.world) else {
+            // Nothing of a world to draw yet: the controls stay, with a card saying why.
+            if self.settings.version.is_some() {
+                self.edge_controls(ui, rect.shrink(12.0), None);
+                scale_bar(&painter, rect, self.settings.view.scale);
+            }
+            self.loading_card(ui, rect, true);
+            self.error_card(ui, rect);
             return;
         };
         let (source, session, spawn) = (shown.id, shown.session.clone(), shown.spawn);
@@ -94,19 +114,38 @@ impl App {
         let (portals, portal_hover) = self.draw_portal_layer(ui, &canvas, &frame, world);
         self.draw_found_regions(&canvas, &frame);
         self.draw_area_rect(&canvas, &frame);
-        let pointed = self.draw_marker_layer(ui, &canvas, &frame, world, &session, &spawn);
+        let pointed = self.draw_marker_layer(&canvas, &frame, world, &session, &spawn);
+        if let Some(block) = self.player_here(world) {
+            markers::player(&painter, markers::pixel_centre(&view, centre, block));
+        }
         if pointed.target.is_none()
             && let Some(hover) = &portal_hover
         {
             self.portal_tooltip(&response, &portals, hover);
         }
-        if response.clicked()
-            && let Some((MenuTarget::Marker(id), _)) = &pointed.target
+        // While Find › Nearest picks its block, a click on the map picks it, and nothing else.
+        let picking = self.nearest.picking;
+        if picking && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        if picking
+            && response.clicked()
+            && let Some(p) = response.interact_pointer_pos()
         {
-            self.editing = Some(id.clone());
+            let [x, z] = view.block_at(offset(p)).map(|b| b.floor() as i32);
+            self.nearest.from = Some([x, view.y, z]);
+            self.nearest.picking = false;
+        }
+        if !picking && response.clicked() {
+            // A click on a marker edits it; anywhere else closes the editor.
+            self.editing = match &pointed.target {
+                Some((MenuTarget::Marker(id), _)) => Some(id.clone()),
+                _ => None,
+            };
         }
         // A click on a container opens its contents.
-        if response.clicked()
+        if !picking
+            && response.clicked()
             && let Some(container) = pointed.container
         {
             self.open_container = Some(container);
@@ -116,14 +155,20 @@ impl App {
             .hover_pos()
             .map(|hover| view.block_at(offset(hover)).map(|b| b.floor() as i32));
 
+        self.pointed = if response.hovered() {
+            pointed.target.clone()
+        } else {
+            None
+        };
         let spawn_block = spawn.map_block();
-        if keys.step != 0 {
-            self.step_match(ui.ctx(), keys.step);
-        }
-        self.map_controls(ui, rect, spawn_block, keys.focus_goto);
-        self.map_legend(ui, rect, world);
+        let column = self.map_controls(ui, rect, spawn_block);
+        self.map_legend(ui, rect, world, column);
         self.link_area_notice(ui, rect, &portals, world.dimension_kind());
         scale_bar(&painter, rect, view.scale);
+        // A new world's map is blank until its first tiles are drawn, and a world loading
+        // leaves the last one's map under the card; a seed typed wrong, the last seed's.
+        self.loading_card(ui, rect, drawn[0] == 0);
+        self.error_card(ui, rect);
 
         if response.secondary_clicked()
             && let Some(p) = response.interact_pointer_pos()
@@ -146,23 +191,23 @@ impl App {
     /// arrow keys and + and −, unless a text field has focus; the other keys are returned.
     fn map_input(&mut self, ui: &egui::Ui, response: &egui::Response, centre: Pos2) -> MapKeys {
         let offset = |p: Pos2| [p.x - centre.x, p.y - centre.y];
-        // In the Area tab, a drag with Shift held draws the rectangle to count instead.
+        // A drag with Shift held draws Area's rectangle instead, from any panel; Area opens when
+        // it ends, to count it. The rectangle starts where the button went down, not where egui
+        // saw a drag begin a few pixels on.
         let block = |view: &View, p: Pos2| view.block_at(offset(p)).map(|b| b.floor() as i32);
         if response.drag_started()
-            && self.tab == Tab::Area
             && ui.input(|i| i.modifiers.shift)
-            && let Some(p) = response.interact_pointer_pos()
+            && let Some(p) = ui
+                .input(|i| i.pointer.press_origin())
+                .or_else(|| response.interact_pointer_pos())
         {
-            self.area.drag_from = Some(block(&self.settings.view, p));
+            self.area.start_drag(block(&self.settings.view, p));
         }
-        if let Some(from) = self.area.drag_from {
-            if let Some(p) = response.interact_pointer_pos() {
-                let to = block(&self.settings.view, p);
-                self.area.rect = Some(crate::stats::dragged_box(from, to));
-            }
-            if !response.dragged() {
-                self.area.drag_from = None;
-            }
+        if let Some(p) = response.interact_pointer_pos() {
+            self.area.drag_to(block(&self.settings.view, p));
+        }
+        if !response.dragged() && self.area.end_drag() {
+            self.open_panel(Panel::Area);
         }
         let view = &mut self.settings.view;
         if response.dragged() && self.area.drag_from.is_none() {
@@ -187,7 +232,6 @@ impl App {
         let mut keys = MapKeys::default();
         if ui.memory(|m| m.focused().is_none()) {
             ui.input(|i| {
-                keys.add_marker = response.hovered() && i.key_pressed(Key::M);
                 for event in &i.events {
                     if let egui::Event::Paste(text) = event
                         && text.contains("spyglass:")
@@ -210,12 +254,6 @@ impl App {
                 }
                 if i.key_pressed(Key::Minus) {
                     view.zoom(false, [0.0, 0.0]);
-                }
-                keys.focus_goto = i.key_pressed(Key::G);
-                if i.key_pressed(Key::N) {
-                    keys.step = 1;
-                } else if i.key_pressed(Key::P) {
-                    keys.step = -1;
                 }
             });
         }
@@ -256,7 +294,7 @@ impl App {
             selection: self.selection.id,
             confirm: self.settings.confirm,
             relief: self.settings.relief && terrain_here,
-            surface: self.settings.surface && terrain_here,
+            surface: self.surface_biomes(),
             // The underground layers only on the view's own tiles: the coarser ones shown
             // while they load would cost as much again.
             underground: self.underground(),
@@ -333,90 +371,96 @@ impl App {
         entry.texture.as_ref().map(|(_, t)| t.id())
     }
 
-    /// The bar under the map: the block under the pointer, its chunk and biome (or a hint),
-    /// and on the right the dimension, version and how many tiles are left.
-    pub(super) fn status_bar(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 16.0;
-            if let (Some([x, z]), Some(shown)) = (self.cursor, &self.shown) {
-                let session = &shown.session;
-                let height = session.height_at([x, z], Heightmap::WorldSurfaceWg);
-                let surface = self.settings.surface && self.terrain_allowed();
-                let at = if surface {
-                    session.surface_biome_at([x, z])
-                } else {
-                    session.biome_at([x, self.settings.view.y, z])
-                };
-                ui.label(style::mono(format!("{x}, {height}, {z}")))
-                    .on_hover_text("x, terrain height, z");
-                ui.label(style::mono(format!("chunk {}, {}", x >> 4, z >> 4)).color(style::MUTED));
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let [r, g, b] = spyglass::biome_colour(&at.biome);
-                    let (swatch, _) =
-                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-                    ui.painter()
-                        .rect_filled(swatch, 2.0, Color32::from_rgb(r, g, b));
-                    let name = spyglass::display_name(&at.biome);
-                    if at.tied.is_empty() {
-                        ui.label(name).on_hover_text(&at.biome);
-                    } else {
-                        let tied: Vec<String> =
-                            at.tied.iter().map(|b| spyglass::display_name(b)).collect();
-                        ui.label(format!("{name} (tied: {})", tied.join(", ")));
-                    }
-                });
-                if self.settings.flowers {
-                    let y = self.settings.view.y;
-                    if let Ok(answer) = session.flower_at([x, y, z]) {
-                        ui.label(flower_summary(&answer))
-                            .on_hover_text(format!("What bone meal grows at y {y}"));
-                    }
-                }
-            } else {
-                ui.label(
-                    egui::RichText::new(
-                        "Drag to move · scroll to zoom · right-click to locate or mark · M adds \
-                         a marker",
-                    )
-                    .color(style::MUTED),
-                );
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(world) = self.world {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} · {}",
-                            dimension_label(world.dimension_kind()),
-                            world.version()
-                        ))
-                        .color(style::MUTED),
-                    );
-                }
-                let pending = self.pool.pending();
-                if pending > 0 {
-                    ui.label(
-                        egui::RichText::new(format!("Drawing, {pending} left")).color(style::MUTED),
-                    );
-                    ui.spinner();
-                }
-                if self.too_many_markers {
-                    ui.colored_label(style::WARN, "Too many structures to show here; zoom in.");
-                }
+    /// Why the map can't draw, if it can't: the world didn't load, or the seed isn't one. It
+    /// stays on the map in a card until it's fixed.
+    pub(super) fn blocking_error(&self) -> Option<&str> {
+        self.load_error.as_deref().or(self.seed_error.as_deref())
+    }
+
+    /// What the loading card says, while the map has nothing of the world to show: the world
+    /// is loading, or it's new and `blank`, none of its tiles drawn yet. A blocking error's card
+    /// takes its place.
+    pub(super) fn loading_text(&self, blank: bool) -> Option<String> {
+        if self.blocking_error().is_some() {
+            return None;
+        }
+        if self.loading.is_none() && !(self.shown.is_some() && blank) {
+            return None;
+        }
+        let version = self.settings.version.as_deref()?;
+        let seed = spyglass::parse_seed(&self.settings.seed).ok()?;
+        Some(format!("Loading {version} for seed {seed}…"))
+    }
+
+    /// The card over the map's center while it loads, once it has waited [`LOADING_GRACE`],
+    /// so a quick load doesn't flash it.
+    fn loading_card(&mut self, ui: &mut egui::Ui, rect: Rect, blank: bool) {
+        let Some(text) = self.loading_text(blank) else {
+            self.loading_since = None;
+            return;
+        };
+        let waited = self
+            .loading_since
+            .get_or_insert_with(Instant::now)
+            .elapsed();
+        if waited < LOADING_GRACE {
+            ui.ctx().request_repaint_after(LOADING_GRACE - waited);
+            return;
+        }
+        map_card(ui, rect, "map loading", |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new().size(16.0));
+                ui.label(egui::RichText::new(text).color(style::TEXT));
             });
         });
     }
+
+    /// The card over the map's center saying why it can't draw.
+    fn error_card(&self, ui: &mut egui::Ui, rect: Rect) {
+        let Some(error) = self.blocking_error() else {
+            return;
+        };
+        let title = if self.load_error.is_some() {
+            "The map can't load"
+        } else {
+            "That isn't a seed"
+        };
+        map_card(ui, rect, "map error", |ui| {
+            ui.horizontal(|ui| {
+                ui.add(icons::tool(icons::Tool::Warning, 16.0, style::ERROR));
+                ui.label(
+                    egui::RichText::new(title)
+                        .family(style::semibold())
+                        .color(style::TEXT),
+                );
+            });
+            ui.add(egui::Label::new(egui::RichText::new(error).color(style::MUTED)).wrap());
+        });
+    }
+}
+
+/// How long the map waits for a world before its loading card shows.
+const LOADING_GRACE: Duration = Duration::from_millis(250);
+
+/// A floating card over the center of the map `rect`, holding `contents`.
+fn map_card(ui: &egui::Ui, rect: Rect, id: &str, contents: impl FnOnce(&mut egui::Ui)) {
+    egui::Area::new(egui::Id::unique(id))
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .fixed_pos(rect.center())
+        .show(ui.ctx(), |ui| {
+            style::overlay()
+                .inner_margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_max_width((rect.width() - 48.0).clamp(120.0, 420.0));
+                    contents(ui);
+                });
+        });
 }
 
 /// The keys pressed on the map this frame that the map acts on after drawing.
 #[derive(Default)]
 struct MapKeys {
-    /// G: focus the go-to field.
-    focus_goto: bool,
-    /// N and P step through the last find's matches: 1, −1, or 0.
-    step: isize,
-    /// M adds a marker under the pointer.
-    add_marker: bool,
     /// A view text pasted onto the map, which opens it.
     pasted: Option<String>,
 }
@@ -508,7 +552,7 @@ const STATUS_FLOWERS: usize = 3;
 
 /// What bone meal grows at a block, for the status bar: the flower if it's certain, else the
 /// likeliest few with their chances in spyglass's biome, and whether a tie could change it.
-fn flower_summary(answer: &spyglass::FlowerAt) -> String {
+pub(super) fn flower_summary(answer: &spyglass::FlowerAt) -> String {
     if let Some(flower) = answer.certain() {
         return format!("{} (certain)", spyglass::display_name(flower));
     }
@@ -556,28 +600,19 @@ fn draw_hatch(painter: &egui::Painter, rect: Rect) {
                 Pos2::new(rect.left() + x, rect.bottom()),
                 Pos2::new(rect.left() + x + rect.height(), rect.top()),
             ],
-            egui::Stroke::new(1.0, HATCH),
+            egui::Stroke::new(1.0, style::MAP_HATCH),
         );
         x += HATCH_GAP;
     }
 }
 
-/// Where regions drawn past their limit were looked for: an outline where one meets a region
-/// not looked at.
-const FOUND_OUTLINE: Color32 = Color32::from_rgba_premultiplied(0xd0, 0xd0, 0xd0, 0xc0);
-/// The inside of the Area tab's rectangle: a light veil, so the map still reads through it.
-const AREA_FILL: Color32 = Color32::from_rgba_premultiplied(0x18, 0x18, 0x18, 0x18);
-/// Over regions not looked at past the limit: a faint hatch, darker than the empty map's.
-const NOT_LOOKED: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 0x60);
-
 impl App {
     /// Past the features' or loot's limit, the regions looked for and those not
     /// (`zoom::DRAW_FOUND`): each region not cached for every layer drawn is hatched, and the
     /// edges between the two are outlined, so an empty region reads as "nothing here".
-    /// The Area tab's rectangle, while the tab is open.
+    /// Area's rectangle, whichever panel is open, while it's what Area counts.
     fn draw_area_rect(&self, canvas: &Canvas<'_>, frame: &Frame) {
-        let (Tab::Area, Some(spyglass::StatsArea::Box { min, max })) = (self.tab, self.area.rect)
-        else {
+        let Some(spyglass::StatsArea::Box { min, max }) = self.area.counted_rect() else {
             return;
         };
         let view = frame.view;
@@ -596,11 +631,11 @@ impl App {
             at([max[0].saturating_add(1), max[1].saturating_add(1)]),
         );
         let painter = canvas.painter.with_clip_rect(canvas.rect);
-        painter.rect_filled(rect, 0.0, AREA_FILL);
+        painter.rect_filled(rect, 0.0, style::MAP_AREA_FILL);
         painter.rect_stroke(
             rect,
             0.0,
-            egui::Stroke::new(1.5, FOUND_OUTLINE),
+            egui::Stroke::new(1.5, style::MAP_FOUND_OUTLINE),
             egui::StrokeKind::Middle,
         );
     }
@@ -632,8 +667,8 @@ impl App {
             Rect::from_min_max(min, max)
         };
         let painter = canvas.painter.with_clip_rect(canvas.rect);
-        let stroke = egui::Stroke::new(1.5, FOUND_OUTLINE);
-        let hatch = egui::Stroke::new(1.0, NOT_LOOKED);
+        let stroke = egui::Stroke::new(1.5, style::MAP_FOUND_OUTLINE);
+        let hatch = egui::Stroke::new(1.0, style::MAP_NOT_LOOKED);
         let map = canvas.rect;
         for &region in &frame.regions {
             let rect = square(region);

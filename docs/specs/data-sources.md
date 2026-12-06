@@ -20,6 +20,8 @@ Every download goes over HTTPS only, redirects included (`spyglass_extract::mani
 3. The **server jar** must have that size and SHA-1 ([below](#jar-cache)).
 4. The **jars inside it** are trusted because the outer jar is ([Bundler layout](#bundler-layout)).
 
+The manifest and a version JSON are small, and each must arrive within 30 seconds or the fetch fails with ureq's timeout error. The jar has no time limit; a stop signal ends it ([below](#an-extractions-order-and-stopping-it)).
+
 ## Server jar
 
 ### Jar cache
@@ -115,6 +117,17 @@ It runs `SharedConstants.tryDetectVersion` and `Bootstrap.bootStrap`, then write
 Only the flags that are true are written: `air` (`isAir`), `liquid`, `solid` (`isSolid`, the legacy solid flag), `replaceable` (`canBeReplaced()`), `solid_render` (`isSolidRender`), `blocks_motion` (`blocksMotion`, a method only 26.2 has: written where the version has it) `leaves` (the block is a `LeavesBlock`) and, from format 2, `loot_container` (the block is an `EntityBlock` whose `newBlockEntity` is a `RandomizableContainer`: it takes a loot table and seed, [loot.md](loot.md#containers)), and from format 4 with it `slots`, that block entity's `getContainerSize()`: the slots its table fills; from format 5, `block_entity`, the registry id of that block entity's type (`BlockEntity.getType()`) for any `EntityBlock` whose `newBlockEntity` makes one: the `id` a save gives it, which isn't always the block's (suspicious sand's is `minecraft:brushable_block`, every shulker box's `minecraft:shulker_box`), [world-saves.md](world-saves.md#containers-in-saves); from format 3, `falling` (the block is a `FallingBlock`) and `center_down` (`isFaceSturdy` of its bottom face for `SupportType.CENTER`, which `Block.canSupportCenter` asks: what can hang below it). `sturdy`, from format 3, lists the faces `isFaceSturdy` holds for, a full face, in `Direction.values()`'s order, where it holds for any; both are asked of an empty level (`EmptyBlockGetter`) at the origin. `shape_updater` is the simple name of the first class from the block's up to `BlockBehaviour` that declares `updateShape`, when one does: which override a neighbour's change runs. `fluid` is the state's fluid when it isn't empty: its id, `getAmount` and `isSource`. For 26.3 it takes about 5 seconds and lists 35,723 states (3.7 MB).
 
 `cargo xtask java-report` rebuilds the class with a JDK 25's `javac --release 21`; `--check`, a commit hook, fails when the committed class isn't what the source compiles to, and skips on machines without a JDK 25.
+
+## An extraction's order, and stopping it
+
+`spyglass_extract::extract` resolves the version, finds its [Java runtime](#java-runtime), fetches the [server jar](#jar-cache) (reporting bytes as they arrive), unpacks it into a scratch directory, runs the [data generator](#data-generator) and the [block report](#block-report), and writes the bundle. Java is found before the jar is fetched, so a missing runtime costs no download. `extract::readiness` asks the same of a version without fetching the jar: its server download (with its size) and the runtime that would be used, or where one was looked for, so a front end can say what getting a version takes before it starts.
+
+An extraction may be given a stop signal (`spyglass_extract::stop::Stop`). It's checked between steps, after each 64 KiB of the download, every 100 ms while Java runs, and before each file the bundle's writing copies, whose output goes to a file in its working directory rather than a pipe. When it's given, the extraction ends with `ExtractError::Stopped` and leaves nothing behind:
+
+- a download in progress is ended and its `.part` file removed;
+- a running Java process is killed and waited for;
+- the scratch directory is removed;
+- no version folder is written: the bundle is staged beside it, the staging folder is removed, and it's renamed into place only when complete ([bundle-format.md](bundle-format.md)). The signal's last check is just before that rename; after it, the version is kept.
 
 ## Licensing
 

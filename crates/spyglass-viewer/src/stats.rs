@@ -14,8 +14,8 @@ pub enum Seeds {
     /// The seed shown, from its save where it has one.
     #[default]
     Shown,
-    /// The saved seeds.
-    Saved,
+    /// The pinned seeds.
+    Pinned,
     /// The last search's results.
     Results,
 }
@@ -31,8 +31,10 @@ pub struct StatsJob {
     pub surface: bool,
     /// The height biomes are sampled at otherwise: the map's.
     pub y: i32,
-    /// Structure ids and `#tags` to count; empty for every one the dimension generates.
-    pub structures: Vec<String>,
+    /// Structure ids and `#tags` to count (none when empty), or `None` for every one the
+    /// dimension generates. The command can't ask for none, so it then counts every one: the
+    /// panel's numbers are still the command's, which only has more.
+    pub structures: Option<Vec<String>>,
     /// Decide starts with each seed's terrain.
     pub confirm: bool,
     /// Feature ids to count.
@@ -80,9 +82,9 @@ impl StatsJob {
         } else {
             BiomeHeight::At(self.y)
         };
-        if !self.structures.is_empty() {
+        if let Some(structures) = &self.structures {
             request.structures = Some(
-                self.structures
+                structures
                     .iter()
                     .map(|s| world.structure_query(s))
                     .collect::<Result<_, _>>()
@@ -156,8 +158,8 @@ impl StatsJob {
         } else if self.y != 64 {
             pair(&mut args, "--y", self.y.to_string());
         }
-        if !self.structures.is_empty() {
-            pair(&mut args, "--structures", self.structures.join(","));
+        if let Some(structures) = self.structures.as_ref().filter(|s| !s.is_empty()) {
+            pair(&mut args, "--structures", structures.join(","));
         }
         if self.confirm {
             args.push("--confirm".to_string());
@@ -181,33 +183,37 @@ impl StatsJob {
     }
 }
 
+/// A job counting seed 7's slime chunks and plains patches, for tests.
+#[cfg(test)]
+pub(crate) fn example() -> StatsJob {
+    StatsJob {
+        area: StatsArea::Box {
+            min: [-500, -300],
+            max: [700, 400],
+        },
+        step: Some(32),
+        surface: false,
+        y: 64,
+        structures: None,
+        confirm: false,
+        features: Vec::new(),
+        slime: true,
+        patches: vec!["minecraft:plains".to_string()],
+        source: Source::Seed {
+            seed: 7,
+            version: "test".to_string(),
+        },
+        seeds: Vec::new(),
+        dimension: Dimension::Overworld,
+        bundles: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn job() -> StatsJob {
-        StatsJob {
-            area: StatsArea::Box {
-                min: [-500, -300],
-                max: [700, 400],
-            },
-            step: Some(32),
-            surface: false,
-            y: 64,
-            structures: Vec::new(),
-            confirm: false,
-            features: Vec::new(),
-            slime: true,
-            patches: vec!["minecraft:plains".to_string()],
-            source: Source::Seed {
-                seed: 7,
-                version: "test".to_string(),
-            },
-            seeds: Vec::new(),
-            dimension: Dimension::Overworld,
-            bundles: None,
-        }
-    }
+    use super::example as job;
 
     /// The command `spyglass-cli`'s `stats` tests run (`json_is_the_library_s_answer`): it
     /// must stay the one the viewer copies for this job, so the CLI's numbers are the panel's.
@@ -221,7 +227,7 @@ mod tests {
         let many = StatsJob {
             seeds: vec![3, -12],
             surface: true,
-            structures: vec!["#minecraft:village".to_string()],
+            structures: Some(vec!["#minecraft:village".to_string()]),
             dimension: Dimension::Nether,
             ..job()
         };

@@ -20,6 +20,7 @@ param(
     [string]$Out,
     [string]$Seed = '12345',
     [string]$Version = '26.3',
+    [string]$Bundles = '',
     [ValidateSet('overworld', 'the_nether', 'the_end')]
     [string]$Dimension = 'overworld',
     [double]$CentreX = 0,
@@ -38,6 +39,8 @@ param(
     [switch]$Containers,
     [string]$Loot = '',
     [int]$Notches = 3,
+    [int]$Width = 1400,
+    [int]$Height = 900,
     [string]$Keys,
     [int]$Wait = 6
 )
@@ -96,7 +99,8 @@ switch ($Action) {
         if (-not $Out) { throw 'start needs -Out, a folder for the settings file' }
         if (-not (Test-Path $exe)) { throw "no ${exe}: cargo build --profile dist -p spyglass-viewer" }
         New-Item -ItemType Directory -Force $Out | Out-Null
-        $bundles = (Join-Path $repo 'bundles') -replace '\\', '/'
+        # -Bundles points elsewhere, such as an empty folder for the welcome card.
+        $bundles = $(if ($Bundles) { $Bundles } else { Join-Path $repo 'bundles' }) -replace '\\', '/'
         # A quoted "a,b" arrives as one string: split it as an unquoted list would be.
         $ids = ($Structures -split ',' | Where-Object { $_ } | ForEach-Object { '\"' + $_ + '\"' }) -join ','
         $features = ($Features -split ',' | Where-Object { $_ } | ForEach-Object { '\"' + $_ + '\"' }) -join ','
@@ -108,7 +112,7 @@ switch ($Action) {
             "relief:$(& $flag $Relief),surface:$(& $flag $Surface),structures:[$ids],features:[$features]," +
             "containers:$(& $flag $Containers),loot:\`"$Loot\`",highlight:[])"
         $window = '(normal_geometry:(outer_position_pixels:Some((x:0.0,y:0.0)),scale_factor:1.0,' +
-            'inner_size_points:(x:1400.0,y:900.0)),fullscreen:false,maximized:false)'
+            "inner_size_points:(x:$Width.0,y:$Height.0)),fullscreen:false,maximized:false)"
         $settings = Join-Path $Out 'viewer.ron'
         # A JSON object of RON strings, which is what eframe's settings file is.
         $json = '{"window": "' + $window + '", "spyglass": "' + $viewer + '"}'

@@ -49,13 +49,13 @@ It lists, for each height, the share of the area where the flower is certain and
 
 ## In the viewer
 
-Turn on **Bone meal flowers** in the **Flowers** section of the Layers tab. The map then shows each block's flower at the height **Height** sets, as `render --flowers` does, at every scale. Move the height to watch the bands shift.
+Turn on **Bone meal flowers** in the **Flowers** section of Layers. The map then shows each block's flower at the height the map's height slider sets, as `render --flowers` does, at every scale. Move the height to watch the bands shift.
 
-- **The key** under the checkbox lists the flowers in view, with the share of the view each can grow in and is certain in. Click one to show only it; click it again to show them all.
+- **The key** under the switch lists the flowers in view, with the share of the view it's certain to grow in and the most it could grow in ("12% certain · up to 30%"). Click one to show only it; click it again to show them all.
 - **Hover** the map: the status bar gives the answer at the block under the pointer, at the height shown.
 - **Best height**, with a flower chosen, tries every other height of the world over the area in view and lists the best, most certain first. Click a height to move the map to it.
 
-A shared view text keeps the flower layer and the flower shown.
+A shared view link keeps the flower layer and the flower shown.
 
 ## Finding a seed
 

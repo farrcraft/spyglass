@@ -1,8 +1,8 @@
-//! Locating from the map: the nearest structure, biome or feature from a clicked point, through
-//! the library's `/locate` ports and feature queries (`docs/specs/locate.md`), listed and
-//! marked on the map.
+//! Find › Nearest: the nearest structure, biome, feature or Loot item from a block, through the
+//! library's `/locate` ports and feature queries (`docs/specs/locate.md`), listed and marked on
+//! the map. A find can be stopped.
 
-use spyglass::{FeatureOptions, LOCATE_BIOME_RADIUS, LOCATE_RADIUS, Session};
+use spyglass::{FeatureOptions, LOCATE_BIOME_RADIUS, LOCATE_RADIUS, Session, Stop};
 
 use crate::icons;
 use crate::userdata::{Kind, Place};
@@ -13,8 +13,9 @@ pub const FEATURE_RADIUS: i32 = 8;
 /// What to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// A structure id or `#tag`.
-    Structure(String),
+    /// Structures, found as one: a family's kinds, or one structure. `name` is what the panel
+    /// calls it, `ids` the structure ids or `#tag`s.
+    Structure { name: String, ids: Vec<String> },
     /// A biome id.
     Biome(String),
     /// Features: a name and the placed features it covers.
@@ -24,11 +25,20 @@ pub enum Target {
 }
 
 impl Target {
-    /// What it's called: the id or tag, or the features' name.
-    pub fn name(&self) -> &str {
+    /// One structure, by its id or `#tag`, named as the viewer names it.
+    #[cfg(test)]
+    pub fn structure(id: &str) -> Target {
+        Target::Structure {
+            name: spyglass::display_name(id),
+            ids: vec![id.to_string()],
+        }
+    }
+
+    /// What it's called in the panel: "Village", "Dungeons", "Cherry grove", "Diamond".
+    pub fn name(&self) -> String {
         match self {
-            Target::Structure(id) | Target::Biome(id) | Target::Loot(id) => id,
-            Target::Feature { name, .. } => name,
+            Target::Structure { name, .. } | Target::Feature { name, .. } => name.clone(),
+            Target::Biome(id) | Target::Loot(id) => spyglass::display_name(id),
         }
     }
 }
@@ -64,7 +74,7 @@ pub struct Hit {
     pub place: Place,
 }
 
-/// A locate's answer.
+/// A find's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     /// What was looked for.
@@ -78,6 +88,30 @@ pub struct Found {
     pub nearest: Vec<Hit>,
     /// What to say about the answer as a whole, if anything.
     pub note: Option<String>,
+}
+
+impl Found {
+    /// The rows Find › Nearest lists, numbered as the pins on the map: the nearest first, with
+    /// the likely ones nearer than the nearest certain one before it.
+    pub fn rows(&self) -> &[Hit] {
+        if self.nearest.is_empty() {
+            &self.hits
+        } else {
+            &self.nearest
+        }
+    }
+
+    /// Minecraft's `/locate` answer, where it isn't the nearest: the certain hit it gives, or
+    /// its first.
+    pub fn locate_answer(&self) -> Option<&Hit> {
+        if self.nearest.is_empty() {
+            return None;
+        }
+        self.hits
+            .iter()
+            .find(|h| h.answer.is_some())
+            .or(self.hits.first())
+    }
 }
 
 /// A structure search's hits as the viewer lists them, with `answer` on the certain one.
@@ -106,24 +140,35 @@ fn structure_hits(found: &spyglass::StructureLocate, answer: &'static str) -> Ve
 
 /// Runs `/locate` for `target` from `from`, with the game's radius, and for a structure the
 /// nearest start too; structure candidates are decided with the seed's terrain if `confirm`.
+/// Gives up with an error soon after `stop` is raised.
 pub fn run(
     session: &Session<'_>,
     target: Target,
     from: [i32; 3],
     confirm: bool,
+    stop: &Stop,
 ) -> Result<Found, String> {
     let world = session.world();
+    let stopping = session.stopping(stop);
     let (hits, nearest, note) = match &target {
-        Target::Structure(id) => {
-            let query = world.structure_query(id).map_err(|e| e.to_string())?;
+        Target::Structure { ids, .. } => {
+            let mut query: Option<spyglass::StructureQuery> = None;
+            for id in ids {
+                let one = world.structure_query(id).map_err(|e| e.to_string())?;
+                query = Some(match query {
+                    Some(query) => query.with(&one).map_err(|e| e.to_string())?,
+                    None => one,
+                });
+            }
+            let query = query.ok_or("Nothing to find")?;
             let options = spyglass::LocateOptions {
                 radius: LOCATE_RADIUS,
                 confirm,
             };
-            let found = session
+            let found = stopping
                 .locate_structure(&query, from, &options)
                 .map_err(|e| e.to_string())?;
-            let near = session
+            let near = stopping
                 .nearest_structure(&query, from, &options)
                 .map_err(|e| e.to_string())?;
             // The two searches differ in order, not in what they find: when their certain
@@ -148,25 +193,19 @@ pub fn run(
                 ))
             } else if !found.complete {
                 Some(
-                    "spyglass stopped after too many candidates; the answer may be further out."
+                    "spyglass stopped after too many likely ones; the answer may be further out."
                         .to_string(),
                 )
             } else if hits.iter().any(|h| !h.certain) {
                 Some(if confirm {
-                    "Candidates are behind a tied biome or a platform-dependent ring position. \
-                     The game's answer is the first of these it generates."
+                    "Likely ones are behind a tied biome or a ring position that depends on the \
+                     computer. The game's answer is the first of these it generates."
                         .to_string()
                 } else {
-                    "Candidates depend on terrain (confirm with terrain to decide them) or a tied \
-                     biome. The game's answer is the first of these it generates."
+                    "Likely ones depend on terrain (check with terrain, in Layers, to decide \
+                     them) or a tied biome. The game's answer is the first of these it generates."
                         .to_string()
                 })
-            } else if !nearest.is_empty() {
-                Some(
-                    "/locate takes the first start in its search order, which isn't always the \
-                     nearest."
-                        .to_string(),
-                )
             } else {
                 None
             };
@@ -174,7 +213,7 @@ pub fn run(
         }
         Target::Biome(id) => {
             let query = world.biome_query(id).map_err(|e| e.to_string())?;
-            let found = session
+            let found = stopping
                 .locate_biome(&query, from, LOCATE_BIOME_RADIUS)
                 .map_err(|e| e.to_string())?;
             let hits = found
@@ -185,9 +224,19 @@ pub fn run(
                     y: Some(h.position[1]),
                     z: h.position[2],
                     what: if h.biome.tied.is_empty() {
-                        h.biome.biome.clone()
+                        spyglass::display_name(&h.biome.biome)
                     } else {
-                        format!("{} (tied: {})", h.biome.biome, h.biome.tied.join(", "))
+                        let tied: Vec<String> = h
+                            .biome
+                            .tied
+                            .iter()
+                            .map(|b| spyglass::display_name(b))
+                            .collect();
+                        format!(
+                            "{} (tied with {})",
+                            spyglass::display_name(&h.biome.biome),
+                            tied.join(", ")
+                        )
                     },
                     certain: h.certain,
                     saved: false,
@@ -204,7 +253,8 @@ pub fn run(
                 Some(format!("None within {LOCATE_BIOME_RADIUS} blocks."))
             } else if hits.iter().any(|h| !h.certain) {
                 Some(
-                    "Tied cells come first: the game's biome there depends on lookup history."
+                    "Tied cells come first: the game's biome there depends on what it \
+                     generated before."
                         .to_string(),
                 )
             } else {
@@ -214,7 +264,7 @@ pub fn run(
         }
         Target::Loot(item) => {
             let query = world.item_query(item, None).map_err(|e| e.to_string())?;
-            let found = session
+            let found = stopping
                 .nearest_container(&query, from, FEATURE_RADIUS)
                 .map_err(|e| e.to_string())?;
             let away = |c: &spyglass::FoundContainer| {
@@ -275,7 +325,7 @@ pub fn run(
                 let Ok(query) = world.feature_query(id) else {
                     continue;
                 };
-                let near = session
+                let near = stopping
                     .nearest_feature(&query, from, FEATURE_RADIUS, FeatureOptions::default())
                     .map_err(|e| e.to_string())?;
                 found.extend(near.hits);
@@ -342,6 +392,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_rows_are_the_nearest_and_locate_s_answer_is_apart_where_it_differs() {
+        let hit = |x: i32, answer| Hit {
+            x,
+            y: None,
+            z: 0,
+            what: String::new(),
+            certain: true,
+            saved: false,
+            blocks_away: x,
+            answer,
+            place: Place {
+                kind: Kind::Structure,
+                id: String::new(),
+                at: [x, 0],
+            },
+        };
+        let same = Found {
+            target: Target::structure("minecraft:tower"),
+            from: [0, 64, 0],
+            hits: vec![hit(10, Some("Nearest, and /locate's answer"))],
+            nearest: Vec::new(),
+            note: None,
+        };
+        assert_eq!(same.rows(), &same.hits[..]);
+        assert_eq!(same.locate_answer(), None);
+        let apart = Found {
+            hits: vec![hit(5, None), hit(30, Some("/locate's answer"))],
+            nearest: vec![hit(20, Some("Nearest"))],
+            ..same
+        };
+        assert_eq!(apart.rows(), &apart.nearest[..]);
+        assert_eq!(apart.locate_answer().map(|h| h.x), Some(30));
+    }
+
+    #[test]
     fn answers_are_the_same_as_the_library() {
         let fixture = fixtures::overworld(
             &[
@@ -366,8 +451,8 @@ mod tests {
 
         let query = world.structure_query("minecraft:tower").unwrap();
         for confirm in [false, true] {
-            let target = Target::Structure("minecraft:tower".into());
-            let found = run(&session, target, from, confirm).unwrap();
+            let target = Target::structure("minecraft:tower");
+            let found = run(&session, target, from, confirm, &Stop::new()).unwrap();
             let expected = session
                 .locate_structure(
                     &query,
@@ -423,19 +508,52 @@ mod tests {
             Target::Biome("minecraft:desert".into()),
             [-300, 64, 0],
             true,
+            &Stop::new(),
         )
         .unwrap();
         let last = found.hits.last().unwrap();
-        assert!(last.certain && last.x >= 0 && last.what == "minecraft:desert");
+        assert!(last.certain && last.x >= 0 && last.what == "Desert");
 
         assert!(
             run(
                 &session,
                 Target::Biome("minecraft:nowhere".into()),
                 from,
-                true
+                true,
+                &Stop::new()
             )
             .is_err()
+        );
+
+        // A raised stop gives up.
+        let stop = Stop::new();
+        stop.stop();
+        assert!(
+            run(
+                &session,
+                Target::structure("minecraft:tower"),
+                from,
+                true,
+                &stop
+            )
+            .is_err()
+        );
+
+        // A family is its kinds found as one: here a structure named twice, which is itself.
+        let twice = Target::Structure {
+            name: "Towers".to_string(),
+            ids: vec!["minecraft:tower".to_string(), "minecraft:tower".to_string()],
+        };
+        let once = run(
+            &session,
+            Target::structure("minecraft:tower"),
+            from,
+            true,
+            &Stop::new(),
+        );
+        assert_eq!(
+            run(&session, twice, from, true, &Stop::new()).unwrap().hits,
+            once.unwrap().hits
         );
     }
 }

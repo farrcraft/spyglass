@@ -10,7 +10,6 @@ impl App {
     /// Returns what the pointer is on.
     pub(super) fn draw_marker_layer(
         &mut self,
-        ui: &egui::Ui,
         canvas: &Canvas<'_>,
         frame: &Frame,
         world: &World,
@@ -21,6 +20,8 @@ impl App {
         let (starts, found_features, loot_marks) = self.markers_in_view(frame);
         let (user, done) = self.user_markers(world);
         let size = Size::at(view.scale);
+        let icon_size = self.settings.icon_size;
+        let icons = self.icons.chosen(&self.settings.icon_set);
         let spawn_at = (self.settings.spawn && self.spawn_allowed())
             .then(|| markers::pixel_centre(&view, centre, spawn.map_block()));
         let opened = self
@@ -32,6 +33,7 @@ impl App {
             centre,
             rect,
             size,
+            icon_size,
             starts: &starts,
             features: &found_features,
             loot: &loot_marks,
@@ -71,13 +73,43 @@ impl App {
                 )
             })
             .map(|(i, _)| i);
-        draw_markers(ui, canvas.painter, &placed, &faded, hovered, size);
-        if let Some(i) = hovered {
+        draw_markers(
+            canvas.painter,
+            &icons,
+            &placed,
+            &faded,
+            (hovered, self.nearest.selected),
+            (size, icon_size),
+        );
+        // A marker being edited has its editor beside it: no card over that.
+        let editing = |what: &Picked<'_>| matches!(what, Picked::Marker(m) if self.editing.as_ref() == Some(&m.id));
+        if let Some(i) = hovered.filter(|&i| !editing(&placed[i].2)) {
             let what = &placed[i].2;
-            canvas
-                .response
-                .clone()
-                .on_hover_ui_at_pointer(|ui| describe(ui, what, faded[i]));
+            let view_centre = self.settings.view.centre;
+            canvas.response.clone().on_hover_ui_at_pointer(|ui| {
+                describe(ui, &icons, what, faded[i]);
+                // A place: how far it is, and what right-clicking it does.
+                if let Some(place) = what.place() {
+                    let [x, z] = place.at.map(f64::from);
+                    let [dx, dz] = [x - view_centre[0], z - view_centre[1]];
+                    // sqrt is exact in IEEE arithmetic, where hypot isn't the same everywhere.
+                    let away = (dx * dx + dz * dz).sqrt();
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} blocks from the view's center",
+                            style::thousands(away.round() as u64)
+                        ))
+                        .small()
+                        .color(style::MUTED),
+                    );
+                    ui.label(
+                        egui::RichText::new("Right-click to mark it done, add a marker or copy it")
+                            .small()
+                            .color(style::FAINT),
+                    );
+                }
+            });
         }
         // What a click or right-click is on, if anything.
         let target = hovered.and_then(|i| match &placed[i].2 {
@@ -221,6 +253,7 @@ pub(super) struct Placing<'a> {
     centre: Pos2,
     rect: Rect,
     size: Size,
+    icon_size: IconSize,
     starts: &'a [StructureStart],
     features: &'a [FoundFeature],
     loot: &'a [LootMark],
@@ -242,13 +275,14 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
         centre,
         rect,
         size,
+        icon_size,
         ..
     } = *placing;
     let mut placed: Vec<(Pos2, f32, Picked<'a>)> = Vec::new();
     for start in placing.starts {
         let at = markers::pixel_centre(view, centre, [start.position[0], start.position[2]]);
         if rect.expand(12.0).contains(at) {
-            placed.push((at, size.reach(), Picked::Structure(start)));
+            placed.push((at, size.reach(icon_size), Picked::Structure(start)));
         }
     }
     for feature in placing.features {
@@ -268,9 +302,17 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
         placed.push((at, 10.0, Picked::Spawn(spawn)));
     }
     if let Some(Ok(found)) = placing.found {
-        for hit in found.hits.iter().chain(&found.nearest) {
+        // Find › Nearest's rows, numbered as it lists them, and /locate's answer where it's
+        // another place.
+        for (i, hit) in found.rows().iter().enumerate() {
             let at = markers::pixel_centre(view, centre, [hit.x, hit.z]);
-            placed.push((at, 10.0, Picked::Hit(hit)));
+            placed.push((at, 10.0, Picked::Hit(hit, Some(i + 1))));
+        }
+        if let Some(hit) = found.locate_answer()
+            && !found.rows().iter().any(|r| [r.x, r.z] == [hit.x, hit.z])
+        {
+            let at = markers::pixel_centre(view, centre, [hit.x, hit.z]);
+            placed.push((at, 10.0, Picked::Hit(hit, None)));
         }
     }
     for marker in placing.user {
@@ -293,15 +335,16 @@ pub(super) fn place_markers<'a>(placing: &Placing<'a>) -> Vec<(Pos2, f32, Picked
 }
 
 /// Draws `placed`, those `faded` dimmed: rings first, so the icons they surround stay
-/// readable; then icons, the spawn and pins; the user's markers over everything; and last the
-/// `hovered` one, large.
+/// readable; then icons, the spawn and pins (the `selected` row's amber); the user's markers
+/// over everything; and last the `hovered` one, large. Structures and features are drawn from
+/// `icons` at `size`.
 pub(super) fn draw_markers(
-    ui: &egui::Ui,
     painter: &egui::Painter,
+    icons: &Chosen<'_>,
     placed: &[(Pos2, f32, Picked<'_>)],
     faded: &[bool],
-    hovered: Option<usize>,
-    size: Size,
+    (hovered, selected): (Option<usize>, Option<[i32; 2]>),
+    (size, icon_size): (Size, IconSize),
 ) {
     let mut dimmed = painter.clone();
     dimmed.multiply_opacity(DONE_OPACITY);
@@ -314,16 +357,21 @@ pub(super) fn draw_markers(
     for (i, (at, _, what)) in placed.iter().enumerate() {
         match what {
             Picked::Structure(start) if Some(i) != hovered => {
-                markers::structure(ui, painter_for(i), *at, start, size, false, faded[i]);
+                let painter = painter_for(i);
+                markers::structure(painter, icons, *at, start, size, icon_size, false);
             }
             Picked::Feature(f) if Some(i) != hovered => {
-                markers::feature(painter_for(i), *at, f, false);
+                markers::feature(painter_for(i), icons, *at, f, false);
             }
             Picked::Container(mark) if Some(i) != hovered => {
                 markers::container(painter_for(i), *at, mark, false);
             }
             Picked::Spawn(_) => markers::spawn(painter, *at),
-            Picked::Hit(hit) => markers::pin(painter_for(i), *at, hit.certain),
+            Picked::Hit(hit, Some(number)) => {
+                let chosen = selected == Some([hit.x, hit.z]);
+                markers::numbered_pin(painter_for(i), *at, hit.certain, *number, chosen);
+            }
+            Picked::Hit(hit, None) => markers::pin(painter_for(i), *at, hit.certain),
             _ => {}
         }
     }
@@ -341,9 +389,9 @@ pub(super) fn draw_markers(
         let (at, _, what) = &placed[i];
         match what {
             Picked::Structure(start) => {
-                markers::structure(ui, painter_for(i), *at, start, size, true, faded[i]);
+                markers::structure(painter_for(i), icons, *at, start, size, icon_size, true);
             }
-            Picked::Feature(f) => markers::feature(painter_for(i), *at, f, true),
+            Picked::Feature(f) => markers::feature(painter_for(i), icons, *at, f, true),
             Picked::Container(mark) => markers::container(painter_for(i), *at, mark, true),
             _ => {}
         }
@@ -384,86 +432,111 @@ pub(super) fn draw_area(painter: &egui::Painter, view: &View, centre: Pos2, area
     painter.extend(egui::Shape::dashed_line(&points, stroke, 8.0, 6.0));
 }
 
-/// A marker's tooltip; `done` if it's marked done.
-pub(in crate::app) fn describe(ui: &mut egui::Ui, picked: &Picked<'_>, done: bool) {
+/// A marker's tooltip, with its icon from `icons`; `done` if it's marked done.
+pub(in crate::app) fn describe(
+    ui: &mut egui::Ui,
+    icons: &Chosen<'_>,
+    picked: &Picked<'_>,
+    done: bool,
+) {
     if done {
         ui.colored_label(style::GOOD, "Done");
     }
     match picked {
-        Picked::Structure(start) => describe_structure(ui, start),
+        Picked::Structure(start) => describe_structure(ui, icons, start),
         Picked::Spawn(origin) => describe_spawn(ui, origin),
-        Picked::Feature(f) => describe_feature(ui, f),
+        Picked::Feature(f) => describe_feature(ui, icons, f),
         Picked::Container(mark) => describe_container(ui, mark),
-        Picked::Hit(hit) => {
-            ui.strong(&hit.what);
-            let y = hit.y.map_or("~".to_string(), |y| y.to_string());
+        Picked::Hit(hit, number) => {
+            let what = match number {
+                Some(n) => format!("{n}. {}", hit.what),
+                None => hit.what.clone(),
+            };
+            ui.label(style::strong(what));
             ui.label(style::mono(format!(
-                "{} {y} {} · {} blocks away",
-                hit.x, hit.z, hit.blocks_away
+                "{} · {} blocks away",
+                status_bar::block_position(hit.x, hit.y, hit.z),
+                hit.blocks_away
             )));
             if let Some(answer) = hit.answer {
                 ui.label(answer);
             }
-            if !hit.certain {
-                ui.label("Candidate: the game's answer is the first of these it confirms.");
+            Certainty::found(hit.saved, hit.certain).show(ui);
+            if !hit.certain && !hit.saved {
+                ui.label(
+                    egui::RichText::new("The game's answer is the first of these it generates.")
+                        .color(style::MUTED),
+                );
             }
         }
         Picked::Match(m) => {
-            ui.strong(&m.what);
-            ui.label(style::mono(format!("{}, {}", m.at[0], m.at[1])));
+            ui.label(style::strong(&m.what));
+            ui.label(style::mono(status_bar::block_position(
+                m.at[0], None, m.at[1],
+            )));
             ui.label(egui::RichText::new(&m.constraint).color(style::MUTED));
-            if !m.certain {
-                ui.label("Possible: it depends on terrain, a tied biome or the platform.");
-            }
+            Certainty::of(m.certain).show(ui);
         }
         Picked::Marker(m) => {
             if m.name.is_empty() {
-                ui.strong("Marker");
+                ui.label(style::strong("Marker"));
             } else {
-                ui.strong(&m.name);
+                ui.label(style::strong(&m.name));
             }
-            ui.label(style::mono(format!("{}, {}", m.x, m.z)));
+            ui.label(style::mono(status_bar::block_position(m.x, None, m.z)));
             ui.label(egui::RichText::new("Click to edit").color(style::MUTED));
         }
     }
 }
 
-/// A structure start's tooltip: what may start there, where, its set, and how sure it is.
-pub(super) fn describe_structure(ui: &mut egui::Ui, start: &StructureStart) {
+/// A structure start's tooltip: its icon and what may start there, where, its set, and how
+/// sure it is.
+pub(super) fn describe_structure(ui: &mut egui::Ui, icons: &Chosen<'_>, start: &StructureStart) {
     let [x, _, z] = start.position;
     let names: Vec<String> = start
         .structures
         .iter()
         .map(|s| spyglass::display_name(s))
         .collect();
-    ui.strong(names.join(" or "));
+    ui.horizontal(|ui| {
+        let id = start.structures.first().map_or("", String::as_str);
+        let look = icons.structure(id, &start.set);
+        map_icons::show(ui, look, &start.set, 2, 1.0);
+        ui.label(style::strong(names.join(" or ")));
+    });
     ui.label(style::mono(format!(
-        "{x}, {z} · chunk {}, {}",
-        start.chunk[0], start.chunk[1]
+        "{} · chunk {}, {}",
+        status_bar::block_position(x, None, z),
+        start.chunk[0],
+        start.chunk[1]
     )));
     ui.label(egui::RichText::new(&start.set).color(style::MUTED));
-    if start.from_save {
-        ui.colored_label(style::GOOD, "Saved: your world has generated it");
-    } else if start.certain {
-        ui.colored_label(style::GOOD, "Certain");
-    } else {
+    let certainty = Certainty::found(start.from_save, start.certain);
+    certainty.show(ui);
+    if certainty == Certainty::Likely {
         ui.label(
-            "Candidate: whether it generates depends on terrain (unless confirmed), a \
-             tied biome or a platform-dependent ring position.",
+            egui::RichText::new(
+                "Whether it generates depends on terrain (unless checked with terrain), a tied biome or a \
+                 platform-dependent ring position.",
+            )
+            .color(style::MUTED),
         );
     }
 }
 
 /// The spawn's tooltip: where the game's spawn search starts, and what decides it.
 pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
-    ui.strong("World spawn");
+    ui.label(style::strong("World spawn"));
     let [cx, cz] = origin.chunk;
     ui.label(format!(
         "The game's spawn search starts in chunk {cx}, {cz}; the spawn is in the 11 × 11 \
          chunks around it, decided by generated blocks."
     ));
     if let Some([x, _, z]) = origin.position {
-        ui.label(format!("Best climate at {x}, {z}."));
+        ui.label(format!(
+            "Best climate at {}.",
+            status_bar::block_position(x, None, z)
+        ));
     }
     if origin.platform_dependent {
         ui.label("This answer can differ between platforms the game runs on.");
@@ -471,21 +544,31 @@ pub(super) fn describe_spawn(ui: &mut egui::Ui, origin: &SpawnOrigin) {
 }
 
 /// A feature's tooltip: which, where, and how sure.
-pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
+pub(super) fn describe_feature(ui: &mut egui::Ui, icons: &Chosen<'_>, f: &FoundFeature) {
     let [x, y, z] = f.position;
-    ui.strong(icons::feature_name(&f.feature));
+    ui.horizontal(|ui| {
+        if let Some(look) = icons.feature(&f.feature) {
+            map_icons::show(ui, look, "", 2, 1.0);
+        }
+        ui.label(style::strong(icons::feature_name(&f.feature)));
+    });
     ui.label(style::mono(format!("{x} {y} {z}")));
     ui.label(egui::RichText::new(&f.feature).color(style::MUTED));
-    if f.certain {
-        ui.colored_label(style::GOOD, "Certain");
-    } else {
-        ui.label("Likely: it places on spyglass's blocks, but something spyglass can't know could change that.");
+    Certainty::of(f.certain).show(ui);
+    if !f.certain {
+        ui.label(
+            egui::RichText::new(
+                "It places on spyglass's blocks, but something spyglass can't know could change \
+                 that.",
+            )
+            .color(style::MUTED),
+        );
     }
     if let Some(reason) = &f.reason {
         ui.label(egui::RichText::new(reason).color(style::MUTED));
     }
     ui.label(
-        egui::RichText::new("For the chunk decorated before its neighbours.").color(style::MUTED),
+        egui::RichText::new("For the chunk decorated before its neighbors.").color(style::MUTED),
     );
 }
 
@@ -493,7 +576,7 @@ pub(super) fn describe_feature(ui: &mut egui::Ui, f: &FoundFeature) {
 pub(super) fn describe_container(ui: &mut egui::Ui, mark: &LootMark) {
     let c = &mark.container;
     let [x, y, z] = c.position;
-    ui.strong(spyglass::display_name(&c.holder));
+    ui.label(style::strong(spyglass::display_name(&c.holder)));
     ui.label(style::mono(format!("{x} {y} {z}")));
     let by = match &c.source {
         spyglass::ContainerSource::Structure(id) | spyglass::ContainerSource::Feature(id) => {
@@ -504,11 +587,11 @@ pub(super) fn describe_container(ui: &mut egui::Ui, mark: &LootMark) {
     ui.label(format!("In {by}"));
     ui.label(egui::RichText::new(&c.table).color(style::MUTED));
     if c.contents_certain() {
-        ui.colored_label(style::GOOD, "Certain, contents included");
+        Certainty::Certain.show_with(ui, ", contents included");
     } else if c.certain {
-        ui.label("Certain, but its contents may not be the game's.");
+        Certainty::Certain.show_with(ui, ", but its contents may not be the game's");
     } else {
-        ui.label("Candidate: something spyglass can't know could change it.");
+        Certainty::Likely.show(ui);
     }
     if let Some(reason) = c.reason.as_ref().or(c.contents_doubt.as_ref()) {
         ui.label(egui::RichText::new(reason).color(style::MUTED));

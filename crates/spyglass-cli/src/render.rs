@@ -124,7 +124,7 @@ pub fn run(args: &Render) -> Result<()> {
                     spawn: layers.spawn,
                     confirm: layers.confirm,
                     relief: layers.relief,
-                    surface: layers.surface,
+                    surface: layers.surface_biomes(&world),
                     veins: layers.veins,
                     noise_caves: layers.noise_caves,
                     carvers: layers.carvers,
@@ -160,7 +160,7 @@ pub fn run(args: &Render) -> Result<()> {
         x0 + i64::from(w) * blocks_per_pixel - 1,
         z0 + i64::from(h) * blocks_per_pixel - 1,
     );
-    let biomes = match (layers.biomes, layers.surface) {
+    let biomes = match (layers.biomes, layers.surface_biomes(&world)) {
         (false, _) => String::new(),
         (true, true) => ", biomes at the surface".to_string(),
         (true, false) => format!(", biomes at y {}", area.y),

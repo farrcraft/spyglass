@@ -6,6 +6,27 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Game versions
+
+Checked against the game for 26.2, 26.3, 26.4-snapshot-5, 26.4-snapshot-6, 26.4-snapshot-7, 26.4-snapshot-8, 26.4-snapshot-9, 26.4-pre-2.
+
+### Added
+
+- **Locates can be stopped:** `Stopping` has `locate_structure`, `nearest_structure`, `locate_biome`, `nearest_feature` and `nearest_container`, which return `Error::Stopped` soon after their stop is raised ([locate.md](docs/specs/locate.md#stopping), [ADR 0086](docs/adr/0086-locates-can-be-stopped.md)). In the API, `Starts::until`, `StructureSearch::stopped` and `Biomes::find_closest_biome_3d_until`.
+- **Best flower height can be stopped:** `Stopping::flower_heights`. In the viewer, best height has **Stop**, which keeps the heights worked out before.
+- **Show** in the viewer's message for a saved image or exported markers and seeds, which opens the file's folder with the file selected (on Linux, the folder).
+- `generated_colours`: how the generated-chunks layer colors a finished chunk and one generated partway, for a legend. The viewer's legend keys them, and marks where a world's player stood.
+- `World::biomes_vary_with_height`: whether a dimension's biomes can differ with height (not in the End). The viewer hides its height control where nothing on the map uses it.
+
+### Changed
+
+- **The viewer, redesigned** ([the guide](docs/guide/src/viewer.md), [viewer-design.md](docs/specs/viewer-design.md)). A top bar holds the world switcher (the seed, its game version, pinned and recent seeds, and your Minecraft worlds by name), the dimension, a command bar (Ctrl K) that finds anything the viewer can do, and **Share**. A rail opens **Layers**, **Find**, **Places**, **Area** and **World** in a panel that folds away, and the map's zoom, height slider, spawn and legend sit on its edges. Layers is six groups with Structures first, Find is **Nearest**, **In this seed** and **Seeds**, and Shift-drag counts an area from any panel. Answers say **Certain**, **Likely** or **No** everywhere, every copy, export and removal answers in a message (with **Undo** for removals), every long job has **Stop**, and a control that's off says why. `?` lists the keys. The first start offers to get a game version, and Settings is a dialog with Game versions and Appearance. Map icons come from an icon set: **Pixel** by default, **Classic**, or [your own](docs/guide/src/icon-sets.md) ([ADR 0084](docs/adr/0084-map-icon-sets.md)).
+- Fetching the version manifest or a version's JSON gives up after 30 seconds, so the viewer's list of game versions answers with a reason instead of waiting for ever.
+- The End's biomes are always drawn at the surface, by `spyglass render` and in the viewer, so the void between the main island and the outer islands shows without `--surface` or a terrain layer ([render.md](docs/specs/render.md#biomes)). The viewer doesn't offer **Biomes at the surface** there, since the End's biomes are the same at every height. In the API, `World::biomes_always_at_surface` and `Layers::surface_biomes`; `Layers::need_heights` takes the world.
+- The viewer's buttons and text boxes are one height, 32 points, and small ones 26, with corners by kind (controls, cards, popovers and dialogs).
+
 ## [0.6.0] - 2026-11-28
 
 ### Game versions
@@ -206,7 +227,8 @@ The first release.
 - A warning for a game version this build wasn't checked against. Its answers may differ from the game's ([bundle-format.md](docs/specs/bundle-format.md#checked-versions)).
 - `--version` names the build and the game versions it was checked against.
 
-[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/farrcraft/spyglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/farrcraft/spyglass/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/farrcraft/spyglass/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/farrcraft/spyglass/compare/v0.4.0...v0.5.0

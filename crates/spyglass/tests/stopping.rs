@@ -1,11 +1,11 @@
-//! Map calls made through `Session::stopping` (ADR 0078): the session's answers while the stop
-//! isn't raised, `Error::Stopped` once it is, and soon after it's raised mid-call. The fixture
-//! tests always run; those on the game's own world need a bundle.
+//! Map calls and locates made through `Session::stopping` (ADR 0078): the session's answers
+//! while the stop isn't raised, `Error::Stopped` once it is, and soon after it's raised
+//! mid-call. The fixture tests always run; those on the game's own world need a bundle.
 
 use std::thread;
 use std::time::{Duration, Instant};
 
-use spyglass::{Error, Layers, MapArea, Session, Stop, World};
+use spyglass::{Error, FeatureOptions, Layers, LocateOptions, MapArea, Session, Stop, World};
 use spyglass_oracle::fixtures;
 
 /// Every stoppable call on `area`, through `stopping`, against the session's own answers when
@@ -94,6 +94,95 @@ fn each_call(session: &Session, area: &MapArea, layers: &Layers, stop: &Stop, ex
             ours.as_ref().ok() == Some(&flowers),
             ours.as_ref().is_err_and(stopped),
         );
+    }
+}
+
+/// Every stoppable locate from `from`, through `stopping`, against the session's own answers
+/// when `expect_same`, or expecting `Error::Stopped` otherwise. Each structure the world has,
+/// each biome, and each feature and item it can place.
+fn each_locate(world: &World, session: &Session, from: [i32; 3], stop: &Stop, expect_same: bool) {
+    let stopping = session.stopping(stop);
+    let check = |name: &str, same: bool, stopped: bool| {
+        if expect_same {
+            assert!(same, "{name}: not the session's answer");
+        } else {
+            assert!(stopped, "{name}: not stopped");
+        }
+    };
+    let stopped = |e: &Error| matches!(e, Error::Stopped);
+    let options = LocateOptions {
+        radius: 8,
+        confirm: true,
+    };
+    for id in world.structures() {
+        let query = world.structure_query(id).unwrap();
+        let ours = stopping.locate_structure(&query, from, &options);
+        check(
+            "locate_structure",
+            ours.as_ref().ok()
+                == session
+                    .locate_structure(&query, from, &options)
+                    .as_ref()
+                    .ok(),
+            ours.as_ref().is_err_and(stopped),
+        );
+        let ours = stopping.nearest_structure(&query, from, &options);
+        check(
+            "nearest_structure",
+            ours.as_ref().ok()
+                == session
+                    .nearest_structure(&query, from, &options)
+                    .as_ref()
+                    .ok(),
+            ours.as_ref().is_err_and(stopped),
+        );
+    }
+    for id in world.biomes() {
+        let query = world.biome_query(id).unwrap();
+        let ours = stopping.locate_biome(&query, from, 640);
+        check(
+            "locate_biome",
+            ours.as_ref().ok() == session.locate_biome(&query, from, 640).as_ref().ok(),
+            ours.as_ref().is_err_and(stopped),
+        );
+    }
+    let options = FeatureOptions::default();
+    for id in ["minecraft:monster_room", "minecraft:desert_well"] {
+        let Ok(query) = world.feature_query(id) else {
+            continue;
+        };
+        let Ok(theirs) = session.nearest_feature(&query, from, 2, options) else {
+            continue;
+        };
+        let ours = stopping.nearest_feature(&query, from, 2, options);
+        check(
+            "nearest_feature",
+            ours.as_ref().ok() == Some(&theirs),
+            ours.as_ref().is_err_and(stopped),
+        );
+    }
+    if let Ok(query) = world.item_query("minecraft:diamond", None)
+        && let Ok(theirs) = session.nearest_container(&query, from, 2)
+    {
+        let ours = stopping.nearest_container(&query, from, 2);
+        check(
+            "nearest_container",
+            ours.as_ref().ok() == Some(&theirs),
+            ours.as_ref().is_err_and(stopped),
+        );
+    }
+}
+
+#[test]
+fn unstopped_locates_give_the_session_s_answers_and_stopped_ones_give_none() {
+    let fixture = fixtures::structured_overworld(true);
+    let world = World::open(fixture.path()).unwrap();
+    let session = world.session(42).unwrap();
+    for from in [[0, 64, 0], [-300, 70, 250]] {
+        each_locate(&world, &session, from, &Stop::new(), true);
+        let stop = Stop::new();
+        stop.stop();
+        each_locate(&world, &session, from, &stop, false);
     }
 }
 
@@ -209,4 +298,67 @@ fn slow_tiles_stop_within_half_a_second() {
     });
     eprintln!("containers stopped {took:?} after the stop");
     assert!(took < limit, "containers took {took:?} to stop");
+}
+
+#[test]
+#[ignore = "needs bundles/<version> (SPYGLASS_ORACLE_VERSION, else the newest release)"]
+fn slow_locates_stop_within_half_a_second() {
+    let dir = spyglass_oracle::bundle_dir();
+    let world = World::open(dir).unwrap();
+    let session = world.session(-4_893_098_694_207_956_070).unwrap();
+    let limit = Duration::from_millis(500);
+    // The template pools, loaded on first use and not interrupted (ADR 0078).
+    session.containers_in([40, 40], [40, 40]).unwrap();
+    // Most locates take well under a tenth of a second; these are some of the slowest.
+    let after = Duration::from_millis(20);
+    let from = [0, 64, 0];
+
+    // The nearest snowy village from far out, decided with terrain: about 0.4 s.
+    let village = world.structure_query("minecraft:village_snowy").unwrap();
+    let took = stops_within(after, |stop| {
+        session
+            .stopping(stop)
+            .nearest_structure(&village, [5000, 64, -7000], &LocateOptions::default())
+            .map(drop)
+    });
+    eprintln!("the nearest snowy village stopped {took:?} after the stop");
+    assert!(
+        took < limit,
+        "the nearest snowy village took {took:?} to stop"
+    );
+
+    // Mushroom fields, rare, walk much of the game's radius: about 0.13 s.
+    let mushroom = world.biome_query("minecraft:mushroom_fields").unwrap();
+    let took = stops_within(after, |stop| {
+        session
+            .stopping(stop)
+            .locate_biome(&mushroom, from, spyglass::LOCATE_BIOME_RADIUS)
+            .map(drop)
+    });
+    eprintln!("a biome locate stopped {took:?} after the stop");
+    assert!(took < limit, "a biome locate took {took:?} to stop");
+
+    // Desert wells are rare: rings of placed chunks outwards.
+    let well = world.feature_query("minecraft:desert_well").unwrap();
+    let took = stops_within(after, |stop| {
+        session
+            .stopping(stop)
+            .nearest_feature(&well, from, 64, FeatureOptions::default())
+            .map(drop)
+    });
+    eprintln!("the nearest desert well stopped {took:?} after the stop");
+    assert!(
+        took < limit,
+        "the nearest desert well took {took:?} to stop"
+    );
+
+    let diamond = world.item_query("minecraft:diamond", None).unwrap();
+    let took = stops_within(after, |stop| {
+        session
+            .stopping(stop)
+            .nearest_container(&diamond, from, 64)
+            .map(drop)
+    });
+    eprintln!("the nearest diamond stopped {took:?} after the stop");
+    assert!(took < limit, "the nearest diamond took {took:?} to stop");
 }

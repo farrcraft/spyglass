@@ -165,6 +165,26 @@ impl WorldData {
         self.markers.iter_mut().find(|m| m.id == id && !m.deleted)
     }
 
+    /// Puts back `marker`, deleted since: Undo. It's live again, as it was but for when it
+    /// changed, which is now, so a merge keeps it over its tombstone.
+    pub fn restore_marker(&mut self, marker: Marker) {
+        match self.markers.iter_mut().find(|m| m.id == marker.id) {
+            Some(kept) => {
+                let modified = later(kept.modified.max(marker.modified));
+                *kept = Marker {
+                    deleted: false,
+                    modified,
+                    ..marker
+                };
+            }
+            None => self.markers.push(Marker {
+                deleted: false,
+                modified: later(marker.modified),
+                ..marker
+            }),
+        }
+    }
+
     /// Adds a marker at block `(x, z)` of `dimension`, and returns its id.
     pub fn add_marker(&mut self, dimension: &str, [x, z]: [i32; 2], name: String) -> String {
         let id = new_id(|id| self.markers.iter().any(|m| m.id == id));
@@ -403,9 +423,20 @@ impl UserData {
         }
     }
 
-    /// Drops the world with `key` and everything kept for it.
-    pub fn forget(&mut self, key: &WorldKey) {
-        self.worlds.retain(|w| w.key != *key);
+    /// Drops the world with `key` and everything kept for it, and returns it: removing a world
+    /// from the recent list, or forgetting a pinned one.
+    pub fn forget(&mut self, key: &WorldKey) -> Option<WorldData> {
+        let at = self.worlds.iter().position(|w| w.key == *key)?;
+        Some(self.worlds.remove(at))
+    }
+
+    /// Puts back a world [`forget`](Self::forget) dropped: Undo. If it was opened again since,
+    /// the two merge as an import would.
+    pub fn restore(&mut self, world: WorldData) {
+        self.merge(UserData {
+            worlds: vec![world],
+            extra: Map::new(),
+        });
     }
 
     /// Merges `other` in by the spec's rules: by key, and the later change wins.
@@ -1279,6 +1310,17 @@ mod tests {
     }
 
     #[test]
+    fn a_removed_world_comes_back_whole() {
+        let mut data = sample();
+        let before = data.clone();
+        let removed = data.forget(&key(-5)).expect("it's kept");
+        assert!(data.world(&key(-5)).is_none());
+        assert!(data.forget(&key(-5)).is_none());
+        data.restore(removed);
+        assert_eq!(data.world(&key(-5)), before.world(&key(-5)));
+    }
+
+    #[test]
     fn a_file_round_trips() {
         let mut data = sample();
         let read = reparse(&mut data);
@@ -1305,6 +1347,54 @@ mod tests {
         };
         assert!(w.is_done(Dimension::Overworld.id(), &village));
         assert!(!w.is_done(Dimension::Nether.id(), &village));
+    }
+
+    #[test]
+    fn undo_puts_back_a_deleted_marker_an_undone_place_and_a_name() {
+        let mut data = sample();
+        let w = data.world_mut(&key(-5)).unwrap();
+        let before = w.clone();
+
+        let id = w.live_markers().next().unwrap().id.clone();
+        let marker = w.marker_mut(&id).unwrap();
+        let deleted = marker.clone();
+        marker.delete();
+        assert_eq!(w.live_markers().count(), 0);
+        let tombstoned = w.clone();
+        w.restore_marker(deleted);
+
+        let village = Place {
+            kind: Kind::Structure,
+            id: "minecraft:villages".into(),
+            at: [128, -320],
+        };
+        let overworld = Dimension::Overworld.id();
+        w.set_done(overworld, &village, false);
+        w.set_done(overworld, &village, true);
+
+        let name = w.name.clone();
+        w.set_name(None);
+        w.set_name(name);
+
+        // Everything is as it was, but for when it changed.
+        let undated = |w: &WorldData| {
+            let mut w = w.clone();
+            w.modified = 0;
+            w.markers.iter_mut().for_each(|m| m.modified = 0);
+            w.done.iter_mut().for_each(|d| d.modified = 0);
+            w
+        };
+        assert_eq!(undated(w), undated(&before));
+        // Merged with a file written while it was deleted, the marker Undo put back wins.
+        let mut file = UserData {
+            worlds: vec![tombstoned],
+            extra: Map::new(),
+        };
+        file.merge(UserData {
+            worlds: vec![w.clone()],
+            extra: Map::new(),
+        });
+        assert_eq!(file.world(&key(-5)).unwrap().live_markers().count(), 1);
     }
 
     #[test]

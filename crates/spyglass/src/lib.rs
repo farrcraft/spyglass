@@ -75,7 +75,7 @@ pub use render::{
     FlowerShare, HeightMap, Image, Known, Layers, MARKER_REACH, MAX_FEATURE_SCALE, MAX_PIXELS,
     MAX_SCALE, MAX_SIDE, MAX_SLIME_SCALE, MAX_UNDERGROUND_SCALE, MapArea, MapFeatures, Pin,
     UndergroundMap, Vein, VeinPart, biome_colour, display_name, feature_colour, flower_colour,
-    structure_colour, vein_colour,
+    generated_colours, structure_colour, vein_colour,
 };
 pub use save::{
     Answer, DimensionDetails, LauncherSave, PackConcern, PackUse, SaveDetails, SaveHoldings,
@@ -86,9 +86,10 @@ pub use save::{
 pub use save_portals::{PortalFlag, PortalNote, SavePortal, SavePortalLink, SavePortals};
 pub use saved::{GeneratedChunk, SaveChunks, SaveUsage};
 pub use search::{
-    ConstraintResult, Evaluation, Feature, FindMatch, FindOptions, FindOutcome, FindProgress,
-    FoundSpot, GroupResult, MAX_FIND_TARGETS, Outcome, RankedSeed, SearchHit, SearchOptions,
-    SearchOutcome, SearchProgress, SearchQuery, SearchThrottle, SeedSource, Stop,
+    Completion, CompletionKind, Completions, ConstraintResult, Evaluation, Feature, FindMatch,
+    FindOptions, FindOutcome, FindProgress, FoundSpot, GroupResult, IdKind, MAX_FIND_TARGETS,
+    Outcome, RankedSeed, SearchHit, SearchOptions, SearchOutcome, SearchProgress, SearchQuery,
+    SearchThrottle, SeedSource, Stop, Vocabulary,
 };
 pub use spyglass_data::build;
 pub use stats::{
@@ -118,7 +119,7 @@ pub use spyglass_terrain::Heightmap;
 /// Coarse timing of terrain, for finding where the time goes; not a stable interface.
 #[cfg(feature = "timing")]
 pub use spyglass_terrain::timing;
-pub use spyglass_world::{SaveSource, open_pack};
+pub use spyglass_world::{LevelSummary, SaveSource, open_pack};
 
 /// A search query's syntax tree, from [`SearchQuery::query`] (`docs/specs/search.md`).
 pub mod query {
@@ -455,6 +456,17 @@ pub fn bundles_in(dir: impl AsRef<Path>) -> Result<Vec<BundleInfo>> {
     Ok(found)
 }
 
+/// Deletes the bundle in `dir`, a folder [`bundles_in`] found, and nothing else: a folder that
+/// doesn't hold a bundle's `bundle.json` is left alone, as an error.
+pub fn remove_bundle(dir: impl AsRef<Path>) -> Result<()> {
+    let dir = dir.as_ref();
+    spyglass_data::bundle::read_manifest(dir)?;
+    std::fs::remove_dir_all(dir).map_err(|source| Error::Io {
+        path: dir.to_path_buf(),
+        source,
+    })
+}
+
 /// The bundle in `dir` (e.g. `bundles/`) for game version `version` (e.g. `26.3`), or the newest
 /// release if `version` is `None`. Snapshots are as supported as releases, but are only picked by
 /// name (ADR 0028).
@@ -685,6 +697,21 @@ impl World {
     /// heights are then the ceiling's, so maps don't draw terrain layers there.
     pub fn has_ceiling(&self) -> bool {
         self.has_ceiling
+    }
+
+    /// Whether the dimension's biomes can differ with height, so a map of them at one y can
+    /// differ from one at another: in the Overworld and the Nether, not in the End.
+    pub fn biomes_vary_with_height(&self) -> bool {
+        self.source.varies_with_height()
+    }
+
+    /// Whether maps draw the dimension's biomes at the surface even when asked for a height
+    /// (`docs/specs/render.md#biomes`): where they don't vary with height and there's no
+    /// ceiling, the End. A slice and the surface give the same biomes there, but only the
+    /// surface's heights show the void between the islands; without them the biome source's
+    /// `the_end` fills a disc 1,024 blocks around the origin, island and void alike.
+    pub fn biomes_always_at_surface(&self) -> bool {
+        !self.biomes_vary_with_height() && !self.has_ceiling()
     }
 
     /// Every biome the dimension can have.
@@ -1349,15 +1376,7 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         options: &LocateOptions,
     ) -> Result<StructureLocate> {
-        self.check_world(query.world, &query.argument)?;
-        at_most(
-            "a structure locate radius of",
-            options.radius,
-            MAX_LOCATE_RADIUS,
-        )?;
-        let starts = self.starts(options.confirm);
-        let search = starts.locate(&query.targets, from, options.radius);
-        Ok(self.located(&search, from))
+        self.structure_search_halting(query, from, options, false, Halt::NEVER)
     }
 
     /// The start of a structure `query` names that's nearest to `from`, horizontally, among the
@@ -1372,14 +1391,36 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         options: &LocateOptions,
     ) -> Result<StructureLocate> {
+        self.structure_search_halting(query, from, options, true, Halt::NEVER)
+    }
+
+    /// [`locate_structure`](Self::locate_structure), or with `nearest`
+    /// [`nearest_structure`](Self::nearest_structure), asking `halt` before each chunk it
+    /// decides and each ring of cells.
+    pub(crate) fn structure_search_halting(
+        &self,
+        query: &StructureQuery,
+        from: [i32; 3],
+        options: &LocateOptions,
+        nearest: bool,
+        halt: Halt<'_>,
+    ) -> Result<StructureLocate> {
         self.check_world(query.world, &query.argument)?;
         at_most(
             "a structure locate radius of",
             options.radius,
             MAX_LOCATE_RADIUS,
         )?;
-        let starts = self.starts(options.confirm);
-        let search = starts.nearest(&query.targets, from, options.radius);
+        let stopped = || halt.raised();
+        let starts = self.starts(options.confirm).until(&stopped);
+        let search = if nearest {
+            starts.nearest(&query.targets, from, options.radius)
+        } else {
+            starts.locate(&query.targets, from, options.radius)
+        };
+        if search.stopped {
+            return Err(Error::Stopped);
+        }
         Ok(self.located(&search, from))
     }
 
@@ -1585,6 +1626,17 @@ impl<'w> Session<'w> {
         from: [i32; 3],
         radius: i32,
     ) -> Result<BiomeLocate> {
+        self.locate_biome_halting(query, from, radius, Halt::NEVER)
+    }
+
+    /// [`locate_biome`](Self::locate_biome), asking `halt` before each column.
+    pub(crate) fn locate_biome_halting(
+        &self,
+        query: &BiomeQuery,
+        from: [i32; 3],
+        radius: i32,
+        halt: Halt<'_>,
+    ) -> Result<BiomeLocate> {
         self.check_world(query.world, &query.id)?;
         at_most("a biome locate radius of", radius, MAX_LOCATE_BIOME_RADIUS)?;
         let heights = self.world.sets.heights();
@@ -1600,7 +1652,8 @@ impl<'w> Session<'w> {
         };
         let search = self
             .biomes
-            .find_closest_biome_3d(volume, |b| query.matches(b));
+            .find_closest_biome_3d_until(volume, |b| query.matches(b), || halt.raised())
+            .ok_or(Error::Stopped)?;
         let hits = search
             .hits
             .iter()
@@ -1665,6 +1718,58 @@ impl<'w> Session<'w> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bundle's manifest for `version` in `bundles/<version>`, with one other file.
+    fn fake_bundle(bundles: &Path, version: &str, data_version: u32) -> PathBuf {
+        let dir = bundles.join(version);
+        std::fs::create_dir_all(dir.join("worldgen")).unwrap();
+        let manifest = spyglass_data::bundle::Manifest {
+            format: spyglass_data::bundle::FORMAT,
+            version: version.to_string(),
+            data_version,
+            kind: Some(Kind::Release),
+            jar_sha1: String::new(),
+            java_version: String::new(),
+            extractor: String::new(),
+            pack_format: None,
+            files: std::collections::BTreeMap::new(),
+        };
+        std::fs::write(
+            dir.join(spyglass_data::bundle::MANIFEST),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(dir.join("worldgen/noise.json"), "{}").unwrap();
+        dir
+    }
+
+    #[test]
+    fn removing_a_bundle_deletes_only_its_folder() {
+        let bundles = tempfile::tempdir().unwrap();
+        let old = fake_bundle(bundles.path(), "26.2", 4900);
+        let kept = fake_bundle(bundles.path(), "26.3", 5023);
+        std::fs::write(bundles.path().join("notes.txt"), "mine").unwrap();
+        remove_bundle(&old).unwrap();
+        assert!(!old.exists());
+        assert!(kept.join("worldgen/noise.json").exists());
+        assert!(bundles.path().join("notes.txt").exists());
+        let left: Vec<String> = bundles_in(bundles.path())
+            .unwrap()
+            .into_iter()
+            .map(|b| b.version)
+            .collect();
+        assert_eq!(left, ["26.3"]);
+    }
+
+    #[test]
+    fn a_folder_that_isnt_a_bundle_is_not_removed() {
+        let bundles = tempfile::tempdir().unwrap();
+        let other = bundles.path().join("photos");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("cat.png"), "meow").unwrap();
+        assert!(remove_bundle(&other).is_err());
+        assert!(other.join("cat.png").exists());
+    }
 
     #[test]
     fn unchecked_versions_warn() {

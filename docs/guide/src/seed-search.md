@@ -1,6 +1,8 @@
 # Seed search
 
-`spyglass search` goes through seeds and keeps the ones that best fit what you ask for. You ask in a **query**. The viewer's **Search** tab takes the same queries.
+`spyglass search` goes through seeds and keeps the ones that best fit what you ask for. You ask in a **query**. The viewer's **Find** panel takes the same queries, in **Seeds**.
+
+In the viewer, the query box completes as you type. A list under the cursor shows the words and ids that fit there, each id with its name: type `che` after `biome` and it offers `minecraft:cherry_grove`. Use the arrow keys to choose, **Tab** to accept, and **Esc** to close it. **Ctrl+Space** (**Cmd+Space** on a Mac) opens it again. When a query has a mistake, the word where it goes wrong is underlined, and the line under **Search seeds** says what's wrong.
 
 ## Queries
 
@@ -138,9 +140,11 @@ require nether #minecraft:ruined_portal within 300 of spawn
 | `--certain`                     | off        | Only seeds whose required constraints hold whatever is left undecided.                                                            |
 | `--threads <n>`                 | all cores  | Worker threads.                                                                                                                   |
 
+In the viewer, **Edit** under the query holds the options: **Keep the best** is `--top`, **Stop after** seconds and seeds are `--time` and `--count`, **Skip the first** is `--from`, **Only seeds from** is `--range`, and **Check with terrain** and **Certain only** are `--confirm` and `--certain`. **Continue** carries on from where a search stopped.
+
 The pack and bundle options work as for [`locate`](command.md#locate). `--json` prints the same seeds, with everything each constraint matched. The same query, range, start and count always give the same list, on any computer.
 
-When a search stops, at `--count`, `--time` or Ctrl-C, it first finishes the seeds it's checking. Then it looks at the best seeds again, to list what each constraint matched. For structures and biomes that's instant. For features and loot, each seed takes as long again as it did the first time, so a search can run well past its `--time`: the loot example above, with `--time 20s`, printed after 16 minutes on 16 threads. Press Ctrl-C a second time to skip that step.
+When a search stops, at `--count`, `--time` or Ctrl-C, it first finishes the seeds it's checking. Then it looks at the best seeds again, to list what each constraint matched. For structures and biomes that's instant. For features and loot, each seed takes as long again as it did the first time, so a search can run well past its `--time`: the loot example above, with `--time 20s`, printed after 16 minutes on 16 threads. Press Ctrl-C a second time to skip that step; in the viewer, press **Stop** again.
 
 ## What a search costs
 

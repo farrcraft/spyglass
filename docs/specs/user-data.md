@@ -146,6 +146,7 @@ Fields the spec doesn't name are kept, at the top level and in worlds, markers a
 - **Backup:** the first write of each run first copies the file to `spyglass-data.json.bak`. A file that couldn't be read at all is renamed to `spyglass-data.json.bad` instead, so a new file can start without losing it.
 - **Merging with other writers:** before each write, the viewer reads the file again. If it changed since the viewer last read or wrote it, it's [merged](#merging) into the viewer's data first, so markers another viewer wrote aren't lost.
 - **Recent worlds:** unsaved worlds with no live markers and no done places, past the 20 most recently opened, are dropped.
+- **Removing a world:** removing a world from the recent list, or forgetting a saved one, drops it with its markers and done places, as though it was never kept; no tombstone is written. Undo puts it back as it was, [merged](#merging) with the world if it was opened again in the meantime.
 - **Order:** worlds by `opened`, newest first, and markers and done places in the order they were read or made. Fields in alphabetical order, pretty-printed with two spaces.
 - **A read-only file** (a newer format) is never written.
 

@@ -1,6 +1,7 @@
 //! Seed search (`docs/specs/search.md`, ADRs 0020, 0021, 0024 and 0025): queries resolved
 //! against a world or a whole game, and seeds judged against them.
 
+mod complete;
 mod evaluate;
 mod find;
 mod in_biome;
@@ -14,11 +15,13 @@ use spyglass_search::{
 };
 use spyglass_structure::PlacementKind;
 
+pub use complete::{Completion, CompletionKind, Completions, Vocabulary};
 use evaluate::Sessions;
 pub use evaluate::{ConstraintResult, Evaluation, Feature, FoundSpot, GroupResult, Outcome};
 pub use find::{FindMatch, FindOptions, FindOutcome, FindProgress, MAX_FIND_TARGETS};
 pub use spyglass_search::{
-    Hit as RankedSeed, Progress as SearchProgress, SeedSource, Stop, Throttle as SearchThrottle,
+    Hit as RankedSeed, IdKind, Progress as SearchProgress, SeedSource, Stop,
+    Throttle as SearchThrottle,
 };
 
 use crate::{

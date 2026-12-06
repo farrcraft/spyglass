@@ -9,11 +9,19 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 
 mod app;
+mod certainty;
 mod export;
 mod extract;
+mod icon_set;
 mod icons;
 mod locate;
+mod map_icons;
 mod markers;
+#[cfg(test)]
+mod off_controls;
+#[cfg(test)]
+mod plain_buttons;
+mod reveal;
 mod search;
 mod share;
 mod stats;

@@ -128,6 +128,27 @@ impl World {
             .collect())
     }
 
+    /// Every argument a [`FeatureQuery`] takes here: each placed feature spyglass places, and
+    /// each configured feature of one, by id, sorted.
+    pub(crate) fn feature_arguments(&self) -> Result<Vec<String>> {
+        let features = self.feature_world()?;
+        let mut ids: Vec<String> = features
+            .targets
+            .iter()
+            .flat_map(|&r| {
+                [
+                    features.settings.placed(r).id.as_deref(),
+                    features.placer.configured_id(r),
+                ]
+            })
+            .flatten()
+            .map(str::to_string)
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
+    }
+
     /// Resolves a feature argument: a placed feature's id, or a configured feature's, which
     /// names every placed feature of it (`minecraft:monster_room` is both dungeons). One
     /// spyglass doesn't place is an error (`docs/specs/locate.md#features`).
@@ -441,8 +462,21 @@ impl<'w> Session<'w> {
         radius: i32,
         options: FeatureOptions,
     ) -> Result<FeatureLocate> {
+        self.nearest_feature_halting(query, from, radius, options, Halt::NEVER)
+    }
+
+    /// [`nearest_feature`](Self::nearest_feature), checking `halt` before each ring and each
+    /// chunk it carves.
+    pub(crate) fn nearest_feature_halting(
+        &self,
+        query: &FeatureQuery,
+        from: [i32; 3],
+        radius: i32,
+        options: FeatureOptions,
+        halt: Halt<'_>,
+    ) -> Result<FeatureLocate> {
         self.check_world(query.world, &query.argument)?;
-        let cache = Cache::new(self.chunks()?, options, Halt::NEVER);
+        let cache = Cache::new(self.chunks()?, options, halt);
         let centre = [from[0] >> 4, from[2] >> 4];
         let distance_sqr = |p: [i32; 3]| {
             let (dx, dz) = (i64::from(p[0] - from[0]), i64::from(p[2] - from[2]));
@@ -454,6 +488,7 @@ impl<'w> Session<'w> {
         let mut found: Vec<FoundFeature> = Vec::new();
         let mut nearest_certain: Option<i64> = None;
         for ring in 0..=radius {
+            halt.check()?;
             // The ring's nearest block is (ring - 1) chunks' worth of blocks away.
             if let Some(nearest) = nearest_certain {
                 let ring_near = i64::from((ring - 1).max(0) * 16);

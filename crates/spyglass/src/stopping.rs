@@ -3,9 +3,10 @@
 //! [`Error::Stopped`] soon after it's raised. Calls made on the session itself never stop.
 
 use crate::{
-    AreaRequest, AreaStatistics, BiomeMap, CarvingMap, Error, FeatureOptions, FeatureQuery,
-    FlowerMap, FoundContainer, FoundFeature, HeightMap, ItemQuery, Known, Layers, MapArea,
-    MapFeatures, Result, Session, Stop, StructureQuery, StructureStart, UndergroundMap,
+    AreaRequest, AreaStatistics, BiomeLocate, BiomeMap, BiomeQuery, CarvingMap, ContainerLocate,
+    Error, FeatureLocate, FeatureOptions, FeatureQuery, FlowerMap, FlowerShare, FoundContainer,
+    FoundFeature, HeightMap, ItemQuery, Known, Layers, LocateOptions, MapArea, MapFeatures, Result,
+    Session, Stop, StructureLocate, StructureQuery, StructureStart, UndergroundMap,
 };
 
 /// Whether a map call should give up: the stop it was made with, if any. Checked between
@@ -21,6 +22,12 @@ impl Halt<'_> {
     /// For calls that stop when `stop` is raised.
     pub(crate) fn from_stop(stop: &Stop) -> Halt<'_> {
         Halt(Some(stop))
+    }
+
+    /// Whether the stop has been raised: for the searches in lower crates, which ask a
+    /// callback.
+    pub(crate) fn raised(self) -> bool {
+        self.0.is_some_and(Stop::is_stopped)
     }
 
     /// `Err(Error::Stopped)` once the stop has been raised.
@@ -62,6 +69,62 @@ impl<'w> Stopping<'_, 'w> {
     /// [`Session::area_statistics`], stopped when the stop is raised.
     pub fn area_statistics(&self, request: &AreaRequest) -> Result<AreaStatistics> {
         self.session.area_statistics_halting(request, self.halt)
+    }
+
+    /// [`Session::locate_structure`], stopped when the stop is raised.
+    pub fn locate_structure(
+        &self,
+        query: &StructureQuery,
+        from: [i32; 3],
+        options: &LocateOptions,
+    ) -> Result<StructureLocate> {
+        self.session
+            .structure_search_halting(query, from, options, false, self.halt)
+    }
+
+    /// [`Session::nearest_structure`], stopped when the stop is raised.
+    pub fn nearest_structure(
+        &self,
+        query: &StructureQuery,
+        from: [i32; 3],
+        options: &LocateOptions,
+    ) -> Result<StructureLocate> {
+        self.session
+            .structure_search_halting(query, from, options, true, self.halt)
+    }
+
+    /// [`Session::locate_biome`], stopped when the stop is raised.
+    pub fn locate_biome(
+        &self,
+        query: &BiomeQuery,
+        from: [i32; 3],
+        radius: i32,
+    ) -> Result<BiomeLocate> {
+        self.session
+            .locate_biome_halting(query, from, radius, self.halt)
+    }
+
+    /// [`Session::nearest_feature`], stopped when the stop is raised.
+    pub fn nearest_feature(
+        &self,
+        query: &FeatureQuery,
+        from: [i32; 3],
+        radius: i32,
+        options: FeatureOptions,
+    ) -> Result<FeatureLocate> {
+        self.session
+            .nearest_feature_halting(query, from, radius, options, self.halt)
+    }
+
+    /// [`Session::nearest_container`], stopped when the stop is raised.
+    pub fn nearest_container(
+        &self,
+        query: &ItemQuery,
+        from: [i32; 3],
+        radius: i32,
+    ) -> Result<ContainerLocate> {
+        self.session
+            .nearest_container_halting(query, from, radius, self.halt)
     }
 
     /// [`Session::biome_map`], stopped when the stop is raised.
@@ -142,6 +205,18 @@ impl<'w> Stopping<'_, 'w> {
     /// [`Session::flower_map`], stopped when the stop is raised.
     pub fn flower_map(&self, area: &MapArea) -> Result<FlowerMap> {
         self.session.flower_map_halting(area, None, self.halt)
+    }
+
+    /// [`Session::flower_heights`], stopped when the stop is raised.
+    pub fn flower_heights(
+        &self,
+        area: &MapArea,
+        flower: &str,
+        range: [i32; 2],
+        step: u32,
+    ) -> Result<Vec<FlowerShare>> {
+        self.session
+            .flower_heights_halting(area, flower, range, step, self.halt)
     }
 
     /// [`Session::flower_map_with`], stopped when the stop is raised.

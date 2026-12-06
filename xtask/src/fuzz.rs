@@ -14,7 +14,8 @@ use crate::{command, repo_root};
 #[derive(clap::Args)]
 pub struct Fuzz {
     /// The target: `nbt` (the NBT reader), `region` (a region file's chunk scan), `poi` (a
-    /// points-of-interest region file) or `pack` (a data pack zip).
+    /// points-of-interest region file), `pack` (a data pack zip) or `icon_set` (the viewer's
+    /// icon sets).
     target: String,
     /// How long to fuzz, in seconds.
     #[arg(long, default_value_t = 60)]
@@ -27,7 +28,8 @@ pub fn run(args: &Fuzz) -> Result<()> {
         "region" => region_seeds,
         "poi" => poi_seeds,
         "pack" => pack_seeds,
-        other => bail!("no fuzz target {other:?}: use nbt, region, poi or pack"),
+        "icon_set" => icon_set_seeds,
+        other => bail!("no fuzz target {other:?}: use nbt, region, poi, pack or icon_set"),
     };
     let dir = repo_root().join("fuzz");
     let corpus = dir.join("corpus").join(&args.target);
@@ -229,6 +231,28 @@ fn pack_seeds() -> Vec<(&'static str, Vec<u8>)> {
                 ("data/x/worldgen/biome/c.json", "{}"),
             ]),
         ),
+    ]
+}
+
+/// Icon sets as the target splits its input into files (`fuzz_targets/icon_set.rs`): a
+/// manifest, then `a.png`, `b.svg` and `c.png`, from the viewer's own Pixel set and Classic
+/// glyphs.
+fn icon_set_seeds() -> Vec<(&'static str, Vec<u8>)> {
+    const SEPARATOR: &[u8] = b"\xff\x00\xff";
+    let icons = repo_root().join("crates/spyglass-viewer/icons");
+    let read = |path: &str| fs::read(icons.join(path)).expect("the viewer's icons");
+    let join = |files: &[&[u8]]| files.join(SEPARATOR);
+    let manifest = br#"{"format": 1, "name": "Seed", "author": "spyglass", "license": "MIT",
+        "pixelated": true,
+        "sets": {"minecraft:villages": "a.png", "minecraft:igloos": "b.svg"},
+        "structures": {"minecraft:fortress": "c.png", "mod:tower": "missing.png"},
+        "features": {"minecraft:monster_room": "a.png"}}"#;
+    let village = read("pixel/village.png");
+    let igloo = read("igloo.svg");
+    let fortress = read("pixel/nether_fortress.png");
+    vec![
+        ("seed-set", join(&[manifest, &village, &igloo, &fortress])),
+        ("seed-pixel-manifest", read("pixel/icon-set.json")),
     ]
 }
 

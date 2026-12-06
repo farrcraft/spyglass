@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use spyglass_data::bundle::Bundle;
-use spyglass_world::{BorderRead, PackContents, SaveSource, region};
+use spyglass_world::{BorderRead, LevelSummary, PackContents, SaveSource, region};
 
 use crate::{BundleInfo, Dimension, Error, Game, PRESET, Pack, Result, World, bundles_in};
 
@@ -606,6 +606,13 @@ pub struct LauncherSave {
     pub launcher: String,
     /// The save's folder.
     pub dir: PathBuf,
+}
+
+impl LauncherSave {
+    /// Its name and version, from `level.dat` alone, for a list of saves.
+    pub fn summary(&self) -> Result<LevelSummary> {
+        Ok(spyglass_world::Save::read_summary(&self.dir)?)
+    }
 }
 
 /// Every save in the known launchers' default saves folders: the official launcher's and each

@@ -6,6 +6,7 @@
 //! crate, which resolves a query against a world and evaluates seeds. See
 //! `docs/specs/search.md`.
 
+mod complete;
 mod group;
 mod parse;
 mod patterns;
@@ -15,6 +16,7 @@ mod run;
 mod spot;
 mod walk;
 
+pub use complete::{Expected, IdKind, expected};
 pub use group::{distance_sqr, largest_group};
 pub use parse::ParseError;
 pub use patterns::{Patterns, REGION_X, REGION_Z, patterns, region_value, residues};

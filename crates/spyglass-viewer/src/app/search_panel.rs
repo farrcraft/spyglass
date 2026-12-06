@@ -1206,8 +1206,11 @@ fn score_bar(painter: &egui::Painter, rect: Rect, fraction: f32, shown: bool) {
 }
 
 /// A `find`'s places: "Found N" with Previous and Next, then a row each: number, position,
-/// distance and score. `at` is the one open on the map. The one to open, if any.
+/// distance and score. Scores read as the seeds' do (`seed_rows`): 0 is a dash, said on
+/// hover, and with no score above 0 there's no score column. `at` is the one open on the
+/// map. The one to open, if any.
 fn match_list(ui: &mut egui::Ui, matches: &[FindMatch], at: Option<usize>) -> Option<usize> {
+    let scored = matches.iter().any(|found| found.score > 0);
     let mut open = None;
     ui.horizontal(|ui| {
         ui.label(style::strong(format!("Found {}", matches.len())));
@@ -1238,11 +1241,16 @@ fn match_list(ui: &mut egui::Ui, matches: &[FindMatch], at: Option<usize>) -> Op
     });
     let mut clicked = None;
     let grid = egui::Grid::new("find matches")
-        .num_columns(4)
+        .num_columns(if scored { 4 } else { 3 })
         .spacing([10.0, 4.0])
         .striped(true)
         .show(ui, |ui| {
-            for head in ["#", "Where", "Away", "Score"] {
+            let heads: &[&str] = if scored {
+                &["#", "Where", "Away", "Score"]
+            } else {
+                &["#", "Where", "Away"]
+            };
+            for &head in heads {
                 ui.label(style::label(head));
             }
             ui.end_row();
@@ -1261,7 +1269,12 @@ fn match_list(ui: &mut egui::Ui, matches: &[FindMatch], at: Option<usize>) -> Op
                 }
                 ui.label(style::mono(style::thousands(found.distance.into())).color(style::MUTED))
                     .on_hover_text("Blocks from where the find started");
-                ui.label(style::mono(style::thousands(found.score)));
+                if found.score > 0 {
+                    ui.label(style::mono(style::thousands(found.score)));
+                } else if scored {
+                    ui.label(style::mono("–").color(style::FAINT))
+                        .on_hover_text("It meets every required line, and no preferred one.");
+                }
                 ui.end_row();
             }
         });

@@ -208,10 +208,10 @@ Seed -5376172055517352960 in 26.3, the best of 200,000 seeds (stopping after 200
 
 **In this seed** finds [places in the seed you're viewing](search-in-seed.md), starting from the middle of the view. Pick a query from **Examples**, or write your own, and press **Find**. Its options line has **Edit** for how many places to find and **Certain only**; it checks with terrain as the map does. A bar shows the places checked while it runs, with **Stop**, and a line says what it did when it ends. The examples are double witch huts, quad witch huts (four that one AFK spot reaches, which most seeds don't have), a monument in deep ocean, a pillager outpost on flat ground, mushroom fields, a dungeon near the surface of a mushroom island, ice spikes, a pale garden, a cherry grove by the sea, and a village by the sea or by a cherry grove or flower forest.
 
-The nearest match opens on the map. **Previous** and **Next**, P and N on the map, or the arrow keys once you've clicked a place, step through the rest. The hit card's **Pin** keeps the seed, as for Seeds.
+Each place is listed with how far it is from where the find started and, if the query has `prefer` lines, its score: a dash meets every `require` line and no `prefer` line. The nearest match opens on the map. **Previous** and **Next**, P and N on the map, or the arrow keys once you've clicked a place, step through the rest. The hit card's **Pin** keeps the seed, as for Seeds.
 
 Seed 12345 in 26.3 at 1:4, after **Find** from 0, 0 in **In this seed** with the **Cherry grove by the sea** example and **Check with terrain** on:
 
-![In this seed: the example's query, six places found nearest first, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
+![In this seed: the example's query, six places found nearest first with how far each is, and the nearest on the map, with the plains, cherry grove and ocean its constraints matched ringed](images/viewer-find.png)
 
 The map is drawn in the background on all but one of your processor's cores, so the viewer stays responsive while tiles fill in.

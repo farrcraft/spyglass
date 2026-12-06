@@ -55,8 +55,9 @@ const BUDGET: f64 = 40.0;
 /// The seed a version checked in part makes its per-seed outputs for.
 const SMOKE_SEED: &str = "0";
 
-/// What a unit makes, named as `cargo xtask oracle` names its subcommands, or `bundle`: the
-/// tests that read no oracle output, and the test pack.
+/// What a unit makes, named as `cargo xtask oracle` names its subcommands, or a group of the tests
+/// that read no oracle output: `feature-search` and `loot-search` (the long ones of searches),
+/// and `bundle` (the rest). Each group also runs on the test pack where it loads.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Kind {
     Probe,
@@ -71,12 +72,14 @@ pub(crate) enum Kind {
     Locate,
     Portals,
     Loot,
+    FeatureSearch,
+    LootSearch,
     Bundle,
 }
 
 impl Kind {
     /// Every kind, in the order a job makes them.
-    pub(crate) const ALL: [Kind; 13] = [
+    pub(crate) const ALL: [Kind; 15] = [
         Kind::Probe,
         Kind::Biomes,
         Kind::Structures,
@@ -89,6 +92,8 @@ impl Kind {
         Kind::Locate,
         Kind::Portals,
         Kind::Loot,
+        Kind::FeatureSearch,
+        Kind::LootSearch,
         Kind::Bundle,
     ];
 
@@ -106,8 +111,15 @@ impl Kind {
             Kind::Locate => "locate",
             Kind::Portals => "portals",
             Kind::Loot => "loot",
+            Kind::FeatureSearch => "feature-search",
+            Kind::LootSearch => "loot-search",
             Kind::Bundle => "bundle",
         }
+    }
+
+    /// Whether it makes nothing, only runs tests that read the bundle (and the test pack).
+    pub(crate) fn only_tests(self) -> bool {
+        matches!(self, Kind::FeatureSearch | Kind::LootSearch | Kind::Bundle)
     }
 
     /// The seeds it's made for one at a time, or `None` if it's made for all at once.
@@ -135,6 +147,8 @@ impl Kind {
             Kind::Locate => &[Input::Locate],
             Kind::Portals => &[Input::Portals],
             Kind::Loot => &[Input::Loot],
+            Kind::FeatureSearch => &[Input::FeatureSearch],
+            Kind::LootSearch => &[Input::LootSearch],
             Kind::Bundle => &[],
         }
     }
@@ -190,6 +204,8 @@ impl Unit {
             Kind::Locate => costs.locate,
             Kind::Portals => costs.portals,
             Kind::Loot => costs.loot,
+            Kind::FeatureSearch => costs.feature_search,
+            Kind::LootSearch => costs.loot_search,
             Kind::Bundle => costs.bundle,
         }
     }
@@ -263,7 +279,12 @@ struct Costs {
     portals: f64,
     /// `oracle loot`'s fills, and their comparison.
     loot: f64,
-    /// The tests that read only the bundle, and the test pack where it loads.
+    /// The tests of feature searches that read only the bundle, on the test pack too where it
+    /// loads (making it included).
+    feature_search: f64,
+    /// The tests of loot searches that read only the bundle, as `feature_search`.
+    loot_search: f64,
+    /// The other tests that read only the bundle, and the test pack where it loads.
     bundle: f64,
 }
 
@@ -288,7 +309,9 @@ const COSTS: &[Costs] = &[
         locate: 12.0,
         portals: 1.5,
         loot: 1.0,
-        bundle: 14.0,
+        feature_search: 28.0,
+        loot_search: 13.0,
+        bundle: 22.0,
     },
     Costs {
         version: "26.3",
@@ -306,7 +329,9 @@ const COSTS: &[Costs] = &[
         locate: 5.0,
         portals: 1.5,
         loot: 1.0,
-        bundle: 3.0,
+        feature_search: 3.5,
+        loot_search: 2.2,
+        bundle: 6.0,
     },
     // The test pack loads from here on.
     Costs {
@@ -325,7 +350,9 @@ const COSTS: &[Costs] = &[
         locate: 5.5,
         portals: 1.5,
         loot: 1.0,
-        bundle: 11.0,
+        feature_search: 11.0,
+        loot_search: 8.0,
+        bundle: 14.0,
     },
 ];
 

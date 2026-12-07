@@ -65,6 +65,12 @@ const ALLOWED: [&str; 9] = [
     FONT_LICENSES,
 ];
 
+/// Home folders whose paths may stay in a binary, lowercased: GitHub's Windows runner account,
+/// the same on every runner. C libraries built by cmake (aws-lc-sys, under `ureq`'s rustls)
+/// keep their sources' paths, which `--remap-path-prefix` doesn't reach. The name is no one's,
+/// and it doesn't vary between runners, so a release stays reproducible (ADR 0038).
+const TOLERATED_HOMES: [&str; 1] = ["c:\\users\\runneradmin"];
+
 /// One file in an archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -265,10 +271,22 @@ fn leak_needles() -> Vec<String> {
         })
         // `/` alone, or a home that's the root, would match everything.
         .filter(|needle| needle.len() > 3)
+        .filter(|needle| !tolerated(needle))
         .collect();
     needles.sort();
     needles.dedup();
     needles
+}
+
+/// Whether `needle`, lowercased, is one of [`TOLERATED_HOMES`] or inside one, with either
+/// separator.
+fn tolerated(needle: &str) -> bool {
+    let needle = needle.replace('/', "\\");
+    TOLERATED_HOMES.iter().any(|home| {
+        needle
+            .strip_prefix(home)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+    })
 }
 
 /// The first of `needles` in `bytes`, ignoring ASCII case.
@@ -648,5 +666,14 @@ mod tests {
             Some("/home/me")
         );
         assert_eq!(leak(b"at cargo/registry/src/x.rs", &needles), None);
+    }
+
+    #[test]
+    fn only_the_runner_home_is_tolerated() {
+        assert!(tolerated("c:\\users\\runneradmin"));
+        assert!(tolerated("c:/users/runneradmin/.cargo"));
+        assert!(!tolerated("c:\\users\\runneradmin2"));
+        assert!(!tolerated("c:\\users\\me"));
+        assert!(!tolerated("d:\\a\\spyglass\\spyglass"));
     }
 }

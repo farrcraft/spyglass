@@ -4,7 +4,7 @@
 
 A local-only seed explorer for Minecraft: Java Edition. Describe what you want in a world, and spyglass searches for the seeds that fit best, shows them on a map, and finds where things are in worlds you already play. Output aims to match the game exactly on current versions.
 
-> Status: early. Works with game versions 26.2, 26.3, the 26.4 snapshots so far (26.4-snapshot-5 to 26.4-snapshot-9) and 26.4-pre-2, each checked against the real game. New versions are added as they come out, snapshots included, and stay supported ([adding a version](docs/adding-a-version.md)).
+> Status: early. Works with game versions 26.2, 26.3, the 26.4 snapshots so far (26.4-snapshot-5 to 26.4-snapshot-9) 26.4-pre-2 and 26.4, each checked against the real game. New versions are added as they come out, snapshots included, and stay supported ([adding a version](docs/adding-a-version.md)).
 
 What it does today, for any seed or one of your world saves, in the Overworld, the Nether and the End:
 

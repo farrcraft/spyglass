@@ -1,6 +1,6 @@
 # Density functions
 
-Status: stable for every type's point and volume paths, implemented in `spyglass-density` for 26.3, the 26.4 snapshots and 26.4-pre-2 and checked against the game by the oracle's [probe files](oracle.md#probe-files); 26.4-snapshot-6's forms the vanilla data doesn't use, by the [test pack](oracle.md#the-test-pack). 26.2's family ([below](#262-evaluation)) is implemented in `spyglass_density::v1_21` and checked against 26.2's probe file: point values, the climate sampler, and the `NoiseChunk`'s cached climate and interpolated final density.
+Status: stable for every type's point and volume paths, implemented in `spyglass-density` for 26.3, the 26.4 snapshots, 26.4-pre-2 and 26.4 and checked against the game by the oracle's [probe files](oracle.md#probe-files); 26.4-snapshot-6's forms the vanilla data doesn't use, by the [test pack](oracle.md#the-test-pack). 26.2's family ([below](#262-evaluation)) is implemented in `spyglass_density::v1_21` and checked against 26.2's probe file: point values, the climate sampler, and the `NoiseChunk`'s cached climate and interpolated final density.
 
 26.3 reworked density functions since 1.21. They are compiled into samplers (`DensityFunctionCompiler`, package `net.minecraft.world.level.levelgen.densityfunction`) that return `float`, after rewrite rules (`DfRewriteRule.INLINE_REFERENCE`, `SLICE_UNIFORM_AXES`). Older ports, which evaluate in `double`, don't apply. Ported from the 26.3 bytecode.
 

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -88,7 +88,7 @@ ctrlc = "3.5.2"
 serde = { version = "1.0.229", features = ["derive"] }
 # arbitrary_precision keeps each number's text, so loaders parse it as the game's codecs do;
 # float_roundtrip makes derived f64 parsing correctly rounded (ADRs 0010, 0011).
-serde_json = { version = "1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "float_roundtrip"] }
 sha1 = "0.11.0"
 # BiomeManager.obfuscateSeed, in spyglass-blocks (ADR 0051).
 sha2 = "0.11.1"

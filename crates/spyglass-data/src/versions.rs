@@ -139,6 +139,10 @@ pub const CHECKED: &[Checked] = &[
         id: "26.4-pre-2",
         data_version: 5132,
     },
+    Checked {
+        id: "26.4",
+        data_version: 5136,
+    },
 ];
 
 /// How a data version relates to [`CHECKED`].

@@ -6,6 +6,10 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+### Added
+
+- **26.4**, the release, checked against the game. Its worldgen is 26.4-pre-2's: no data spyglass reads and no game class it ports changed. With its bundle, the CLI and the viewer default to 26.4, as the newest release.
+
 ## [0.7.0] - 2026-12-06
 
 ### Game versions

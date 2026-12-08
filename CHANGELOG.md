@@ -6,6 +6,12 @@ Changes go under **Unreleased** as they're made. `cargo xtask release` turns tha
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-08
+
+### Game versions
+
+Checked against the game for 26.2, 26.3, 26.4-snapshot-5, 26.4-snapshot-6, 26.4-snapshot-7, 26.4-snapshot-8, 26.4-snapshot-9, 26.4-pre-2, 26.4.
+
 ### Added
 
 - **26.4**, the release, checked against the game. Its worldgen is 26.4-pre-2's: no data spyglass reads and no game class it ports changed. With its bundle, the CLI and the viewer default to 26.4, as the newest release.
@@ -231,7 +237,8 @@ The first release.
 - A warning for a game version this build wasn't checked against. Its answers may differ from the game's ([bundle-format.md](docs/specs/bundle-format.md#checked-versions)).
 - `--version` names the build and the game versions it was checked against.
 
-[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/farrcraft/spyglass/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/farrcraft/spyglass/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/farrcraft/spyglass/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/farrcraft/spyglass/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/farrcraft/spyglass/compare/v0.5.0...v0.5.1

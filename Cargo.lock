@@ -3676,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "mimalloc",
  "png 0.18.1",
@@ -3699,7 +3699,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-biome"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde_json",
  "spyglass-data",
@@ -3712,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-blocks"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rayon",
  "serde_json",
@@ -3728,7 +3728,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-cli"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3744,7 +3744,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-data"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "directories",
  "flate2",
@@ -3759,7 +3759,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-density"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rustc-hash 2.1.4",
  "serde_json",
@@ -3773,7 +3773,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-extract"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -3789,7 +3789,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-feature"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rayon",
  "serde_json",
@@ -3808,7 +3808,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-loot"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde_json",
  "spyglass-data",
@@ -3820,14 +3820,14 @@ dependencies = [
 
 [[package]]
 name = "spyglass-math"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "spyglass-noise"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde_json",
  "spyglass-data",
@@ -3839,7 +3839,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-oracle"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3852,7 +3852,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-rng"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "md-5",
  "spyglass-math",
@@ -3861,7 +3861,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-search"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rayon",
  "spyglass-data",
@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-structure"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rayon",
  "serde_json",
@@ -3888,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-terrain"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "rayon",
  "serde_json",
@@ -3901,7 +3901,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-viewer"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "eframe",
  "egui_extras",
@@ -3920,7 +3920,7 @@ dependencies = [
 
 [[package]]
 name = "spyglass-world"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "directories",
  "flate2",
@@ -5263,7 +5263,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "clap",

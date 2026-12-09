@@ -64,7 +64,7 @@ directories = "6.0.0"
 # The viewer's GUI (ADR 0019): egui on wgpu, with egui's own settings persistence.
 eframe = { version = "0.37.0", features = ["persistence"] }
 # The viewer's map icons are SVGs, rasterised by egui_extras' resvg loader (ADR 0045).
-egui_extras = { version = "0.37.0", default-features = false, features = ["svg"] }
+egui_extras = { version = "0.38.0", default-features = false, features = ["svg"] }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 # musl's math functions in Rust: spyglass-math's sin and cos for |x| >= 2^20, and a candidate
 # xtask math-report measures against Java's Math.
